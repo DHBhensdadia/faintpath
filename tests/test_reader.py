@@ -166,7 +166,8 @@ def test_a_damaged_or_unknown_file_gives_an_error_and_no_pixels(
 def test_a_position_that_is_not_a_number_is_an_error_and_not_only_a_warning(
     archive: Archive, stored: bytes
 ):
-    archive.put(IMAGE, changed(stored, header("IMAGE", "CRVAL1", "north")))
+    # The library would take 0 instead, and the image would seem to show another place.
+    archive.put(IMAGE, changed(stored, header("IMAGE", "CRVAL2", "north")))
 
     with pytest.raises(ArchiveError, match="sky map"):
         read_piece(IMAGE, FIELD)
