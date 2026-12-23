@@ -22,7 +22,11 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Astronomy",
     "Typing :: Typed",
 ]
-dependencies = []
+dependencies = [
+    "astropy>=7.2",
+    "numpy>=2.3",
+    "scipy>=1.16",
+]
 
 [project.urls]
 Source = "https://github.com/DHBhensdadia/faintpath"
@@ -74,6 +78,9 @@ extend-select = [
     "SIM",  # needless complexity
     "UP",   # outdated Python
 ]
+
+# Greek sigma and the real minus sign are meant.
+allowed-confusables = ["σ", "−"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
