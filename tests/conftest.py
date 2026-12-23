@@ -248,9 +248,12 @@ class Answers(BaseHTTPRequestHandler):
             self.reply(int(fault or 404), b"an explanation")
             return
         code = hashlib.md5(data, usedforsecurity=False).hexdigest()
-        if fault == "exchanged":
+        if "exchanged" in fault:
             code = "another"
-        if self.headers.get("If-Match", f'"{code}"') != f'"{code}"':
+        if (
+            fault != "silently exchanged"
+            and self.headers.get("If-Match", f'"{code}"') != f'"{code}"'
+        ):
             self.reply(412, b"")
             return
         wanted = re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", ""))

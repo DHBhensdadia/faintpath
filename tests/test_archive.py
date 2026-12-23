@@ -111,6 +111,16 @@ def test_an_exchanged_file_is_noticed(archive: Archive):
         file.read(20, 10)
 
 
+def test_an_exchanged_file_is_noticed_even_if_the_server_does_not_tell(archive: Archive):
+    archive.files["/file"] = bytes(100)
+    file = RemoteFile(f"{archive.address}/file")
+    file.read(0, 10)
+    archive.fault = lambda *_: "silently exchanged"
+
+    with pytest.raises(ArchiveError, match="exchanged"):
+        file.read(20, 10)
+
+
 def test_a_part_beyond_the_end_is_an_error(archive: Archive):
     archive.files["/file"] = bytes(100)
 

@@ -138,7 +138,6 @@ DAMAGE: dict[str, Callable[[fits.HDUList], None]] = {
     "another unit of the brightness": header("IMAGE", "BUNIT", "Jy"),
     "no time": lambda file: file["IMAGE"].header.remove("MJD-AVG"),
     "another first layer": header("IMAGE", "EXTNAME", "PICTURE"),
-    "position is not a number": header("IMAGE", "CRVAL1", "north"),
     "another unit of the noise": header("VARIANCE", "BUNIT", "MJy / sr"),
     "no star shapes": header("EPSF", "EXTNAME", "PSF"),
     "empty star shapes": lambda file: file["EPSF"].data["EPSF"].fill(np.nan),
@@ -161,6 +160,16 @@ def test_a_damaged_or_unknown_file_gives_an_error_and_no_pixels(
     piece = read_piece(IMAGE, FIELD)
     assert piece is not None
     assert_identical(piece, stored)
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_a_position_that_is_not_a_number_is_an_error_and_not_only_a_warning(
+    archive: Archive, stored: bytes
+):
+    archive.put(IMAGE, changed(stored, header("IMAGE", "CRVAL1", "north")))
+
+    with pytest.raises(ArchiveError, match="sky map"):
+        read_piece(IMAGE, FIELD)
 
 
 @pytest.mark.parametrize("share", [0, 0.001, 0.1, 0.3, 0.5, 0.7, 0.9])
@@ -195,6 +204,7 @@ def test_random_failures_never_give_wrong_pixels(filled: Archive, stored: bytes)
     """Every request fails with a chance, in every possible way, and files are exchanged."""
     dice = np.random.default_rng(5)
     faults = ["drop", "half", "500", "503", "404", "complete", "other part", "exchanged"]
+    faults += ["silently exchanged"]
     good = bad = 0
     for _ in range(80):
         chance = dice.uniform(0, 0.6)
