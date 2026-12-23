@@ -18,8 +18,9 @@ from astropy.time import Time
 from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-from faintpath.engine import Candidate, SquareField
+from faintpath.engine import Candidate
 from faintpath.exposure import Exposure
+from faintpath.square import SquareField
 
 type Images = NDArray[np.float64]
 

@@ -1,15 +1,22 @@
-"""A small artificial sky, so that no test needs NASA's images."""
+"""A small artificial sky and a small archive, so that no test needs NASA's images."""
 
-from collections.abc import Callable
-from dataclasses import replace
+import hashlib
+import io
+import re
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field, replace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 import pytest
+from astropy.io import fits
 from astropy.wcs import WCS
 
 from faintpath.bench.fields import FieldPlan, KnownObject, fingerprint
 from faintpath.bench.planets import draw, earth, star_image
 from faintpath.exposure import Exposure
+from faintpath.flags import Flag
 
 RA, DEC = 40.0, 5.0
 VISIT = 60000.0
@@ -118,3 +125,174 @@ def plan(
         return definition
 
     return make
+
+
+SIDE = 210
+"""Rows and columns of the artificial detector."""
+PLACE = 150.0, 2.0
+"""The middle of the artificial image in the sky."""
+IMAGE = "test/level2_2026W01_1A_0001_1D2_spx.fits"
+
+
+def wavelength_table() -> fits.BinTableHDU:
+    """Return the small table that NASA puts into images and calibration files."""
+    nodes = np.array([1, 71, 141, 210])
+    waves = 1.1 + 0.002 * nodes[:, None] + 1e-5 * nodes
+    values = np.stack([waves, waves / 40], axis=-1)[None]
+    return fits.BinTableHDU.from_columns(
+        [
+            fits.Column("X", "4J", array=nodes[None]),
+            fits.Column("Y", "4J", array=nodes[None]),
+            fits.Column("VALUES", "32E", dim="(2,4,4)", array=values),
+        ],
+        name="WCS-WAVE",
+    )
+
+
+def complete_image(seed: int = 1) -> bytes:
+    """Return a file with the same layers as a real one, but smaller."""
+    rng = np.random.default_rng(seed)
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = PLACE
+    wcs.wcs.crpix = [105.5, 105.5]
+    wcs.wcs.cdelt = [-6.15 / 3600, 6.15 / 3600]
+    header = wcs.to_header()
+    header["DETECTOR"] = 2
+    header["BUNIT"] = "MJy / sr"
+    header["MJD-AVG"] = 60900.5
+    header["HIERARCH OMEGA_MEDIAN"] = 37.9
+    for axis in "XYZ":
+        header[f"{axis}_SC"] = 7000.0
+    for k in range(200):  # as long as a real header
+        header[f"K{k}"] = k
+    header["HISTORY"] = "[CALIB] epsf 1234"
+    header["HISTORY"] = f"[CALIB] spectral_wcs {seed}"
+
+    zones = np.arange(441)
+    width = SIDE / 21
+    shapes = fits.BinTableHDU.from_columns(
+        [
+            fits.Column("XCENTER", "E", array=(zones % 21 + 0.5) * width),
+            fits.Column("YCENTER", "E", array=(zones // 21 + 0.5) * width),
+            fits.Column("XWIDTH", "E", array=np.full(441, width)),
+            fits.Column("YWIDTH", "E", array=np.full(441, width)),
+            fits.Column("EPSF", "1089D", dim="(33,33)", array=rng.random((441, 33, 33))),
+        ],
+        name="EPSF",
+    )
+    rows = np.arange(SIDE)[:, None]
+    glow = 0.3 + 0.2 * np.exp(-(((rows - 90) / 25) ** 2)) * (1 + np.arange(SIDE) / 1000)
+    image = (glow + rng.normal(0, 0.01, (SIDE, SIDE))).astype(np.float32)
+    variance = rng.uniform(0.9e-4, 1.1e-4, (SIDE, SIDE)).astype(np.float32)
+    image[100, 100] = variance[100, 100] = np.nan
+    flags = np.where(rng.random((SIDE, SIDE)) < 0.1, rng.choice(list(Flag), (SIDE, SIDE)), 0)
+    meaning = fits.Header()
+    for flag in Flag:
+        meaning[f"MSKN{flag.bit_length() - 1:04d}"] = flag.name
+    noise = fits.Header({"BUNIT": "MJy2 / sr2"})
+    file = fits.HDUList(
+        [
+            fits.PrimaryHDU(),
+            fits.ImageHDU(image, header, name="IMAGE"),
+            fits.CompImageHDU(
+                flags.astype(np.int32), meaning, name="FLAGS", compression_type="RICE_1"
+            ),
+            fits.ImageHDU(variance, noise, name="VARIANCE"),
+            fits.ImageHDU(glow.astype(np.float32), name="ZODI"),
+            shapes,
+            wavelength_table(),
+        ]
+    )
+    stored = io.BytesIO()
+    file.writeto(stored)
+    return stored.getvalue()
+
+
+@pytest.fixture(scope="session")
+def stored() -> bytes:
+    return complete_image()
+
+
+@dataclass
+class Archive:
+    """A small archive with the cloud copy and NASA's server, on this computer."""
+
+    address: str
+    files: dict[str, bytes] = field(default_factory=dict)
+    fault: Callable[[str, int], str] = lambda _path, _number: ""
+    """What goes wrong in a request, by its path and number."""
+    requests: list[str] = field(default_factory=list)
+    sent: int = 0
+
+    def put(self, name: str, data: bytes) -> None:
+        """Store a file in both copies."""
+        self.files[f"/cloud/{name}"] = self.files[f"/nasa/{name}"] = data
+
+
+class Answers(BaseHTTPRequestHandler):
+    """Answers like NASA's servers, or fails in the way a test asks for."""
+
+    protocol_version = "HTTP/1.1"
+    archive: Archive
+
+    def do_GET(self) -> None:
+        archive = self.archive
+        archive.requests.append(self.path)
+        fault = archive.fault(self.path, len(archive.requests))
+        data = archive.files.get(self.path)
+        if fault == "drop":
+            self.close_connection = True
+            return
+        if fault.isdigit() or data is None:
+            self.reply(int(fault or 404), b"an explanation")
+            return
+        code = hashlib.md5(data, usedforsecurity=False).hexdigest()
+        if "exchanged" in fault:
+            code = "another"
+        if (
+            fault != "silently exchanged"
+            and self.headers.get("If-Match", f'"{code}"') != f'"{code}"'
+        ):
+            self.reply(412, b"")
+            return
+        wanted = re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", ""))
+        if not wanted or fault == "complete":
+            self.reply(200, data, half=fault == "half")
+            return
+        first, last = int(wanted[1]), min(int(wanted[2]), len(data) - 1)
+        if fault == "other part":
+            first, last = first + 1, last + 1
+        headers = {"Content-Range": f"bytes {first}-{last}/{len(data)}", "ETag": f'"{code}"'}
+        self.reply(206, data[first : last + 1], headers, half=fault == "half")
+
+    def reply(
+        self, status: int, body: bytes, headers: dict[str, str] | None = None, *, half: bool = False
+    ) -> None:
+        self.send_response(status)
+        for key, value in {"Content-Length": str(len(body)), **(headers or {})}.items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body[: len(body) // 2] if half else body)
+        self.archive.sent += len(body)
+        self.close_connection = half
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        """Keep the output of the tests clean."""
+
+
+@pytest.fixture
+def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
+    """Return an archive on this computer, which takes the place of NASA's."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
+    server.daemon_threads = True
+    here = Archive(f"http://127.0.0.1:{server.server_port}")
+    server.RequestHandlerClass = type("Here", (Answers,), {"archive": here})
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}).start()
+    monkeypatch.setattr("faintpath.reader.CLOUD_COPY", f"{here.address}/cloud/")
+    monkeypatch.setattr("faintpath.reader.NASA_SERVER", f"{here.address}/nasa/")
+    monkeypatch.setattr("faintpath.reader._tables", {})
+    monkeypatch.setattr("urllib3.util.retry.time.sleep", lambda _: None)
+    yield here
+    server.shutdown()
+    server.server_close()

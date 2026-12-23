@@ -1,6 +1,6 @@
 """One SPHEREx photo, or a rectangular piece of it, with everything needed to interpret it."""
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from pathlib import Path
 from typing import Self
@@ -9,6 +9,8 @@ import numpy as np
 from astropy.io.fits import Header
 from astropy.wcs import WCS
 from numpy.typing import NDArray
+
+from faintpath.flags import usable
 
 STAR_SHAPE_SAMPLING = 5
 """Samples of the star shape per detector pixel."""
@@ -46,6 +48,8 @@ class Exposure:
     wavelength_rows: NDArray[np.int32]
     wavelengths: NDArray[np.float32]
     """Central wavelength and band width in µm, at each of these rows and columns."""
+    version: str = ""
+    """Code of the server for the version of the file."""
 
     @cached_property
     def wcs(self) -> WCS:
@@ -56,6 +60,21 @@ class Exposure:
         """Return (row, column) inside this piece for positions on the sky in degrees."""
         column, row = self.wcs.all_world2pix(ra, dec, 0)
         return np.stack([row - self.row, column - self.column], axis=-1)
+
+    def part(self, rows: slice, columns: slice) -> Self:
+        """Return a smaller piece. The rows and columns are counted inside this one."""
+        return replace(
+            self,
+            image=self.image[rows, columns],
+            flags=self.flags[rows, columns],
+            variance=self.variance[rows, columns],
+            row=self.row + rows.start,
+            column=self.column + columns.start,
+        )
+
+    def usable(self) -> NDArray[np.bool_]:
+        """Tell for every pixel whether its brightness can be trusted."""
+        return usable(self.image, self.flags, self.variance)
 
     def save(self, path: Path) -> None:
         """Write everything to one compressed file."""

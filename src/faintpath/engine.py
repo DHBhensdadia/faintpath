@@ -5,17 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from faintpath.exposure import Exposure
-
-
-@dataclass(frozen=True)
-class SquareField:
-    """The area of the sky to search. North is up."""
-
-    ra: float
-    """Centre in degrees."""
-    dec: float
-    size: float
-    """Side length in arcseconds."""
+from faintpath.square import SquareField
 
 
 @dataclass(frozen=True)

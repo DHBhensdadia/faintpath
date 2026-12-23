@@ -12,9 +12,10 @@ from numpy.typing import NDArray
 from faintpath.bench.fields import FIELD_SIZE, FieldPlan, KnownObject, load_field
 from faintpath.bench.planets import PIXEL, POPULATIONS, Planets, draw, earth, observer, plant
 from faintpath.bench.scores import Answers, FieldResult
-from faintpath.engine import Candidate, Engine, Search, SquareField
+from faintpath.engine import Candidate, Engine, Search
 from faintpath.exposure import Exposure
 from faintpath.measurement import Recipe
+from faintpath.square import SquareField
 
 TOGETHER = 5
 """Planets in one trial."""

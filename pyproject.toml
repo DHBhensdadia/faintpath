@@ -58,7 +58,7 @@ log_level = "INFO"
 [tool.coverage]
 run.source = ["faintpath"]
 run.branch = true
-report.fail_under = 90
+report.fail_under = 95
 report.show_missing = true
 
 [tool.ruff]
@@ -126,7 +126,10 @@ source_modules = [
     "faintpath.engine",
     "faintpath.environment",
     "faintpath.exposure",
+    "faintpath.flags",
     "faintpath.measurement",
+    "faintpath.reader",
+    "faintpath.square",
 ]
 forbidden_modules = ["faintpath.bench"]
 
