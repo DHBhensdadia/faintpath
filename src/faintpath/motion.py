@@ -50,10 +50,16 @@ def sun(mjd: ArrayLike) -> NDArray[np.float64]:
     return from_middle["p"] - from_sun["p"]
 
 
-def sky(directions: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+def sky(towards: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Return right ascension and declination in degrees. The last axis holds x, y and z."""
-    x, y, z = np.moveaxis(directions, -1, 0)
+    x, y, z = np.moveaxis(towards, -1, 0)
     return np.degrees(np.arctan2(y, x)) % 360, np.degrees(np.arctan2(z, np.hypot(x, y)))
+
+
+def directions(ra: ArrayLike, dec: ArrayLike) -> NDArray[np.float64]:
+    """Return x, y and z of length 1 for places in the sky in degrees. The reverse of `sky`."""
+    a, d = np.radians(ra), np.radians(dec)
+    return np.stack([np.cos(d) * np.cos(a), np.cos(d) * np.sin(a), np.sin(d)], axis=-1)
 
 
 @dataclass(frozen=True)
