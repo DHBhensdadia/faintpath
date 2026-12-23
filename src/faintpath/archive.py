@@ -8,12 +8,14 @@ import io
 import math
 import os
 import re
+import ssl
 from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import certifi
 import urllib3
 
 from faintpath.square import SquareField
@@ -38,7 +40,19 @@ RETRIES = urllib3.Retry(
     raise_on_status=False,
     respect_retry_after_header=False,  # it could ask us to wait for hours
 )
-_http = urllib3.PoolManager(maxsize=64)
+
+
+def _trusted_servers() -> ssl.SSLContext:
+    """Trust the certificates that this computer trusts, and those in the list of Mozilla.
+
+    The list of macOS does not know the company that signs the certificates of NASA's archive.
+    """
+    context = ssl.create_default_context()
+    context.load_verify_locations(certifi.where())
+    return context
+
+
+_http = urllib3.PoolManager(maxsize=64, ssl_context=_trusted_servers())
 
 
 class ArchiveError(RuntimeError):
