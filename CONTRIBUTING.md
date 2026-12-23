@@ -24,6 +24,7 @@ make check
 ## Rules for the science
 
 - **Numbers need evidence.** A change that affects a result states the old and the new value, and the data they were measured on.
+- **A search engine is judged by the benchmarks.** Show the output of `faintpath bench compare` for all open fields, also where the change makes things worse. [benchmarks/README.md](benchmarks/README.md) explains how, and why the locked fields are only for final checks.
 - **Compare with an independent source** where one exists, for example Gaia for positions or JPL Horizons for the solar system.
 - **Do not loosen a test** to make a change pass. If a limit was wrong, explain why in the pull request.
 - **Every value has a unit and an uncertainty**, or says clearly that it is an assumption.

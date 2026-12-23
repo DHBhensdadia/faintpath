@@ -1,0 +1,74 @@
+# Benchmarks
+
+How faint a planet does a search engine of faintpath find? These benchmarks answer with measured numbers, always on the same images and the same synthetic planets, so that every change of an engine can be judged.
+
+## Method
+
+Each test field is a square of 10.35′ with all SPHEREx images of bands 1 to 3 that show it. For one visit of the telescope the bench
+
+1. gives the images to the engine. The engine knows nothing about the test;
+2. mixes up the times of the images and searches, 200 times. No real object can be followed then, so everything found is false. The signal that only 5 % of these empty searches reach is the **alarm level**;
+3. searches the real images. A candidate above the alarm level is a **false candidate**, because no unknown object is expected in these fields;
+4. adds 2,000 synthetic planets to the original pixels, five at a time, and searches again. A planet counts as found if a candidate above the alarm level lies within 15.4″ (2.5 pixels) of its true place;
+5. fits the share of planets found as a function of their brightness. The score is the V magnitude at which **half of the planets are found**.
+
+The synthetic planets are at 80 to 500 AU, have the colour of the Sun, and move as seen from the spacecraft. There are two populations:
+
+- **any orbit**: every direction and every speed that keeps a planet in the Solar System. This is the main score.
+- **near-circular orbit**: the speed of a circular orbit, in a direction within 30° of the ecliptic. This is easier.
+
+The uncertainty is the 68 % range from 200 random selections of the planets and of the empty searches. In 600 simulated benches with a known answer, this range contained the true depth in 66 to 70 % of the cases. The depth at which 80 % are found is less reliable: 57 to 68 %, and up to 0.04 mag too deep beside a very bright star.
+
+## Run it
+
+```bash
+faintpath bench fetch            # once, 0.5 GB of disk
+faintpath bench run --out new.json
+faintpath bench compare benchmarks/results/baseline.json new.json
+```
+
+`--quick` gives a first impression with fewer planets. Two engines are compared on identical planets, so a change of a few hundredths of a magnitude is visible. A change counts as *better* or *worse* if it exceeds twice its uncertainty. A verdict can still be wrong by chance, so a single *better* among twelve comparisons proves little. Look at all fields together.
+
+## Fields
+
+There are six kinds of sky: few, medium or many stars, near the ecliptic or far from it. Each kind has one open and one locked field. Three open fields were known before: the place of the dwarf planet Eris, a very bright star, and a part of the Milky Way. The other nine were drawn by chance, and [`choose_fields.py`](choose_fields.py) shows how. The definition of each field lists its images with a fingerprint of their pixels. If NASA changes an image, `fetch` reports it instead of silently producing other scores.
+
+The **locked fields** are for final checks only, for example before a release. Whoever improves an engine with their help makes them useless. `faintpath bench run --locked REASON` writes every use into a list next to the results before it starts. For the results in this repository that is [results/locked-fields.md](results/locked-fields.md).
+
+## Scores
+
+V magnitudes, bigger is better. Measured on 23 December 2026, 2,000 planets for each population and field. `faintpath bench show benchmarks/results/baseline.json` prints the complete table.
+
+### Baseline engine
+
+| Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
+|---|---|---|---|---|
+| few-stars-near | 19.51 ± 0.03 | 19.71 ± 0.02 | 65 % | none |
+| few-stars-far | 19.43 ± 0.05 | 19.89 (+0.02 −0.04) | 52 % | 1 (5.9σ, level 5.9σ) |
+| medium-stars-near | 18.23 ± 0.04 | 18.42 ± 0.02 | 41 % | 1 (12.0σ, level 11.0σ) |
+| medium-stars-far | 19.35 ± 0.04 | 19.78 (+0.03 −0.02) | 57 % | none |
+| many-stars-near | 18.56 ± 0.03 | 18.75 ± 0.02 | 53 % | none |
+| many-stars-far | 16.77 (+0.10 −0.08) | 17.45 (+0.07 −0.04) | 20 % | none |
+
+The dwarf planet Eris crosses *few-stars-near*. The engine finds it with 11.7σ, 2.3″ from its true place.
+
+What the scores say about this engine:
+
+- The sky matters more than anything else. Between a quiet field and a dense part of the Milky Way there are almost three magnitudes.
+- Far from the ecliptic one visit lasts 40 to 45 days, and the 66 trial orbits are too few for it. 17 to 40 % of the planets with any orbit are lost there, however bright they are.
+- Very bright planets are found a little less often than fainter ones in some fields, probably because the engine rejects outlying pixels.
+
+### Can the bench see a small change?
+
+The baseline engine was changed so that it loses 10 % of the light of every planet. In theory that costs 0.11 mag.
+
+| Field | Change, any orbit | Change, near-circular orbit |
+|---|---|---|
+| few-stars-near | −0.11 (+0.03 −0.01), worse | −0.09 ± 0.02, worse |
+| few-stars-far | −0.10 (+0.03 −0.04), worse | −0.13 (+0.02 −0.01), worse |
+| medium-stars-near | −0.14 (+0.05 −0.02), worse | −0.11 (+0.01 −0.02), worse |
+| medium-stars-far | −0.09 (+0.03 −0.02), worse | −0.09 (+0.01 −0.03), worse |
+| many-stars-near | −0.13 ± 0.02, worse | −0.14 (+0.03 −0.01), worse |
+| many-stars-far | −0.05 ± 0.04, same | −0.11 (+0.02 −0.03), worse |
+
+So a change of 10 % is seen in every field, but in *many-stars-far* only with near-circular orbits. The same engine tested twice gives exactly the same answers.
