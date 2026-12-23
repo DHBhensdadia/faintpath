@@ -6,7 +6,7 @@ from astropy.io import fits
 from conftest import IMAGE, PLACE, Archive, complete_image, photo
 from test_images import FIELD, OTHER
 
-from faintpath import cli, images
+from faintpath import cli, images, options
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.exposure import Exposure
 from faintpath.field import load_field
@@ -104,7 +104,7 @@ def filled(archive: Archive, stored: bytes, monkeypatch: pytest.MonkeyPatch) -> 
     archive.put(IMAGE, stored)
     archive.put(OTHER, complete_image(2))
     entries = [ImageEntry(60900.5, 2, IMAGE), ImageEntry(60900.5, 2, OTHER)]
-    monkeypatch.setattr(images, "find_images", lambda *_, **__: entries)
+    monkeypatch.setattr(options, "find_images", lambda *_, **__: entries)
 
     def stars(field: SquareField, faintest: float) -> tuple[Stars, set[str]]:
         assert field == FIELD

@@ -138,6 +138,7 @@ source_modules = [
     "faintpath.marks",
     "faintpath.measurement",
     "faintpath.motion",
+    "faintpath.options",
     "faintpath.reader",
     "faintpath.shapes",
     "faintpath.square",
