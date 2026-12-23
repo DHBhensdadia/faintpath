@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,7 @@ from faintpath import stars as module
 from faintpath.archive import ArchiveError
 from faintpath.motion import Viewpoints, directions, dynamical_time, earth, sky
 from faintpath.square import SquareField
-from faintpath.stars import COLUMNS, DR3, DR4, Release, Stars, field_stars
+from faintpath.stars import COLUMNS, DR3, DR4, Release, Stars, field_stars, isolated
 
 FIELD = SquareField(83.0, -5.0, 1200)
 
@@ -229,3 +230,15 @@ def test_archives_still_answer_in_the_same_way(release: Release):
     assert barnard.dec[0] == pytest.approx(
         4.73942 + (release.epoch - 2016) * 10.362 / 3600, abs=1e-4
     )
+
+
+@pytest.mark.parametrize("start", [83.0, 359.98])
+def test_only_stars_without_bright_neighbours_are_isolated(start: float):
+    ra = start + np.array([0, 10, 60, 72, 120, 146, 200, 206, 206.5]) / 3600
+    g = np.array([12, 17, 12, 13, 12, 12.5, 12, 18, 18])
+    stars = replace(ALL[: len(ra)], ra=ra % 360, dec=np.zeros(len(ra)), g=g)
+
+    chosen = isolated(stars, 10.5, 15)
+
+    # The third and the fourth are too close together. The others have faint neighbours or none.
+    np.testing.assert_allclose(((chosen.ra - start) % 360) * 3600, [0, 120, 146, 200], atol=1e-6)

@@ -152,6 +152,24 @@ def field_stars(field: SquareField, faintest: float = DEPTHS[0]) -> tuple[Stars,
     return stars[near & (stars.g <= faintest)], releases
 
 
+def isolated(stars: Stars, brightest: float, faintest: float) -> Stars:
+    """Return the stars between two G magnitudes whose light is not mixed with that of others.
+
+    All neighbours within 25" together may add 2 % of the light of a star. A neighbour counts less
+    the further away it is, like the light of a star falls off in the images.
+    """
+    chosen = []
+    for k in np.flatnonzero((stars.g > brightest) & (stars.g < faintest)):
+        east = (stars.ra - stars.ra[k] + 180) % 360 - 180  # also across 0 degrees
+        east *= np.cos(np.radians(stars.dec[k]))
+        away = np.hypot(east, stars.dec - stars.dec[k]) * 3600
+        near = (away < 25) & (away > 0)
+        light = 10 ** (-0.4 * (stars.g[near] - stars.g[k])) / (1 + (away[near] / 9) ** 4)
+        if light.sum() < 0.02:
+            chosen.append(k)
+    return stars[np.array(chosen, int)]
+
+
 def _load(cells: Sequence[int], faintest: float) -> tuple[Stars, set[str]]:
     """Return the stars of some cells from this computer. What is missing is fetched first."""
     found: dict[int, Path] = {}
