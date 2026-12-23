@@ -1,3 +1,4 @@
+import ssl
 from pathlib import Path
 
 import pytest
@@ -146,6 +147,21 @@ def test_download_leaves_nothing_behind_if_everything_fails(archive: Archive, tm
         download([f"{archive.address}/first", f"{archive.address}/second"], tmp_path / "file")
 
     assert not list(tmp_path.iterdir())
+
+
+def test_servers_are_trusted_without_a_list_on_the_computer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    (tmp_path / "empty.pem").touch()
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "empty.pem"))
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path))
+
+    context = module._trusted_servers()
+
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
+    names = {part[0] for one in context.get_ca_certs() for part in one["subject"]}
+    assert ("commonName", "SSL.com TLS RSA Root CA 2022") in names, "signs NASA's archive"
 
 
 @pytest.mark.network
