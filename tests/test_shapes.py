@@ -1,0 +1,98 @@
+import numpy as np
+import pytest
+
+from faintpath.calibration import ShapeTable
+from faintpath.shapes import WINDOW, StarShapes, corrections
+
+STEPS = np.arange(-16, 17) / 5
+NONE = np.zeros((33, 33))
+
+
+def bell(rows: np.ndarray, columns: np.ndarray, width: float = 0.7) -> np.ndarray:
+    """Return the share of a pixel for a star that is longer in rows and sits beside its place."""
+    return np.exp(
+        -((rows - 0.3) ** 2) / (2 * (1.2 * width) ** 2) - (columns + 0.1) ** 2 / (2 * width**2)
+    ) / (2 * np.pi * 1.2 * width**2)
+
+
+def table(*widths: float) -> ShapeTable:
+    """Return shapes for zones that lie above each other, each with its own width."""
+    row = [bell(STEPS[:, None], STEPS, width) / 25 for width in widths]
+    return ShapeTable(
+        rows=np.arange(50.0, 100 * len(widths), 100),
+        columns=np.array([50.0, 150.0]),
+        shapes=np.array([[shape, shape] for shape in row]),
+    )
+
+
+def test_shares_follow_the_place_inside_the_pixel():
+    places = np.random.default_rng(1).uniform(20, 180, (200, 2))
+
+    shares = StarShapes(table(0.7, 0.7), NONE).shares(places)
+
+    rows, columns = (
+        WINDOW + np.rint(place)[:, None] - place[:, None] for place in (places[:, 0], places[:, 1])
+    )
+    expected = bell(rows[:, :, None], columns[:, None, :])
+    expected /= expected.sum(axis=(1, 2), keepdims=True)
+    known = (np.abs(rows)[:, :, None] < 3.2) & (np.abs(columns)[:, None, :] < 3.2)
+    np.testing.assert_allclose(shares[known], expected[known], atol=2e-4)
+
+
+def test_shapes_change_smoothly_from_zone_to_zone():
+    shapes = StarShapes(table(0.6, 0.9), NONE)
+
+    first, quarter, last, before, after = shapes.shares(
+        np.array([[50.0, 99], [75, 99], [150, 99], [3, 99], [400, 99]])
+    )
+
+    np.testing.assert_allclose(quarter, 0.75 * first + 0.25 * last, atol=1e-3)
+    np.testing.assert_allclose(before, first, atol=1e-12)
+    np.testing.assert_allclose(after, last, atol=1e-12)
+
+
+def test_the_correction_is_added_and_the_scale_kept():
+    middle = np.array([[100.0, 100.0]])
+    rounder = bell(STEPS[:, None], STEPS, 0.8) - bell(STEPS[:, None], STEPS, 0.7)
+
+    corrected = StarShapes(table(0.7, 0.7), rounder, scale=0.98).shares(middle)
+
+    expected = StarShapes(table(0.8, 0.8), NONE).shares(middle)
+    np.testing.assert_allclose(corrected, 0.98 * expected, atol=1e-6)
+    assert corrected.sum() == pytest.approx(0.98)
+
+
+def test_a_pixel_counts_less_light_near_its_edge():
+    sensitivity = np.array([0.02, 0, 0.01, 0, 0, 0, 0])
+    middle, edge = np.array([[100.0, 100.0]]), np.array([[100.499, 100.0]])
+
+    shapes = StarShapes(table(0.7, 0.7), NONE, 0.98, sensitivity)
+
+    assert shapes.shares(middle).sum() == pytest.approx(0.98 * 1.03)
+    assert shapes.shares(edge).sum() == pytest.approx(0.98 * 0.99, abs=1e-4)
+    everywhere = np.random.default_rng(4).uniform(50, 150, (20000, 2))
+    assert shapes.shares(everywhere).sum(axis=(1, 2)).mean() == pytest.approx(0.98, abs=5e-4)
+
+
+def test_many_places_and_none_at_all():
+    shapes = StarShapes(table(0.7, 0.8), NONE)
+    places = np.random.default_rng(2).uniform(20, 180, (4100, 2))
+
+    shares = shapes.shares(places)
+
+    assert shapes.shares(places[:0]).shape == (0, 7, 7)
+    np.testing.assert_array_equal(shares[4050:], shapes.shares(places[4050:]))
+
+
+def test_every_detector_has_a_small_correction():
+    known = corrections()
+
+    assert sorted(known) == [1, 2, 3, 4, 5, 6]
+    for correction, scale, sensitivity in known.values():
+        assert correction.shape == (33, 33)
+        assert 0.005 < np.abs(correction).max() < 0.05
+        assert abs(correction.mean()) < 1e-4  # it moves light and adds none
+        assert 0.96 < scale < 1.03
+        assert np.abs(sensitivity).max() < 0.03
+    # NASA's shapes are most clearly too wide in the detectors 1, 2 and 4.
+    assert min(known[detector][0][16, 16] for detector in (1, 2, 4)) > 0.01
