@@ -127,6 +127,7 @@ source_modules = [
     "faintpath.environment",
     "faintpath.exposure",
     "faintpath.measurement",
+    "faintpath.square",
 ]
 forbidden_modules = ["faintpath.bench"]
 

@@ -31,9 +31,10 @@ from faintpath.bench.scores import (
     score_table,
     verdict,
 )
-from faintpath.engine import Candidate, Search, SquareField
+from faintpath.engine import Candidate, Search
 from faintpath.exposure import Exposure
 from faintpath.measurement import Measurement, Recipe
+from faintpath.square import SquareField
 
 type MakePlan = Callable[..., FieldPlan]
 SMALL = Size(empty=8, planets=60)
