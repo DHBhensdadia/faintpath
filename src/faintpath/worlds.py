@@ -1,0 +1,180 @@
+"""Known worlds: planets, dwarf planets, asteroids and comets, and where they are in the images.
+
+The path of a world comes from JPL's Horizons system, once, and is kept on this computer.
+"""
+
+import json
+import re
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.interpolate import CubicHermiteSpline
+
+from faintpath.archive import ArchiveError, ask, data_folder
+from faintpath.motion import LIGHT, Viewpoints, sky, sun
+
+HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"
+NAMES = "https://ssd.jpl.nasa.gov/api/horizons_lookup.api"
+
+BEFORE, AFTER = 10, 2
+"""Days that a path reaches beyond the images. Light from 1000 AU travels for six days."""
+FRESH = 30.0
+"""Days after which we ask JPL again, because orbits become better known."""
+
+
+KINDS = "planet", "asteroid (", "comet"
+"""What we can place, in the words of JPL."""
+
+
+class UnknownWorldError(ValueError):
+    """JPL knows no world, or more than one, with this name."""
+
+
+@dataclass(frozen=True)
+class World:
+    """A known world and its path."""
+
+    name: str
+    mjd: NDArray[np.float64]
+    """One moment for each day, MJD in TDB."""
+    place: NDArray[np.float64]
+    """From the centre of the Sun in AU, along the ICRS axes."""
+    speed: NDArray[np.float64]
+    """AU per day."""
+
+    def seen_from(
+        self, views: Viewpoints
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+        """Return right ascension and declination in degrees, and the distance in AU."""
+        path = CubicHermiteSpline(self.mjd, self.place, self.speed)
+        away, distance = np.zeros_like(views.place), np.zeros(len(views.mjd))
+        for _ in range(4):  # each round makes the travel time of light 10,000 times more exact
+            left = views.mjd - distance / LIGHT
+            if left.min() < self.mjd[0] or left.max() > self.mjd[-1]:
+                raise ValueError(f"the path of {self.name} does not cover all images")
+            away = path(left) + sun(left) - views.place
+            distance = np.linalg.norm(away, axis=1)
+        return *sky(away), distance
+
+
+def known_world(name: str, views: Viewpoints) -> World:
+    """Return a world with its path during these images.
+
+    Parameters
+    ----------
+    name
+        Name, number or provisional designation, like Eris, 136199 or 2003 UB313.
+    views
+        When the images were taken.
+    """
+    first = float(np.floor(views.mjd.min() - BEFORE))
+    last = float(np.ceil(views.mjd.max() + AFTER))
+    path = data_folder() / "worlds" / f"{_simple(name).replace(' ', '-')}.npz"
+    stored = _load(path)
+    if stored and stored.mjd[0] <= first and last <= stored.mjd[-1]:
+        if time.time() - path.stat().st_mtime < FRESH * 86400:
+            return stored
+        try:
+            return _fetch(name, first, last, path)
+        except ArchiveError:
+            return stored
+    if stored:  # one path for all images so far
+        first, last = min(first, stored.mjd[0]), max(last, stored.mjd[-1])
+    return _fetch(name, first, last, path)
+
+
+def _load(path: Path) -> World | None:
+    if not path.exists():
+        return None
+    with np.load(path, allow_pickle=False) as file:
+        return World(str(file["name"]), file["mjd"], file["place"], file["speed"])
+
+
+def _fetch(name: str, first: float, last: float, path: Path) -> World:
+    official, command = _identify(name)
+    question = {
+        "COMMAND": command,
+        "OBJ_DATA": "NO",
+        "EPHEM_TYPE": "VECTORS",
+        "CENTER": "500@10",  # the centre of the Sun
+        "START_TIME": f"JD{first + 2400000.5:.1f}",
+        "STOP_TIME": f"JD{last + 2400000.5:.1f}",
+        "STEP_SIZE": "1d",
+        "REF_PLANE": "FRAME",
+        "REF_SYSTEM": "ICRF",
+        "OUT_UNITS": "AU-D",
+        "VEC_TABLE": "2",
+        "TIME_TYPE": "TDB",
+        "CSV_FORMAT": "YES",
+    }
+    fields = {"format": "text", **{key: f"'{value}'" for key, value in question.items()}}
+    status, _, data = ask(HORIZONS, fields=fields)
+    text = data.decode(errors="replace")
+    table = re.search(r"\$\$SOE\n(.*)\$\$EOE", text, re.DOTALL)
+    if status != 200 or not table:
+        raise ArchiveError(f"JPL has no path for {official}: {text.strip()[-300:]}")
+    lines = [line.split(",") for line in table[1].splitlines()]
+    values = np.array([[float(line[k]) for k in (0, 2, 3, 4, 5, 6, 7)] for line in lines])
+    mjd = values[:, 0] - 2400000.5
+    if not np.array_equal(mjd, np.arange(first, last + 1)):
+        raise ArchiveError(f"the path of {official} from JPL is not complete")
+    world = World(official, mjd, values[:, 1:4], values[:, 4:])
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as unfinished:
+        np.savez_compressed(
+            unfinished, name=official, mjd=mjd, place=world.place, speed=world.speed
+        )
+    Path(unfinished.name).replace(path)
+    return world
+
+
+def _identify(name: str) -> tuple[str, str]:
+    """Return the official name of a world and how JPL wants it to be asked for."""
+    wanted = _simple(name)
+    # JPL finds "136199" and "Eris", but not "136199 Eris".
+    status, _, data = ask(NAMES, fields={"sstr": _split(wanted)[1] or name.strip()})
+    try:
+        found = json.loads(data).get("result", []) if status == 200 else None
+    except ValueError:
+        found = None
+    if found is None:
+        raise ArchiveError(f"JPL's list of names failed with status {status}")
+
+    # Moons and spacecraft circle too fast for a path with one place a day.
+    same = [e for e in found if e["type"].startswith(KINDS) and wanted in _names(e)]
+    planets = [e for e in same if e["type"] == "planet"]
+    match planets or same:
+        case [world] if world["type"] == "planet":
+            return world["name"], world["spkid"]
+        case [world]:
+            latest = "CAP;NOFRAG" if world["type"].startswith("comet") else ""
+            return re.sub(r"^\((.*)\)$", r"\1", world["name"]), f"DES={world['spkid']};{latest}"
+        case []:
+            similar = ", ".join(entry["name"] for entry in found[:8]) or "nothing similar"
+            raise UnknownWorldError(
+                f"JPL has no planet, asteroid or comet called {name!r}. It has: {similar}"
+            )
+    several = ", ".join(f"{entry['name']} ({entry['pdes']})" for entry in same)
+    raise UnknownWorldError(f"{name!r} can be {several}. Use the designation")
+
+
+def _names(entry: dict) -> set[str]:
+    """Return everything a world is called: "136199 Eris" also has a number and a short name."""
+    whole = _simple(entry["name"])
+    others = [entry["pdes"] or "", entry["spkid"], *entry["alias"]]
+    return {whole, *_split(whole), *map(_simple, others)} - {""}
+
+
+def _split(name: str) -> tuple[str, str]:
+    """Return number and name of "136199 eris", but nothing for a designation like 2018 vg18."""
+    parts = re.fullmatch(r"(\d+) (?![a-z]{2}\d*$)(\D.*)", name)
+    return (parts[1], parts[2]) if parts else ("", "")
+
+
+def _simple(name: str) -> str:
+    return " ".join(re.sub(r"[^\w/-]", " ", name.casefold()).split())

@@ -240,7 +240,7 @@ class Answers(BaseHTTPRequestHandler):
         archive = self.archive
         archive.requests.append(self.path)
         fault = archive.fault(self.path, len(archive.requests))
-        data = archive.files.get(self.path)
+        data = archive.files.get(self.path) or archive.files.get(self.path.partition("?")[0])
         if fault == "drop":
             self.close_connection = True
             return
@@ -292,6 +292,8 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
     for module in ("reader", "calibration"):
         monkeypatch.setattr(f"faintpath.{module}.CLOUD_COPY", f"{here.address}/cloud/")
         monkeypatch.setattr(f"faintpath.{module}.NASA_SERVER", f"{here.address}/nasa/")
+    monkeypatch.setattr("faintpath.worlds.NAMES", f"{here.address}/names")
+    monkeypatch.setattr("faintpath.worlds.HORIZONS", f"{here.address}/horizons")
     monkeypatch.setattr("faintpath.reader._tables", {})
     monkeypatch.setattr("urllib3.util.retry.time.sleep", lambda _: None)
     yield here

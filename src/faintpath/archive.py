@@ -8,7 +8,7 @@ import io
 import math
 import os
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,7 +33,6 @@ QUESTIONS = 16
 
 _http = urllib3.PoolManager(
     maxsize=64,
-    timeout=urllib3.Timeout(connect=10, read=30),
     retries=urllib3.Retry(
         total=4,
         backoff_factor=0.5,
@@ -46,7 +45,7 @@ _http = urllib3.PoolManager(
 
 
 class ArchiveError(RuntimeError):
-    """NASA's archive did not answer as expected."""
+    """An archive did not answer as expected."""
 
 
 def data_folder() -> Path:
@@ -101,7 +100,7 @@ def find_images(
 
 
 def _entries(query: dict[str, str]) -> list[ImageEntry]:
-    status, _, data = _ask(IMAGE_SEARCH, fields=query)
+    status, _, data = ask(IMAGE_SEARCH, fields=query)
     text = data.decode(errors="replace")
     lines = csv.DictReader(io.StringIO(text))
     if status != 200 or not {"access_url", "t_min"} <= set(lines.fieldnames or ()):
@@ -116,10 +115,20 @@ def _entries(query: dict[str, str]) -> list[ImageEntry]:
     return entries
 
 
-def _ask(url: str, **options: dict[str, str]) -> tuple[int, urllib3.HTTPHeaderDict, bytes]:
-    """Send a request. It is repeated when the connection breaks or the server is busy."""
+def ask(
+    url: str,
+    *,
+    fields: Mapping[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
+    patience: float = 30,
+) -> tuple[int, urllib3.HTTPHeaderDict, bytes]:
+    """Send a request. It is repeated when the connection breaks or the server is busy.
+
+    `patience` is the longest silence of the server in seconds.
+    """
+    limit = urllib3.Timeout(connect=10, read=patience)
     try:
-        answer = _http.request("GET", url, **options)
+        answer = _http.request("GET", url, fields=fields, headers=headers, timeout=limit)
     except urllib3.exceptions.HTTPError as problem:
         raise ArchiveError(f"no connection to {url}: {problem}") from problem
     return answer.status, answer.headers, answer.data
@@ -144,7 +153,7 @@ class RemoteFile:
         wanted = {"Range": f"bytes={start}-{start + size - 1}"}
         if self.version:
             wanted["If-Match"] = self.version
-        status, headers, data = _ask(self.url, headers=wanted)
+        status, headers, data = ask(self.url, headers=wanted)
         if status == 412:
             raise ArchiveError(f"{self.url} was exchanged while we read it")
         if status != 206:
@@ -166,7 +175,7 @@ def download(urls: Sequence[str], path: Path) -> None:
     problems = []
     for url in urls:
         try:
-            status, headers, data = _ask(url)
+            status, headers, data = ask(url)
         except ArchiveError as problem:
             problems.append(str(problem))
             continue
