@@ -3,6 +3,7 @@
 import argparse
 from collections.abc import Callable, Sequence
 
+from faintpath import images
 from faintpath.baseline import Baseline
 from faintpath.bench import command as bench
 from faintpath.engine import Engine
@@ -22,12 +23,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="show the versions of faintpath and its libraries, for reports and bug reports",
     )
-    bench.add_to(parser.add_subparsers(dest="command", title="commands"))
+    commands = parser.add_subparsers(dest="command", title="commands")
+    images.add_to(commands)
+    bench.add_to(commands)
     options = parser.parse_args(argv)
     if options.version:
         for name, number in software_versions().items():
             print(f"{name} {number}")
         return 0
+    if options.command == "images":
+        return images.execute(options)
     if options.command == "bench":
         return bench.execute(options, ENGINES)
     parser.print_help()

@@ -15,11 +15,11 @@ Every search ends with a measured result:
 
 Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
-What exists is the measuring instrument for it: `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
+Two things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
 
 ## Install
 
-Needs Python 3.13 or newer. There is nothing to search with yet, but the package installs:
+Needs Python 3.13 or newer.
 
 ```bash
 pip install git+https://github.com/DHBhensdadia/faintpath
@@ -27,6 +27,41 @@ faintpath --version
 ```
 
 To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Look at a place
+
+Which images show a position (right ascension and declination in degrees), and when were they taken?
+
+```console
+$ faintpath images 25.9 -1.9
+Visit                         D1    D2    D3    D4    D5    D6
+2025-07-10 to 2025-07-24      20    20    19    20    20    19
+2025-12-26 to 2026-01-16      20    20    19    20    20    19
+2026-07-11 to 2026-08-06      19    20    20    19    20    20
+354 images
+```
+
+Load a field of 10 arcminutes from the images of detectors 1 to 3, and store it as a FITS file:
+
+```bash
+faintpath images 25.9 -1.9 --size 10 --detectors 123 --save field.fits
+```
+
+This reads about 4 % of each image and nothing else. The 177 images above take one minute on a line of 70 Mbit/s. The file contains a list of all pieces and, for each of them, three layers with their position in the sky:
+
+| Layer | Content |
+|---|---|
+| `IMAGE` | Brightness in MJy/sr without the glow of the sky. Pixels that cannot be trusted are empty |
+| `NOISE` | Uncertainty of each pixel, in the same unit |
+| `FLAGS` | The warnings of NASA for each pixel, unchanged |
+
+With `--wavelengths`, two more layers give the exact wavelength and band width of every pixel. `faintpath images --help` shows how to choose dates and detectors.
+
+Three things differ from what you might expect:
+
+- **Pixels with the flag `OUTLIER` are kept.** It marks what is brighter than its surroundings and not a known star, and faint moving objects are exactly that. Without these pixels, 73 % of the light of Eris would be left, 67 % of Makemake and 55 % of Haumea. With our rule it is more than 99 %.
+- **The glow of the sky is removed with a smooth curve along the wavelength**, because every row of a detector sees another one. What remains is typically 0.08 of the noise of a pixel, also in the light of helium in the upper atmosphere. Few images have more than 0.3, and the column `UNEVEN` of the table `LIST` gives the value of every image.
+- **Exact wavelengths come from the calibration of the detectors.** The table inside the images is made for display and is wrong by up to a third of a band width at some edges.
 
 ## Data and credits
 
