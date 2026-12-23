@@ -72,3 +72,15 @@ The baseline engine was changed so that it loses 10 % of the light of every plan
 | many-stars-far | −0.05 ± 0.04, same | −0.11 (+0.02 −0.03), worse |
 
 So a change of 10 % is seen in every field, but in *many-stars-far* only with near-circular orbits. The same engine tested twice gives exactly the same answers.
+
+## Star shapes
+
+`star_shapes.py` is not a benchmark of the search. It makes `src/faintpath/star_shapes.npz`: the correction of NASA's star shapes, how the light depends on the place inside a pixel, and the brightness scale. It needs about 25 minutes and must run again when NASA publishes new star shapes. Until then the software refuses images that were made with other shapes.
+
+```console
+uv run python benchmarks/star_shapes.py learn 1 2 3 4 5 6
+uv run python benchmarks/star_shapes.py scale STAR ...
+uv run python benchmarks/star_shapes.py finish
+```
+
+The names of the standard stars are in the file. None of the places used for learning is a test field.
