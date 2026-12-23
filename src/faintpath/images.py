@@ -1,21 +1,20 @@
 """The ``faintpath images`` command: what SPHEREx has seen at a place, ready to be used."""
 
 import argparse
-import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
 from astropy.time import Time
 
-from faintpath.archive import DETECTORS, ArchiveError, ImageEntry, find_images
+from faintpath.archive import DETECTORS, ArchiveError, ImageEntry
 from faintpath.calibration import exact_wavelengths
 from faintpath.field import FieldImages, Piece, load_field
 from faintpath.marks import star_tables, whereabouts, world_table
 from faintpath.motion import dynamical_time
-from faintpath.square import SquareField
+from faintpath.options import add_place, between, find, say
 from faintpath.stars import DEPTHS, field_stars
 from faintpath.worlds import UnknownWorldError, known_world
 
@@ -33,19 +32,7 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         description="Show which SPHEREx images exist of a place. With --save, load this place "
         "from all of them and store it with the glow of the sky removed.",
     )
-    images.add_argument("ra", type=_number(0, 360), help="right ascension in degrees")
-    images.add_argument("dec", type=_number(-90, 90), help="declination in degrees")
-    images.add_argument(
-        "--size", type=_number(1, 60), default=10.0, help="side length in arcminutes (default: 10)"
-    )
-    images.add_argument(
-        "--detectors",
-        type=_detectors,
-        default=DETECTORS,
-        help="for example 123 (default: all six, from short to long wavelengths)",
-    )
-    images.add_argument("--from", dest="first", type=_day, help="first day, like 2026-01-31")
-    images.add_argument("--to", dest="last", type=_day, help="last day")
+    add_place(images)
     images.add_argument("--save", type=Path, metavar="FILE", help="FITS file for the pieces")
     images.add_argument(
         "--wavelengths",
@@ -54,7 +41,7 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
     )
     images.add_argument(
         "--stars",
-        type=_number(5, DEPTHS[-1]),
+        type=between(5, DEPTHS[-1]),
         nargs="?",
         const=DEPTHS[0],
         metavar="FAINTEST",
@@ -70,48 +57,25 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
     )
 
 
-def _number(low: float, high: float) -> Callable[[str], float]:
-    def number(text: str) -> float:
-        value = float(text)
-        if not low <= value <= high:
-            raise argparse.ArgumentTypeError(f"{text} is not between {low} and {high}")
-        return value
-
-    return number
-
-
-def _detectors(text: str) -> tuple[int, ...]:
-    chosen = tuple(sorted({int(digit) for digit in text}))
-    if not chosen or not set(chosen) <= set(DETECTORS):
-        raise argparse.ArgumentTypeError("the detectors have the numbers 1 to 6")
-    return chosen
-
-
 def _names(text: str) -> tuple[str, ...]:
     return tuple(name.strip() for name in text.split(",") if name.strip())
 
 
-def _day(text: str) -> float:
-    return float(Time(text, scale="utc").mjd)
-
-
 def execute(options: argparse.Namespace) -> int:
     """Do what the command line asks for and return the exit code."""
-    field = SquareField(options.ra, options.dec, options.size * 60)
     if (options.stars or options.worlds) and not options.save:
-        _say("--stars and --worlds are stored in a file. Choose its name with --save.")
+        say("--stars and --worlds are stored in a file. Choose its name with --save.")
         return 2
-    last = None if options.last is None else options.last + 1  # to the end of that day
     try:
-        entries = find_images(field, detectors=options.detectors, first=options.first, last=last)
+        field, entries = find(options)
     except ArchiveError as problem:
-        _say(str(problem))
+        say(str(problem))
         return 1
     print(visits_table(entries))
     if not options.save or not entries:
         return 0
     if len(entries) > MOST_IMAGES:
-        _say(f"These are too many for one file (at most {MOST_IMAGES}). Use --from and --to.")
+        say(f"These are too many for one file (at most {MOST_IMAGES}). Use --from and --to.")
         return 2
 
     try:  # first, because a wrong name should not cost a minute
@@ -119,16 +83,16 @@ def execute(options: argparse.Namespace) -> int:
         worlds = [known_world(name, moments) for name in options.worlds]
         stars, releases = field_stars(field, options.stars) if options.stars else (None, set())
     except (ArchiveError, UnknownWorldError) as problem:
-        _say(str(problem))
+        say(str(problem))
         return 1
 
     started = time.monotonic()
     names = [entry.name for entry in entries]
-    images = load_field(names, field, lambda n: _say(f"\r{n} of {len(names)}", end=""))
+    images = load_field(names, field, lambda n: say(f"\r{n} of {len(names)}", end=""))
     seconds = time.monotonic() - started
-    _say("")
+    say("")
     for name, reason in images.failed.items():
-        _say(f"not loaded: {name}: {reason}")
+        say(f"not loaded: {name}: {reason}")
     try:
         file = to_fits(images, wavelengths=options.wavelengths)
         exposures = [piece.exposure for piece in images.pieces]
@@ -138,7 +102,7 @@ def execute(options: argparse.Namespace) -> int:
             file.append(world_table(exposures, worlds))
         file.writeto(options.save, overwrite=True)
     except ArchiveError as problem:
-        _say(str(problem))
+        say(str(problem))
         return 1
     print(
         f"\n{options.save}: {len(images.pieces)} pieces, loaded in {seconds:.0f} s. "
@@ -222,7 +186,3 @@ def _layers(piece: Piece, number: int, *, wavelengths: bool) -> list[fits.ImageH
             layer.header["BUNIT"] = unit
         found.append(layer)
     return found
-
-
-def _say(text: str, end: str = "\n") -> None:
-    print(text, file=sys.stderr, flush=True, end=end)

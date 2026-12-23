@@ -6,7 +6,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 from conftest import IMAGE, PLACE, Archive, complete_image
 
-from faintpath import cli, images
+from faintpath import cli, images, options
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.field import load_field
 from faintpath.flags import HARMLESS
@@ -87,7 +87,7 @@ def test_visits_are_separated_by_long_gaps():
 @pytest.fixture
 def found(monkeypatch: pytest.MonkeyPatch) -> list[ImageEntry]:
     entries = [ImageEntry(60900.5, 2, IMAGE), ImageEntry(60901.5, 2, OTHER)]
-    monkeypatch.setattr(images, "find_images", lambda *_, **__: entries)
+    monkeypatch.setattr(options, "find_images", lambda *_, **__: entries)
     return entries
 
 
@@ -147,7 +147,7 @@ def test_command_reports_what_failed(
     def broken(*_: object, **__: object) -> None:
         raise ArchiveError("out of order")
 
-    monkeypatch.setattr(images, "find_images", broken)
+    monkeypatch.setattr(options, "find_images", broken)
     assert cli.main(call) == 1
     assert "out of order" in capsys.readouterr().err
 
@@ -159,7 +159,7 @@ def test_command_asks_for_what_the_user_wants(monkeypatch: pytest.MonkeyPatch):
         asked.update(limits, field=field)
         return []
 
-    monkeypatch.setattr(images, "find_images", find)
+    monkeypatch.setattr(options, "find_images", find)
 
     cli.main(
         [

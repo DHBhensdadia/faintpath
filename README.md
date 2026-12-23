@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
-Two things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
+Three things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
 
 ## Install
 
@@ -85,6 +85,49 @@ Some things differ from what you might expect:
 
 A pixel is 6.15″ wide, so nearly all of the difference in real images comes from the positions that NASA measures for each image, and not from the calculation. Images whose positions NASA could not measure well are left out.
 
+### How exact is the brightness?
+
+`faintpath stars` measures every isolated star at a place in all images and compares it with the catalogues of three other telescopes: Gaia (bands z and y), 2MASS (J, H and Ks) and WISE (W1).
+
+```console
+$ faintpath stars 240 10 --size 8
+Measured brightness compared with the catalogues
+                               Gaia     Gaia    2MASS    2MASS    2MASS     WISE
+        Gaia number      G        z        y        J        H       Ks       W1
+4455120239854884480  11.77   -0.2 %   +1.4 %   -0.3 %   -1.0 %   -0.7 %   -0.6 %
+4455026747007022976  12.45   -0.8 %   +0.6 %   -0.1 %   -1.1 %   +0.3 %   -0.6 %
+4455133365274963072  13.60        -        -   +1.2 %   -2.2 %   -1.7 %   -0.3 %
+4455027228043332864  14.02        -        -   +1.0 %   -0.7 %   +2.7 %   +0.3 %
+              typical star   -0.5 %   +1.0 %   +0.5 %   -1.1 %   -0.2 %   -0.4 %
+    single stars differ by    0.4 %    0.7 %    0.9 %    0.3 %    1.5 %    0.2 %
+           number of stars        2        2        4        4        4        4
+```
+
+`--save FILE.csv` stores all values.
+
+This is the same comparison for our six open test fields. None of them was used to set the scale. A minus means that faintpath measures the star fainter than the catalogue.
+
+| Band | Typical star, all fields | Typical star, field by field | Single stars differ by | Stars |
+|---|---|---|---|---|
+| z (Gaia), 0.90 µm | −0.7 % | −1.4 to 0.0 % | 1.2 % | 258 |
+| y (Gaia), 0.96 µm | 0.0 % | −0.7 to +0.5 % | 1.4 % | 258 |
+| J (2MASS), 1.24 µm | −0.3 % | −1.0 to +1.4 % | 2.2 % | 250 |
+| H (2MASS), 1.65 µm | −0.8 % | −2.3 to +1.8 % | 3.7 % | 249 |
+| Ks (2MASS), 2.16 µm | −1.2 % | −2.3 to +0.2 % | 3.2 % | 259 |
+| W1 (WISE), 3.37 µm | −1.4 % | −2.4 to −0.9 % | 1.6 % | 125 |
+
+In Python, `faintpath.light.measure` gives the brightness of any place in an image, in µJy, with its uncertainty and its exact wavelength. 10,000 places in one image take 0.3 seconds. What it does differently:
+
+- **The star shapes of NASA are corrected with real stars.** They are slightly too wide in most detectors. This moves stars by up to 0.3″ inside a pixel and makes faint ones 2 to 4 % too bright. With the correction the shift is below 0.04″ in detectors 1 to 4.
+- **The place inside a pixel matters.** In detectors 1 to 3 a star in the middle of a pixel looks 2 to 6 % brighter than the same star at a corner. Repeated images of the same stars show it. Each detector has its own correction, and detectors 4 to 6 need only a small one.
+- **The noise is calculated from the expected light, not from the measured one.** Otherwise pixels that are bright by chance count less, and all faint light comes out too low.
+- **The scale comes from standard stars of the Hubble telescope.** Their spectra also show that the catalogues are up to 3 % away from this scale. The table above takes that into account.
+- **The uncertainty was tested.** If it is right, 68 % of repeated measurements differ by less than one uncertainty. At the emptiest places of four fields it is 67 to 69 % in every detector. For bright stars without close neighbours it is 68 to 69 % in detectors 1 to 4, and between 58 and 74 % in single fields. These stars also set the part of the uncertainty that grows with the light. For the eleven standard stars, which did not, it is 65 to 76 %. Beside other stars the true uncertainty is larger, because the light of the neighbours is not removed yet.
+
+[`benchmarks/star_shapes.py`](benchmarks/star_shapes.py) repeats the learning from the public images, with isolated Gaia stars at four other places and eleven standard stars.
+
+### Stored files
+
 Stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## Data and credits
@@ -96,6 +139,8 @@ SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Sci
 > This research has made use of the NASA/IPAC Infrared Science Archive, which is funded by the National Aeronautics and Space Administration and operated by the California Institute of Technology.
 
 > This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.
+
+The brightness scale rests on the [CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/) standard stars of the Hubble telescope. `faintpath stars` compares with [2MASS](https://irsa.ipac.caltech.edu/Missions/2mass.html), [WISE](https://irsa.ipac.caltech.edu/Missions/wise.html) and [Gaia DR3](https://www.cosmos.esa.int/web/gaia/data-release-3), with filter curves from the [SVO Filter Profile Service](http://svo2.cab.inta-csic.es/theory/fps/). These pages say how to cite them.
 
 The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory.
 
