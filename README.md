@@ -13,7 +13,7 @@ Every search ends with a measured result:
 
 ## Status
 
-Early development. There is no release yet, and interfaces will change. The first release will be a science engine for the command line. A web application follows later.
+Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
 ## Install
 
