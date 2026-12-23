@@ -122,6 +122,7 @@ type = "forbidden"
 source_modules = [
     "faintpath.archive",
     "faintpath.baseline",
+    "faintpath.calibration",
     "faintpath.completeness",
     "faintpath.engine",
     "faintpath.environment",
