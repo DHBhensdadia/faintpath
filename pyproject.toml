@@ -26,6 +26,7 @@ dependencies = [
     "astropy>=7.2",
     "numpy>=2.3",
     "scipy>=1.16",
+    "urllib3>=2.5",
 ]
 
 [project.urls]
@@ -47,7 +48,8 @@ dev = [
 
 [tool.pytest]
 minversion = "9.0"
-addopts = ["-ra", "--showlocals"]
+addopts = ["-ra", "--showlocals", "-m", "not network"]
+markers = ["network: reads real images from NASA (run with: pytest -m network)"]
 strict = true
 testpaths = ["tests"]
 filterwarnings = ["error"]
