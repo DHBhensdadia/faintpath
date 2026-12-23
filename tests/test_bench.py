@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from faintpath import cli
-from faintpath.archive import ArchiveError, read_piece
+from faintpath.archive import ArchiveError
 from faintpath.baseline import Baseline
 from faintpath.bench import command, fields, scores
 from faintpath.bench.fields import (
@@ -34,6 +34,7 @@ from faintpath.bench.scores import (
 from faintpath.engine import Candidate, Search
 from faintpath.exposure import Exposure
 from faintpath.measurement import Measurement, Recipe
+from faintpath.reader import read_piece
 from faintpath.square import SquareField
 
 type MakePlan = Callable[..., FieldPlan]
@@ -331,7 +332,12 @@ def test_real_image_is_the_one_the_scores_belong_to():
     plan = FieldPlan.read("few-stars-near")
     name, code = next(iter(plan.images.items()))
 
-    piece = read_piece(name, plan.ra, plan.dec, FIELD_SIZE, **MARGIN)
+    piece = read_piece(
+        name,
+        SquareField(plan.ra, plan.dec, FIELD_SIZE),
+        extra_rows=MARGIN["rows"],
+        extra_columns=MARGIN["columns"],
+    )
 
     assert piece is not None
     assert fingerprint(piece) == code

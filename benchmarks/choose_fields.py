@@ -23,6 +23,7 @@ from astropy.coordinates import SkyCoord
 from faintpath.archive import find_images
 from faintpath.bench.fields import FieldPlan, KnownObject, data_folder, download
 from faintpath.exposure import Exposure
+from faintpath.square import SquareField
 
 SEED = 20261223
 KNOWN_BEFORE = {
@@ -102,7 +103,7 @@ def eris() -> KnownObject:
 
 def define(name: str, ra: float, dec: float, known: tuple[KnownObject, ...] = ()) -> FieldPlan:
     """Download a field and write its definition."""
-    entries = [e for e in find_images(ra, dec) if e.detector <= 3]
+    entries = find_images(SquareField(ra, dec, 0), detectors=(1, 2, 3))
     folder = data_folder() / name
     print(name, len(entries), "images", flush=True)
     codes = download([e.name for e in entries], ra, dec, folder)

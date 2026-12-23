@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import os
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -14,12 +13,14 @@ from typing import Self
 
 import numpy as np
 
-from faintpath.archive import ArchiveError, read_piece
+from faintpath.archive import ArchiveError, data_folder
 from faintpath.exposure import Exposure
+from faintpath.reader import read_piece
+from faintpath.square import SquareField
 
 FIELD_SIZE = 621.0
 """Side length of every test field in arcseconds, 101 detector pixels."""
-MARGIN = {"extra_rows": 20, "extra_columns": 150}
+MARGIN = {"rows": 20, "columns": 150}
 """Pixels kept around a field, to measure the background and to know the stars at its edge."""
 READERS = 24
 
@@ -79,11 +80,6 @@ def field_names(*, locked: bool = False) -> list[str]:
     return [name for name in names if FieldPlan.read(name).locked == locked]
 
 
-def data_folder() -> Path:
-    """Return the folder for downloaded images. The variable FAINTPATH_DATA can change it."""
-    return Path(os.environ.get("FAINTPATH_DATA") or Path.home() / ".cache" / "faintpath")
-
-
 def fingerprint(exposure: Exposure) -> str:
     """Return a short code that changes when any pixel of an image changes."""
     code = hashlib.sha256()
@@ -119,7 +115,12 @@ def _fetch(name: str, ra: float, dec: float, folder: Path) -> tuple[str, str | N
     path = folder / _file_name(name)
     if path.exists():
         return name, fingerprint(Exposure.load(path))
-    exposure = read_piece(name, ra, dec, FIELD_SIZE, **MARGIN)
+    exposure = read_piece(
+        name,
+        SquareField(ra, dec, FIELD_SIZE),
+        extra_rows=MARGIN["rows"],
+        extra_columns=MARGIN["columns"],
+    )
     if exposure is None:
         return name, None
     unfinished = path.with_suffix(".part.npz")
