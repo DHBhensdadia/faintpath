@@ -8,7 +8,7 @@ from typing import Self
 import numpy as np
 from astropy.io.fits import Header
 from astropy.wcs import WCS
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 
 from faintpath.flags import usable
 
@@ -47,7 +47,11 @@ class Exposure:
     wavelength_columns: NDArray[np.int32]
     wavelength_rows: NDArray[np.int32]
     wavelengths: NDArray[np.float32]
-    """Central wavelength and band width in µm, at each of these rows and columns."""
+    """Central wavelength and band width in µm, at each of these rows and columns.
+
+    This table comes with the image. It is good enough for pictures and for the sky glow, but not
+    for a spectrum. See `faintpath.calibration`.
+    """
     version: str = ""
     """Code of the server for the version of the file."""
 
@@ -76,6 +80,31 @@ class Exposure:
         """Tell for every pixel whether its brightness can be trusted."""
         return usable(self.image, self.flags, self.variance)
 
+    def approximate_wavelengths(self) -> NDArray[np.float64]:
+        """Return the central wavelength and the band width of every pixel in µm."""
+        height, width = self.image.shape
+        # The table counts detector pixels from 1.
+        rows = _between(self.wavelength_rows, self.row + 1 + np.arange(height))
+        columns = _between(self.wavelength_columns, self.column + 1 + np.arange(width))
+        return np.einsum("ri,ijk,cj->rck", rows, self.wavelengths.astype(float), columns)
+
+    def pixel_areas(self) -> NDArray[np.float64]:
+        """Return the area of every pixel in square arcseconds. It differs by up to 2.5 %."""
+        height, width = self.image.shape
+        rows = np.linspace(0, height - 1, height // 32 + 2)
+        columns = np.linspace(0, width - 1, width // 32 + 2)
+        y, x = np.meshgrid(rows + self.row, columns + self.column, indexing="ij")
+        along = self._sky(y, x + 0.5) - self._sky(y, x - 0.5)
+        up = self._sky(y + 0.5, x) - self._sky(y - 0.5, x)
+        areas = np.linalg.norm(np.cross(along, up), axis=-1) * np.degrees(3600) ** 2
+        return _between(rows, np.arange(height)) @ areas @ _between(columns, np.arange(width)).T
+
+    def _sky(self, y: NDArray[np.float64], x: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Return unit vectors for places on the detector."""
+        ra, dec = np.radians(self.wcs.all_pix2world(x.ravel(), y.ravel(), 0))
+        parts = np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)
+        return np.stack(parts, axis=-1).reshape(*x.shape, 3)
+
     def save(self, path: Path) -> None:
         """Write everything to one compressed file."""
         np.savez_compressed(path, **{f.name: getattr(self, f.name) for f in fields(self)})
@@ -86,3 +115,14 @@ class Exposure:
         with np.load(path, allow_pickle=False) as stored:
             values = {name: stored[name] for name in stored.files}
         return cls(**{name: v.item() if v.ndim == 0 else v for name, v in values.items()})
+
+
+def _between(nodes: ArrayLike, places: ArrayLike) -> NDArray[np.float64]:
+    """Return the share of each node in a linear interpolation, one row for each place."""
+    nodes, places = np.asarray(nodes, float), np.asarray(places, float)
+    left = np.clip(np.searchsorted(nodes, places, "right") - 1, 0, len(nodes) - 2)
+    share = (places - nodes[left]) / (nodes[left + 1] - nodes[left])
+    weights = np.zeros((len(places), len(nodes)))
+    each = np.arange(len(places))
+    weights[each, left], weights[each, left + 1] = 1 - share, share
+    return weights

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from astropy.wcs.utils import proj_plane_pixel_area
 from conftest import photo, wavelength_table
 
 from faintpath.exposure import Exposure
@@ -34,6 +35,24 @@ def test_flags_that_mark_faint_objects_and_stars_reject_nothing(exposure: Exposu
     assert good[0].all()
     assert not good[1, :7].any()
     assert good.sum() == good.size - 7
+
+
+def test_wavelengths_follow_the_table_which_counts_pixels_from_one(exposure: Exposure):
+    waves = exposure.approximate_wavelengths()
+
+    row, column = 60 + 1 + np.arange(151)[:, None], 30 + 1 + np.arange(151)
+    np.testing.assert_allclose(waves[..., 0], 1.1 + 0.002 * row + 1e-5 * column, atol=1e-6)
+    np.testing.assert_allclose(waves[..., 1], waves[..., 0] / 40, atol=1e-6)
+
+
+def test_pixel_areas_belong_to_the_sky_map(exposure: Exposure):
+    areas = exposure.pixel_areas()
+
+    assert areas.shape == exposure.image.shape
+    rows, columns = np.mgrid[60:211, 30:181]
+    away = np.hypot(rows - 1000, columns - 1000) * 6.15 / 3600  # degrees on the flat map
+    flat = proj_plane_pixel_area(exposure.wcs) * 3600**2
+    np.testing.assert_allclose(areas, flat * np.cos(np.arctan(np.radians(away))) ** 3, rtol=1e-6)
 
 
 def test_a_part_keeps_its_place_in_the_sky(exposure: Exposure):

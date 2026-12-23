@@ -289,8 +289,9 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
     here = Archive(f"http://127.0.0.1:{server.server_port}")
     server.RequestHandlerClass = type("Here", (Answers,), {"archive": here})
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}).start()
-    monkeypatch.setattr("faintpath.reader.CLOUD_COPY", f"{here.address}/cloud/")
-    monkeypatch.setattr("faintpath.reader.NASA_SERVER", f"{here.address}/nasa/")
+    for module in ("reader", "calibration"):
+        monkeypatch.setattr(f"faintpath.{module}.CLOUD_COPY", f"{here.address}/cloud/")
+        monkeypatch.setattr(f"faintpath.{module}.NASA_SERVER", f"{here.address}/nasa/")
     monkeypatch.setattr("faintpath.reader._tables", {})
     monkeypatch.setattr("urllib3.util.retry.time.sleep", lambda _: None)
     yield here
