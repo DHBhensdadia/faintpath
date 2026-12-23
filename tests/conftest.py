@@ -159,6 +159,7 @@ def complete_image(seed: int = 1) -> bytes:
     wcs.wcs.cdelt = [-6.15 / 3600, 6.15 / 3600]
     header = wcs.to_header()
     header["DETECTOR"] = 2
+    header["FINAST"] = 0
     header["BUNIT"] = "MJy / sr"
     header["MJD-AVG"] = 60900.5
     header["HIERARCH OMEGA_MEDIAN"] = 37.9

@@ -65,6 +65,14 @@ class Exposure:
         column, row = self.wcs.all_world2pix(ra, dec, 0)
         return np.stack([row - self.row, column - self.column], axis=-1)
 
+    @property
+    def positions_are_good(self) -> bool:
+        """Whether NASA could measure the positions of the image from its stars.
+
+        A value of 1 means that the corners are off by some pixels, and above 1 everything can be.
+        """
+        return Header.fromstring(self.header).get("FINAST") == 0
+
     def part(self, rows: slice, columns: slice) -> Self:
         """Return a smaller piece. The rows and columns are counted inside this one."""
         return replace(

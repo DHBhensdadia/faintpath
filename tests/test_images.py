@@ -59,6 +59,19 @@ def test_images_that_show_nothing_useful_are_listed():
     assert "does not show" in result.unusable[IMAGE]
 
 
+@pytest.mark.parametrize("flag", ["1", "2", "missing"])
+def test_images_with_bad_positions_are_left_out(archive: Archive, stored: bytes, flag: str):
+    card = b"FINAST  =                    0"
+    assert stored.count(card) == 1
+    changed = b"FINASTX =                    0" if flag == "missing" else card[:-1] + flag.encode()
+    archive.put(IMAGE, stored.replace(card, changed))
+
+    result = load_field([IMAGE], FIELD)
+
+    assert not result.pieces
+    assert "could not measure the positions" in result.unusable[IMAGE]
+
+
 def test_visits_are_separated_by_long_gaps():
     days = [60000, 60001, 60180, 60181.5]
     entries = [ImageEntry(d, 1 + k % 2, "") for k, d in enumerate(days)]
