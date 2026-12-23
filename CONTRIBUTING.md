@@ -36,3 +36,5 @@ Do not commit SPHEREx images or other downloaded data. Tests that need real imag
 ## Reporting a problem
 
 Please include the output of `faintpath --version`, the position and time you searched, and the full error message.
+
+Report security problems privately, as described in [SECURITY.md](SECURITY.md).
