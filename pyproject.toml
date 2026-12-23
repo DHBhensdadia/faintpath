@@ -115,3 +115,23 @@ forbidden_modules = [
     "sqlalchemy",
     "psycopg",
 ]
+
+[[tool.importlinter.contracts]]
+name = "The engine does not know the bench that tests it"
+type = "forbidden"
+source_modules = [
+    "faintpath.archive",
+    "faintpath.baseline",
+    "faintpath.completeness",
+    "faintpath.engine",
+    "faintpath.environment",
+    "faintpath.exposure",
+    "faintpath.measurement",
+]
+forbidden_modules = ["faintpath.bench"]
+
+[[tool.importlinter.contracts]]
+name = "Planets are planted without any code of a search engine"
+type = "forbidden"
+source_modules = ["faintpath.bench.planets"]
+forbidden_modules = ["faintpath.baseline", "faintpath.engine"]
