@@ -126,6 +126,7 @@ VESTA = [entry("Vesta", "other", "2000004"), entry("4 Vesta", ASTEROID, "2000000
     ("name", "found", "asked", "official", "command"),
     [
         ("pluto", PLUTO, "pluto", "Pluto", "999"),
+        ("Vesta", VESTA, "Vesta", "4 Vesta", "DES=20000004;"),
         ("4 Vesta", VESTA, "vesta", "4 Vesta", "DES=20000004;"),
         ("4", VESTA, "4", "4 Vesta", "DES=20000004;"),
         ("1P", HALLEY[1:], "1P", "Halley", "DES=1000036;CAP;NOFRAG"),
