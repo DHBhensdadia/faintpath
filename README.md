@@ -15,6 +15,8 @@ Every search ends with a measured result:
 
 Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
+What exists is the measuring instrument for it: `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
+
 ## Install
 
 Needs Python 3.13 or newer. There is nothing to search with yet, but the package installs:
