@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+
+# Web
+node_modules/
+
+# Images and saved results are downloaded or computed, never stored here
+*.fits
+*.fits.gz
+*.npz
+
+# Local settings
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
