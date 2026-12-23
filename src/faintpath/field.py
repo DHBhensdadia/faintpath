@@ -44,7 +44,7 @@ class FieldImages:
     failed: dict[str, str] = made_by(default_factory=dict)
     """Images that could not be read, with the reason."""
     unusable: dict[str, str] = made_by(default_factory=dict)
-    """Images that show too little of the field, or have too few good pixels."""
+    """Images that show too little of the field, have too few good pixels, or bad positions."""
 
 
 def load_field(
@@ -63,6 +63,8 @@ def load_field(
             wide = read_piece(name, field, extra_columns=MARGIN, partly=True)
             if wide is None:
                 return ValueError(f"{name} does not show the field")
+            if not wide.positions_are_good:
+                return ValueError(f"NASA could not measure the positions in {name} well")
             area = field_area(wide, field)
             glow, exposure = sky_glow(wide)[area], wide.part(*area)
             return Piece(exposure, glow, unevenness(exposure, glow))

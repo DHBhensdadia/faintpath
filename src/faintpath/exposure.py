@@ -65,6 +65,33 @@ class Exposure:
         column, row = self.wcs.all_world2pix(ra, dec, 0)
         return np.stack([row - self.row, column - self.column], axis=-1)
 
+    @property
+    def positions_are_good(self) -> bool:
+        """Whether NASA could measure the positions of the image from its stars.
+
+        A value of 1 means that the corners are off by some pixels, and above 1 everything can be.
+        """
+        return Header.fromstring(self.header).get("FINAST") == 0
+
+    def inside(
+        self, ra: NDArray[np.float64], dec: NDArray[np.float64]
+    ) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+        """Return which of these positions are in this piece, and their (row, column)."""
+        height, width = self.image.shape
+
+        def fits(places: NDArray[np.float64], spare: float) -> NDArray[np.bool_]:
+            low, high = -0.5 - spare, np.array([height, width]) - 0.5 + spare
+            return np.all((places >= low) & (places < high), axis=-1)
+
+        # The exact relation holds only near the detector. The simple one is off by 15 pixels.
+        column, row = self.wcs.wcs_world2pix(ra, dec, 0)
+        near = np.flatnonzero(fits(np.stack([row - self.row, column - self.column], -1), 40))
+        if not len(near):
+            return near, np.empty((0, 2))
+        places = self.pixel(np.asarray(ra)[near], np.asarray(dec)[near])
+        good = fits(places, 0)
+        return near[good], places[good]
+
     def part(self, rows: slice, columns: slice) -> Self:
         """Return a smaller piece. The rows and columns are counted inside this one."""
         return replace(

@@ -133,6 +133,7 @@ source_modules = [
     "faintpath.flags",
     "faintpath.glow",
     "faintpath.images",
+    "faintpath.marks",
     "faintpath.measurement",
     "faintpath.motion",
     "faintpath.reader",
