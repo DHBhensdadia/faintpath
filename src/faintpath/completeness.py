@@ -42,18 +42,18 @@ class Curve:
     def share(self, magnitude: ArrayLike) -> NDArray[np.float64]:
         """Return the share that is really found, without chance matches."""
         light = 10 ** (0.4 * (self.middle - np.asarray(magnitude)))
-        return self.highest * ndtr((light - 1) / np.hypot(self.noise, self.scatter * light))
+        # Where noise and scatter act together, this function of the light always varies by 1.
+        ratio = self.scatter / self.noise
+        return self.highest * ndtr((np.arcsinh(ratio * light) - math.asinh(ratio)) / self.scatter)
 
     def magnitude(self, share: float) -> float:
         """Return the magnitude at which a share is found, or NaN if it is never reached."""
-        if not self.highest / 2 <= share < self.highest:
+        if not 0 < share < self.highest:
             return float("nan")
-        z = ndtri(share / self.highest)
-        a, b = 1 - (z * self.scatter) ** 2, 1 - (z * self.noise) ** 2
-        if a <= 0:
-            return float("nan")
-        light = (1 + np.sqrt(max(0.0, 1 - a * b))) / a
-        return float(self.middle - 2.5 * np.log10(light))
+        ratio = self.scatter / self.noise
+        z = float(ndtri(share / self.highest))
+        light = math.sinh(z * self.scatter + math.asinh(ratio)) / ratio
+        return self.middle - 2.5 * math.log10(light) if light > 0 else float("nan")
 
 
 def fit_curve(magnitude: Magnitudes, found: Found, start: Curve | None = None) -> Curve:
@@ -115,18 +115,18 @@ def _cost(
     middle, noise, scatter = p[0], math.exp(p[1]), math.exp(p[2])
     highest, chance = expit(p[3]), expit(p[4])
     light = 10 ** (0.4 * (middle - magnitude))
-    wide = np.hypot(noise, scatter * light)
-    above = (light - 1) / wide
+    wide, wide_middle = np.hypot(noise, scatter * light), math.hypot(noise, scatter)
+    above = (np.arcsinh(scatter * light / noise) - math.asinh(scatter / noise)) / scatter
     share = highest * ndtr(above)
     seen = np.clip(chance + (1 - chance) * share, 1e-9, 1 - 1e-9)
 
     bell = (1 - chance) * highest * np.exp(-(above**2) / 2) / math.sqrt(2 * math.pi)
-    by_light = (1 - above * scatter**2 * light / wide) / wide
+    by_noise = 1 / wide_middle - light / wide
     changes = np.array(
         [
-            bell * by_light * 0.4 * math.log(10) * light,
-            -bell * above * (noise / wide) ** 2,
-            -bell * above * (scatter * light / wide) ** 2,
+            bell * light / wide * 0.4 * math.log(10),
+            bell * by_noise,
+            -bell * (by_noise + above),
             (1 - chance) * share * (1 - highest),
             (1 - share) * chance * (1 - chance),
         ]

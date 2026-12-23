@@ -1,9 +1,14 @@
 """The ``faintpath`` command."""
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
+from faintpath.baseline import Baseline
+from faintpath.bench import command as bench
+from faintpath.engine import Engine
 from faintpath.environment import software_versions
+
+ENGINES: dict[str, Callable[[], Engine]] = {"baseline": Baseline}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -17,10 +22,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="show the versions of faintpath and its libraries, for reports and bug reports",
     )
+    bench.add_to(parser.add_subparsers(dest="command", title="commands"))
     options = parser.parse_args(argv)
     if options.version:
         for name, number in software_versions().items():
             print(f"{name} {number}")
         return 0
+    if options.command == "bench":
+        return bench.execute(options, ENGINES)
     parser.print_help()
     return 0
