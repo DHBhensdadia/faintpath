@@ -101,8 +101,8 @@ def execute(options: argparse.Namespace) -> int:
         return 1
     print(
         f"\n{options.save}: {len(images.pieces)} pieces, loaded in {seconds:.0f} s. "
-        f"{len(images.unusable)} images show too little of the field or have too few good "
-        f"pixels, {len(images.failed)} could not be read."
+        f"Left out, because they show too little of the field or have too few good pixels: "
+        f"{len(images.unusable)}. Could not be read: {len(images.failed)}."
     )
     return 1 if images.failed else 0
 
