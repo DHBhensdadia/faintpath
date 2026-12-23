@@ -24,6 +24,8 @@ classifiers = [
 ]
 dependencies = [
     "astropy>=7.2",
+    "numpy>=2.3",
+    "scipy>=1.16",
 ]
 
 [project.urls]
