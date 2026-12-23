@@ -44,9 +44,9 @@ def test_a_path_that_is_too_short_is_an_error():
 def test_jpl_is_asked_only_once(jpl: Archive):
     views, truth = seen_by_jpl()
 
-    first = known_world("Eris", views)
+    first = known_world("Eris", views.mjd)
     asked = list(jpl.requests)
-    again = known_world(" eris", Viewpoints(views.mjd[1:], views.place[1:]))
+    again = known_world(" eris", views.mjd[1:])
 
     assert jpl.requests == asked
     assert len(asked) == 2
@@ -58,27 +58,26 @@ def test_jpl_is_asked_only_once(jpl: Archive):
 
 def test_an_old_path_is_renewed_or_kept_if_jpl_is_silent(jpl: Archive, tmp_path: Path):
     views, _ = seen_by_jpl()
-    known_world("Eris", views)
+    known_world("Eris", views.mjd)
     (path,) = tmp_path.glob("worlds/*")
     old = time.time() - 40 * 86400
     os.utime(path, (old, old))
 
     jpl.fault = lambda *_: "503"
-    assert known_world("Eris", views).name == "136199 Eris"
+    assert known_world("Eris", views.mjd).name == "136199 Eris"
     assert path.stat().st_mtime == pytest.approx(old)
 
     jpl.fault = lambda *_: ""
-    known_world("Eris", views)
+    known_world("Eris", views.mjd)
     assert path.stat().st_mtime > old + 86400
 
 
 def test_a_longer_path_covers_old_and_new_images(jpl: Archive):
     views, _ = seen_by_jpl()
-    known_world("Eris", views)
-    later = Viewpoints(views.mjd + 30, views.place)
+    known_world("Eris", views.mjd)
 
     with pytest.raises(ArchiveError, match="not complete"):  # this copy has only one answer
-        known_world("Eris", later)
+        known_world("Eris", views.mjd + 30)
 
     assert "START_TIME=%27JD2461220.5%27" in jpl.requests[-1]
     assert "STOP_TIME=%27JD2461273.5%27" in jpl.requests[-1]
@@ -102,7 +101,7 @@ def test_damaged_answers_are_never_stored(
         jpl.files[place] = answer
     views, _ = seen_by_jpl()
     with pytest.raises(ArchiveError, match=problem):
-        known_world("Eris", views)
+        known_world("Eris", views.mjd)
     assert not list(tmp_path.glob("worlds/*"))
 
 
@@ -181,6 +180,6 @@ def test_jpl_still_answers_in_the_same_way(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setenv("FAINTPATH_DATA", str(tmp_path))
     views, truth = seen_by_jpl()
     for name in ("Eris", "Eros"):
-        ra, dec, _ = known_world(name, views).seen_from(views)
+        ra, dec, _ = known_world(name, views.mjd).seen_from(views)
         np.testing.assert_allclose(ra, truth[name][0], atol=0.05 * ARCSECOND)
         np.testing.assert_allclose(dec, truth[name][1], atol=0.05 * ARCSECOND)

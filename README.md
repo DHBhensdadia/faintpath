@@ -55,13 +55,37 @@ This reads about 4 % of each image and nothing else. The 177 images above take o
 | `NOISE` | Uncertainty of each pixel, in the same unit |
 | `FLAGS` | The warnings of NASA for each pixel, unchanged |
 
+Add `--stars` and `--worlds` to mark what is already known in every image:
+
+```console
+$ faintpath images 27.3785 -0.1191 --detectors 123 --stars --worlds Eris --save eris.fits
+…
+32 stars marked, from Gaia DR4.
+136199 Eris: in 56 of 211 images, 95.15 to 95.69 AU away.
+```
+
+The tables `STAR_PLACES` and `WORLD_PLACES` give the pixel of each star and world in each image, on the day of the image and seen from the spacecraft. A world is a planet, asteroid or comet, by its name, number or designation.
+
 With `--wavelengths`, two more layers give the exact wavelength and band width of every pixel. `faintpath images --help` shows how to choose dates and detectors.
 
-Three things differ from what you might expect:
+Some things differ from what you might expect:
 
 - **Pixels with the flag `OUTLIER` are kept.** It marks what is brighter than its surroundings and not a known star, and faint moving objects are exactly that. Without these pixels, 73 % of the light of Eris would be left, 67 % of Makemake and 55 % of Haumea. With our rule it is more than 99 %.
 - **The glow of the sky is removed with a smooth curve along the wavelength**, because every row of a detector sees another one. What remains is typically 0.08 of the noise of a pixel, also in the light of helium in the upper atmosphere. Few images have more than 0.3, and the column `UNEVEN` of the table `LIST` gives the value of every image.
 - **Exact wavelengths come from the calibration of the detectors.** The table inside the images is made for display and is wrong by up to a third of a band width at some edges.
+
+### How exact are the positions?
+
+| Compared | With | Difference |
+|---|---|---|
+| Known worlds beyond 17 AU, among them Eris, Pluto and Sedna | JPL's own view from SPHEREx, May 2025 to December 2026 | at most 0.0004″ |
+| Known worlds from 0.4 to 6 AU | the same | at most 0.008″ |
+| 20,785 images of stars in six fields, detectors 1 to 3 | Gaia DR4, moved to the date | half of the images are off by less than 0.11″, the worst of 739 by 0.40″ |
+| Light of Pluto, Makemake and Haumea | their predicted places | 0.05″, 0.06″ and 0.12″ on average |
+
+A pixel is 6.15″ wide, so nearly all of the difference in real images comes from the positions that NASA measures for each image, and not from the calculation. Images whose positions NASA could not measure well are left out.
+
+Stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## Data and credits
 
@@ -70,6 +94,10 @@ SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Sci
 > This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.
 
 > This research has made use of the NASA/IPAC Infrared Science Archive, which is funded by the National Aeronautics and Space Administration and operated by the California Institute of Technology.
+
+> This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.
+
+The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory.
 
 Please also cite the DOI of the data release you used, and faintpath itself ([CITATION.cff](CITATION.cff)). faintpath is an independent project and is not affiliated with NASA or the SPHEREx team.
 

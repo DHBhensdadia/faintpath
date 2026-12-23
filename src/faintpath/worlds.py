@@ -61,18 +61,18 @@ class World:
         return *sky(away), distance
 
 
-def known_world(name: str, views: Viewpoints) -> World:
+def known_world(name: str, mjd: NDArray[np.float64]) -> World:
     """Return a world with its path during these images.
 
     Parameters
     ----------
     name
         Name, number or provisional designation, like Eris, 136199 or 2003 UB313.
-    views
-        When the images were taken.
+    mjd
+        Moments of the images, in TDB.
     """
-    first = float(np.floor(views.mjd.min() - BEFORE))
-    last = float(np.ceil(views.mjd.max() + AFTER))
+    first = float(np.floor(mjd.min() - BEFORE))
+    last = float(np.ceil(mjd.max() + AFTER))
     path = data_folder() / "worlds" / f"{_simple(name).replace(' ', '-')}.npz"
     stored = _load(path)
     if stored and stored.mjd[0] <= first and last <= stored.mjd[-1]:
