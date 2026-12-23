@@ -80,12 +80,25 @@ def test_star_light_adds_up_wherever_the_star_is(photos: list[Exposure]):
 
     light = [star_image(photos[0], *rng.uniform(30, 90, 2))[1].sum() for _ in range(100)]
 
-    np.testing.assert_allclose(light, 1, atol=0.01)
+    np.testing.assert_allclose(light, 1, rtol=1e-9)
+
+
+@pytest.mark.parametrize("row", [-0.4, 0.3, 149.8])
+def test_star_at_the_edge_keeps_the_light_inside(photos: list[Exposure], row: float):
+    pixels, shares = star_image(photos[0], row, 60.2)
+    rows, everywhere = star_image(photos[0], row % 1 + 60, 60.2)
+
+    assert photos[0].image[pixels].shape == shares.shape
+    assert 0.2 < shares.sum() < 0.95
+    first = pixels[0].start - round(np.floor(row)) + 60 - rows[0].start
+    np.testing.assert_allclose(shares, everywhere[first : first + len(shares)], rtol=1e-6)
 
 
 def test_star_outside_of_the_image_leaves_no_light(photos: list[Exposure]):
     for place in ((-50.0, 20.0), (20.0, 5000.0)):
-        assert star_image(photos[0], *place)[1].size == 0
+        pixels, shares = star_image(photos[0], *place)
+        assert photos[0].image[pixels].shape == shares.shape
+        assert shares.size == 0
 
 
 def test_planted_light_is_right(photos: list[Exposure]):
@@ -98,7 +111,7 @@ def test_planted_light_is_right(photos: list[Exposure]):
     jansky = 3631 * 10 ** (-0.4 * (planet.magnitude[0] + 4.51 - 4.81))
     steradian = (6.15 * np.pi / 180 / 3600) ** 2
     added = (planted.image.astype(float) - exposure.image).sum() * 1e6 * steradian
-    assert added == pytest.approx(jansky, rel=0.01)
+    assert added == pytest.approx(jansky, rel=1e-4)
     assert peak_brightness(planet.magnitude, exposure)[0] == pytest.approx(jansky / 1e6 / steradian)
     np.testing.assert_array_equal(planted.flags, exposure.flags)
 

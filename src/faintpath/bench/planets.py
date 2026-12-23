@@ -154,18 +154,22 @@ def star_image(
 ) -> tuple[tuple[slice, slice], NDArray[np.float64]]:
     """Return the pixels that a star at a position lights up, and the share of light in each."""
     first = np.rint([row, column]).astype(int) - REACH
-    height, width = exposure.image.shape
-    rows = np.arange(max(first[0], 0), min(first[0] + 2 * REACH + 1, height))
-    columns = np.arange(max(first[1], 0), min(first[1] + 2 * REACH + 1, width))
-    if not (len(rows) and len(columns)):
-        return (slice(0), slice(0)), np.zeros((0, 0))
+    steps = np.arange(2 * REACH + 1)
     middle = exposure.star_shape.shape[0] // 2
-    grid = np.meshgrid(rows - row, columns - column, indexing="ij")
-    shares = map_coordinates(
-        exposure.star_shape, [middle + STAR_SHAPE_SAMPLING * g for g in grid], order=3
+    away = [first[0] + steps - row, first[1] + steps - column]
+    places = [middle + STAR_SHAPE_SAMPLING * a for a in np.meshgrid(*away, indexing="ij")]
+    shares = map_coordinates(exposure.star_shape, places, order=3)
+    # The samples of the shape are too coarse to add up to exactly 1 at every place.
+    shares /= shares.sum()
+
+    height, width = exposure.image.shape
+    top, left = np.clip(-first, 0, len(steps))
+    bottom, right = np.clip(np.array([height, width]) - first, 0, len(steps))
+    pixels = (
+        slice(max(first[0], 0), max(first[0] + bottom, 0)),
+        slice(max(first[1], 0), max(first[1] + right, 0)),
     )
-    pixels = slice(rows[0], rows[-1] + 1), slice(columns[0], columns[-1] + 1)
-    return pixels, shares * STAR_SHAPE_SAMPLING**2
+    return pixels, shares[top:bottom, left:right]
 
 
 def plant(
