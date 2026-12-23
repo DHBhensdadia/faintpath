@@ -28,6 +28,9 @@ dependencies = []
 Source = "https://github.com/DHBhensdadia/faintpath"
 Issues = "https://github.com/DHBhensdadia/faintpath/issues"
 
+[project.scripts]
+faintpath = "faintpath.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=9"]
 
