@@ -19,7 +19,7 @@ class Search:
         self.status = status
         self.questions: list[dict[str, str]] = []
 
-    def request(self, _method: str, _url: str, fields: dict[str, str]):
+    def request(self, _method: str, _url: str, fields: dict[str, str], **_: object):
         self.questions.append(fields)
         return urllib3.HTTPResponse(self.answer.encode(), status=self.status)
 
