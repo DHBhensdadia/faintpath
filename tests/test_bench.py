@@ -72,6 +72,12 @@ def invented(shift: float = 0.0, noise: float = 0.0, field: str = "a") -> FieldR
     return FieldResult("invented", field, empty, both, (), {"Eris": (11.7, 2.3)}, recipe)
 
 
+@pytest.fixture(autouse=True)
+def few_repeats(monkeypatch: pytest.MonkeyPatch):
+    """Save time. Tests of the uncertainty itself use the real number."""
+    monkeypatch.setattr(scores, "REPEATS", 20)
+
+
 def depth_of(result: FieldResult) -> Measurement:
     depth = result.depth("any-orbit")
     assert depth is not None
@@ -143,8 +149,7 @@ def test_known_object_is_hidden(plan: MakePlan, photos: list[Exposure]):
     assert np.isnan(hidden.image).sum() == 49
 
 
-def test_bench_finds_out_how_good_an_engine_is(plan: MakePlan, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(scores, "REPEATS", 20)
+def test_bench_finds_out_how_good_an_engine_is(plan: MakePlan):
     definition = plan()
 
     result = examine(Baseline(), definition, SMALL, processes=2)
@@ -166,7 +171,8 @@ def test_bench_finds_out_how_good_an_engine_is(plan: MakePlan, monkeypatch: pyte
     assert np.median(careless.answers["any-orbit"].signal / both) < 1
 
 
-def test_depth_and_its_uncertainty():
+def test_depth_and_its_uncertainty(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(scores, "REPEATS", 200)
     result = invented()
 
     depth = depth_of(result)
@@ -183,7 +189,8 @@ def test_false_candidates_become_a_warning():
     assert "1 false candidate above the level" in depth_of(result).warnings
 
 
-def test_small_change_is_seen_on_the_same_planets():
+def test_small_change_is_seen_on_the_same_planets(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(scores, "REPEATS", 200)
     old, new = invented(), invented(shift=0.06, noise=0.1)
 
     change = difference(old, new, "any-orbit")
@@ -201,10 +208,7 @@ def test_same_answers_are_no_change():
     assert verdict(change) == "same"
 
 
-def test_engine_that_never_finds_half_has_no_depth_but_can_be_compared(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    monkeypatch.setattr(scores, "REPEATS", 20)
+def test_engine_that_never_finds_half_has_no_depth_but_can_be_compared():
     good, poor = invented(), invented()
     lost = np.random.default_rng(8).random((300, 5)) < 0.7
     answers = poor.answers["any-orbit"]
@@ -237,8 +241,7 @@ def test_results_survive_a_file(tmp_path: Path):
     assert depth_of(stored).value == pytest.approx(depth_of(result).value, abs=0.01)
 
 
-def test_tables_show_what_matters(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(scores, "REPEATS", 20)
+def test_tables_show_what_matters():
     old, new = invented(), invented(shift=-0.3)
 
     table = score_table([replace(old, false_candidates=(12.04,))])
@@ -256,7 +259,6 @@ def test_command_runs_shows_and_compares(
 ):
     plan()
     monkeypatch.setattr(command, "QUICK", SMALL)
-    monkeypatch.setattr(scores, "REPEATS", 20)
     out = tmp_path / "results.json"
 
     assert cli.main(["bench", "fetch"]) == 0
