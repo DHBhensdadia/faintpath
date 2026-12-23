@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use faintpath in your work, please cite it as below.
+title: faintpath
+abstract: Search NASA SPHEREx images for faint, distant and moving objects, with detection limits measured by recovering synthetic planets.
+type: software
+authors:
+  - given-names: Devansh
+    family-names: Bhensdadia
+repository-code: https://github.com/DHBhensdadia/faintpath
+license: Apache-2.0
+keywords:
+  - astronomy
+  - SPHEREx
+  - solar system
+  - moving objects
+  - detection limits
