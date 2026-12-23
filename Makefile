@@ -1,6 +1,7 @@
-.PHONY: check style types border test package
+# "make check" runs everything the automatic checks on GitHub run.
+.PHONY: check style types border workflows test package
 
-check: style types border test package
+check: style types border workflows test package
 
 style:
 	uv run ruff format --check
@@ -11,6 +12,9 @@ types:
 
 border:
 	uv run lint-imports
+
+workflows:
+	uv run zizmor --offline --quiet .github
 
 test:
 	uv run pytest --cov
