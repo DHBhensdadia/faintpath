@@ -31,17 +31,14 @@ POINT_DISTANCE = 900.0
 QUESTIONS = 16
 """Questions to the image search at the same time."""
 
-_http = urllib3.PoolManager(
-    maxsize=64,
-    retries=urllib3.Retry(
-        total=4,
-        backoff_factor=0.5,
-        backoff_jitter=0.5,
-        status_forcelist=(429, 500, 502, 503, 504),
-        raise_on_status=False,
-        respect_retry_after_header=False,  # it could ask us to wait for hours
-    ),
+RETRIES = urllib3.Retry(
+    backoff_factor=0.5,
+    backoff_jitter=0.5,
+    status_forcelist=(429, 500, 502, 503, 504),
+    raise_on_status=False,
+    respect_retry_after_header=False,  # it could ask us to wait for hours
 )
+_http = urllib3.PoolManager(maxsize=64)
 
 
 class ArchiveError(RuntimeError):
@@ -121,14 +118,18 @@ def ask(
     fields: Mapping[str, str] | None = None,
     headers: Mapping[str, str] | None = None,
     patience: float = 30,
+    repeat: int = 4,
 ) -> tuple[int, urllib3.HTTPHeaderDict, bytes]:
     """Send a request. It is repeated when the connection breaks or the server is busy.
 
     `patience` is the longest silence of the server in seconds.
     """
     limit = urllib3.Timeout(connect=10, read=patience)
+    retries = RETRIES.new(total=repeat)
     try:
-        answer = _http.request("GET", url, fields=fields, headers=headers, timeout=limit)
+        answer = _http.request(
+            "GET", url, fields=fields, headers=headers, timeout=limit, retries=retries
+        )
     except urllib3.exceptions.HTTPError as problem:
         raise ArchiveError(f"no connection to {url}: {problem}") from problem
     return answer.status, answer.headers, answer.data

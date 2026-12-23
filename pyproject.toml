@@ -24,6 +24,7 @@ classifiers = [
 ]
 dependencies = [
     "astropy>=7.2",
+    "astropy-healpix>=2.0.1",
     "numpy>=2.3",
     "pyerfa>=2.0.1",
     "scipy>=1.16",
@@ -136,6 +137,7 @@ source_modules = [
     "faintpath.motion",
     "faintpath.reader",
     "faintpath.square",
+    "faintpath.stars",
     "faintpath.worlds",
 ]
 forbidden_modules = ["faintpath.bench"]
@@ -144,4 +146,4 @@ forbidden_modules = ["faintpath.bench"]
 name = "Planets are planted without any code of a search engine"
 type = "forbidden"
 source_modules = ["faintpath.bench.planets"]
-forbidden_modules = ["faintpath.baseline", "faintpath.engine", "faintpath.motion"]
+forbidden_modules = ["faintpath.baseline", "faintpath.engine", "faintpath.motion", "faintpath.stars"]
