@@ -16,8 +16,9 @@ node_modules/
 *.fits
 *.fits.gz
 *.npz
-# The only exception: 23 kB that the software needs
+# The only exceptions: two small files that the software needs
 !src/faintpath/star_shapes.npz
+!src/faintpath/halo.npz
 
 # Local settings
 .env

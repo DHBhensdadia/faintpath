@@ -24,4 +24,4 @@ package:
 	uv build --quiet --clear
 	uv run python -m zipfile --list dist/*.whl | grep --quiet licenses/LICENSE
 	uv run --quiet --isolated --no-project --with dist/*.whl faintpath --version
-	uv run --quiet --isolated --no-project --with dist/*.whl python -c "from faintpath import catalogues, shapes; shapes.corrections(); catalogues.sensitivity(catalogues.BANDS[0])"
+	uv run --quiet --isolated --no-project --with dist/*.whl python -c "from faintpath import catalogues, halo, shapes; shapes.corrections(); halo.Halo.of(1); catalogues.sensitivity(catalogues.BANDS[0])"
