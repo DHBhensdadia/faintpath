@@ -25,6 +25,10 @@ EDGE = 5
 """Samples without light around a shape."""
 TOGETHER = 2000
 """Places calculated in one go, to save memory."""
+type Kinds = tuple[tuple[int, int, float], ...]
+"""For each result: which derivative along the rows and the columns, and a factor."""
+SHARES: Kinds = ((0, 0, 1.0),)
+CHANGES: Kinds = (*SHARES, (1, 0, 1.0), (0, 1, 1.0), (2, 0, 0.5), (0, 2, 0.5), (1, 1, 1.0))
 EQUAL = np.zeros(7)
 """A pixel that is equally sensitive everywhere."""
 
@@ -58,45 +62,86 @@ class StarShapes:
         self.scale, self.sensitivity = scale, sensitivity
         shapes = table.shapes * STAR_SHAPE_SAMPLING**2 + correction
         wide = np.pad(shapes, ((0, 0), (0, 0), (EDGE, EDGE), (EDGE, EDGE)))
-        self._splines = spline_filter1d(spline_filter1d(wide, axis=2), axis=3)
+        self._splines = spline_filter1d(spline_filter1d(wide, axis=2), axis=3).astype(np.float32)
 
     @classmethod
     def of(cls, exposure: Exposure) -> Self:
         """Return the shapes for the detector of an image."""
         return cls(star_shape_table(exposure), *corrections()[exposure.detector])
 
-    def shares(self, places: NDArray[np.float64]) -> NDArray[np.float64]:
+    def shares(
+        self, places: NDArray[np.float64], shape_at: NDArray[np.float64] | None = None
+    ) -> NDArray[np.float64]:
         """Return the shares of the light in the 7 x 7 pixels around the pixel of each star.
 
         Parameters
         ----------
         places
             Rows and columns on the detector, counted from 0, one pair for each star.
+        shape_at
+            Use the star shape of this place for all stars. In a small field nothing is lost, and
+            it is four times faster.
         """
-        parts = [
-            self._shares(places[start : start + TOGETHER])
-            for start in range(0, len(places), TOGETHER)
-        ]
-        return np.concatenate([np.empty((0, len(WINDOW), len(WINDOW))), *parts])
+        return self._in_parts(places, SHARES, shape_at)[0]
 
-    def _shares(self, places: NDArray[np.float64]) -> NDArray[np.float64]:
-        below, part_down = _zones(self.rows, places[:, 0])
-        left, part_right = _zones(self.columns, places[:, 1])
+    def changes(self, places: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Return the shares of the light, and how they change if the star moves or gets smeared.
+
+        Returns
+        -------
+        changes
+            Six arrays like those of `shares`: the shares themselves, their change for a shift of
+            one pixel down and one to the right, and their change for a smear that adds 1 to the
+            variance of the light along the rows, along the columns, or to their covariance, in
+            square pixels. For a small shift or smear, the change is this times its size.
+        """
+        return self._in_parts(places, CHANGES, None)
+
+    def _in_parts(
+        self, places: NDArray[np.float64], kinds: Kinds, shape_at: NDArray[np.float64] | None
+    ) -> NDArray[np.float64]:
+        found = np.empty((len(kinds), len(places), len(WINDOW), len(WINDOW)))
+        for start in range(0, len(places), TOGETHER):
+            part = slice(start, start + TOGETHER)
+            found[:, part] = self._light(places[part], kinds, shape_at)
+        return found
+
+    def _light(
+        self, places: NDArray[np.float64], kinds: Kinds, shape_at: NDArray[np.float64] | None
+    ) -> NDArray[np.float64]:
         # The pixels are a whole number of samples apart, so all of them have the same weights.
         rows, down = _samples(places[:, 0])
         columns, across = _samples(places[:, 1])
-        found = np.zeros((len(places), len(WINDOW), len(WINDOW)))
-        for i, high in enumerate((1 - part_down, part_down)):
-            for j, wide in enumerate((1 - part_right, part_right)):
-                near = self._splines[
-                    (below + i)[:, None, None, None, None],
-                    (left + j)[:, None, None, None, None],
-                    rows[:, :, :, None, None],
-                    columns[:, None, None, :, :],
+        rows, columns = rows[:, :, :, None, None], columns[:, None, None, :, :]
+        zones = self._zones(places if shape_at is None else np.reshape(shape_at, (1, 2)))
+        if shape_at is None:
+            near = sum(
+                self._splines[
+                    row[:, None, None, None, None], column[:, None, None, None, None], rows, columns
                 ]
-                found += np.einsum("nrack,na,nk,n->nrc", near, down, across, high * wide)
+                * part[:, None, None, None, None]
+                for row, column, part in zones
+            )
+        else:
+            one = sum(self._splines[row[0], column[0]] * part[0] for row, column, part in zones)
+            near = one[rows, columns]
+        needed = {i for i, _, _ in kinds}
+        halves = {i: np.einsum("nrack,na->nrck", near, down[i]) for i in needed}
+        found = np.array(
+            [factor * np.einsum("nrck,nk->nrc", halves[i], across[j]) for i, j, factor in kinds]
+        )
         counted = self.scale * (1 + pixel_waves(places) @ self.sensitivity)
-        return found * (counted / found.sum(axis=(1, 2)))[:, None, None]
+        return found * (counted / found[0].sum(axis=(1, 2)))[:, None, None]
+
+    def _zones(self, places: NDArray[np.float64]) -> list[tuple[NDArray, NDArray, NDArray]]:
+        """Return the four zones around each place, and how much each of them counts."""
+        below, down = _between(self.rows, places[:, 0])
+        left, right = _between(self.columns, places[:, 1])
+        return [
+            (below + i, left + j, (high * wide).astype(np.float32))
+            for i, high in enumerate((1 - down, down))
+            for j, wide in enumerate((1 - right, right))
+        ]
 
 
 def pixel_waves(places: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -120,7 +165,7 @@ def corrections() -> dict[int, tuple[NDArray[np.float64], float, NDArray[np.floa
         }
 
 
-def _zones(
+def _between(
     middles: NDArray[np.float64], places: NDArray[np.float64]
 ) -> tuple[NDArray[np.intp], NDArray[np.float64]]:
     """Return the last zone before each place, and how far it is on the way to the next one."""
@@ -129,14 +174,24 @@ def _zones(
     return before, np.clip(way, 0, 1)
 
 
-def _samples(places: NDArray[np.float64]) -> tuple[NDArray[np.intp], NDArray[np.float64]]:
-    """Return the four samples around each pixel of the window, and their weights."""
+def _samples(places: NDArray[np.float64]) -> tuple[NDArray[np.intp], NDArray[np.float32]]:
+    """Return the four samples around each pixel of the window, and their weights.
+
+    There are three sets of weights: for the light, and for its first and second derivative by the
+    place of the star.
+    """
     middle = STAR_SHAPE_SAMPLING * REACH + 1 + EDGE  # the star itself
     exact = middle + STAR_SHAPE_SAMPLING * (np.rint(places) - places)
     first = np.floor(exact).astype(np.intp)
     t = exact - first
-    weights = np.stack(
-        [(1 - t) ** 3, 3 * t**3 - 6 * t**2 + 4, 3 * (1 - t) ** 3 - 6 * (1 - t) ** 2 + 4, t**3]
-    )
+    u = 1 - t
+    light = u**3, 3 * t**3 - 6 * t**2 + 4, 3 * u**3 - 6 * u**2 + 4, t**3
+    slope = -(u**2), 3 * t**2 - 4 * t, 4 * u - 3 * u**2, t**2
+    bend = u, 3 * t - 2, 3 * u - 2, t
+    weights = [
+        np.stack(light, axis=-1) / 6,
+        np.stack(slope, axis=-1) / 2 * -STAR_SHAPE_SAMPLING,
+        np.stack(bend, axis=-1) * STAR_SHAPE_SAMPLING**2,
+    ]
     samples = first[:, None, None] + STAR_SHAPE_SAMPLING * WINDOW[:, None] + np.arange(-1, 3)
-    return samples, weights.T / 6
+    return samples, np.array(weights, np.float32)
