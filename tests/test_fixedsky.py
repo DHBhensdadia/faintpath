@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, planted
+from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, place, planted
 
 from faintpath.field import Piece
 from faintpath.fixedsky import MOST, DetectorSky, FixedSky
@@ -173,6 +173,22 @@ def test_one_image_alone_is_never_enough(sky: Sky, calm: FixedSky):
     assert alone.max() == pytest.approx(MOST, rel=1e-3)
 
 
+def test_more_noise_than_expected_is_noticed(sky: Sky, calm: FixedSky):
+    """The noise layers of these images say too little, in all of them and in one even more."""
+    pieces = sky.images(noise=1.4)
+    loud = sky.image(12, TIMES[12], noise=4)
+    pieces[12] = loud
+
+    part = only_part(fit(pieces, sky))
+
+    light, weight = part.remaining({})
+    assert np.quantile(np.abs(light / np.sqrt(weight)), 0.683) == pytest.approx(1, abs=0.06)
+    assert np.median(part.factor[0]) == pytest.approx(1.4**2, rel=0.12)
+    # The model explains a part of the noise in a single image, so a little less remains.
+    assert 3.3 < np.median(part.factor[12]) ** 0.5 < 4.2
+    assert np.median(only_part(calm).factor) < 1.05
+
+
 def test_images_without_the_field_do_not_count(sky: Sky, calm: FixedSky):
     known = sky.image(0, TIMES[0]).exposure
     other = replace(known, name="test/other.fits")
@@ -194,6 +210,20 @@ def test_places_belong_to_the_raster_of_the_field(calm: FixedSky):
     middle = np.array(ra.shape) // 2
     assert (ra[tuple(middle)], dec[tuple(middle)]) == pytest.approx((FIELD.ra, FIELD.dec))
     assert part.stack.side == ra.shape[0] + 2 * MARGIN
+
+
+def test_the_kept_light_of_a_planet(sky: Sky, calm: FixedSky):
+    planet = [piece.exposure for piece in planted(sky.images(), 7, 9, 0.05)]
+    ra, dec = (np.full(len(planet), value) for value in place(7, 9))
+
+    kept = calm.kept_light(planet, ra, dec)
+
+    light, weight = calm.remaining(planet)
+    before, _ = calm.remaining([piece.exposure for piece in sky.images()])
+    row, column = at(7, 9)
+    measured = (light - before)[:, row, column].sum() / weight[:, row, column].sum()
+    assert 0.7 < kept < 1
+    assert measured / 0.05 == pytest.approx(kept, abs=0.05)
 
 
 def test_a_detector_needs_both_visits(sky: Sky):

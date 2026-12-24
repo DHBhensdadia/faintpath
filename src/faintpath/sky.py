@@ -1,0 +1,208 @@
+"""The ``faintpath sky`` command: subtract everything that does not move, and show what remains."""
+
+import argparse
+import time
+from collections.abc import Sequence
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
+
+from faintpath.archive import ArchiveError
+from faintpath.bench.planets import draw, observer, star_image
+from faintpath.exposure import Exposure
+from faintpath.field import load_field
+from faintpath.fixedsky import FixedSky, SkyPicture
+from faintpath.options import add_place, find, say
+from faintpath.pictures import shades, write_png
+from faintpath.square import SquareField
+from faintpath.stack import MARGIN, PIXEL
+from faintpath.stars import field_stars
+from faintpath.visits import days, visits
+
+LARGEST = 15.0
+"""Side length in arcminutes. The memory grows with the area: 4 GB for this size."""
+LONGEST = 40.0
+"""Days of a visit close to the poles of the ecliptic."""
+FAINTEST = 20.0
+"""G magnitude of the faintest stars that are taken from Gaia."""
+PLANETS = 20
+"""Planets for the test of how much of their light the model swallows."""
+
+LEGEND = """noise: uncertainty of the light of a point in the whole visit
+rest:  68 % of all places in single images are below this value. 1.00 σ means pure noise
+> 5σ:  places in the whole visit where more than noise remains"""
+
+
+def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    """Add the command to the command line of faintpath."""
+    sky = commands.add_parser(
+        "sky",
+        help="subtract everything that does not move at a place, and show what remains",
+        description="Explain all images of a place with a sky in which nothing moves, subtract "
+        "it from the images of one visit, and show how well only noise remains.",
+    )
+    add_place(sky, detectors=(1, 2, 3), largest=LARGEST)
+    sky.add_argument(
+        "--visit",
+        type=int,
+        metavar="NUMBER",
+        help="the visit from which the fixed sky is subtracted (default: the one with the most "
+        "images). The first one has the number 1",
+    )
+    sky.add_argument(
+        "--picture",
+        type=Path,
+        metavar="FILE",
+        help="PNG file with the visit before (left) and after (right), a row for each detector",
+    )
+    sky.add_argument(
+        "--save", type=Path, metavar="FILE", help="FITS file with before, after and noise in µJy"
+    )
+
+
+def execute(options: argparse.Namespace) -> int:
+    """Do what the command line asks for and return the exit code."""
+    try:
+        field, entries = find(options)
+        if not entries:
+            print("No image shows this place.")
+            return 0
+        times = np.array([entry.mjd for entry in entries])
+        parts = visits(times, LONGEST)
+        if len(parts) < 2:
+            say("All images are from one visit. What moves is only known after a second one.")
+            return 1
+        number = options.visit or int(np.argmax([len(part) for part in parts])) + 1
+        if not 1 <= number <= len(parts):
+            say(f"There are {len(parts)} visits.")
+            return 2
+        chosen = parts[number - 1]
+        when = days(*times[chosen[[0, -1]]])
+        print(f"Visit {number} of {len(parts)}: {when}, {len(chosen)} of {len(entries)} images")
+
+        # Stars outside also shine into the field.
+        wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 3) * PIXEL)
+        names = [entry.name for entry in entries]
+        images = load_field(names, wide, lambda n: say(f"\r{n} of {len(names)}", end=""))
+        say("")
+        for name, reason in images.failed.items():
+            say(f"not loaded: {name}: {reason}")
+        started = time.monotonic()
+        searched = {entries[k].name for k in chosen}
+        sky = FixedSky.fit(field, images.pieces, searched, field_stars(wide, FAINTEST)[0], say)
+    except (ArchiveError, ValueError) as problem:
+        say(str(problem))
+        return 1
+    for detector, reason in sky.skipped.items():
+        say(f"detector {detector} is left out: {reason}")
+    exposures = [piece.exposure for piece in images.pieces if piece.exposure.name in searched]
+    kept = kept_light(sky, field, exposures)
+    say(f"calculated in {time.monotonic() - started:.0f} s")
+    pictures = sky.pictures()
+    print(table(sky, pictures))
+    print(
+        f"A faint planet loses {100 * (1 - np.median(kept)):.0f} % of its light, because the model "
+        f"explains it as a fixed one. One in ten loses more than "
+        f"{100 * (1 - np.quantile(kept, 0.1)):.0f} % ({PLANETS} planets tested)."
+    )
+    if options.picture:
+        write_picture(options.picture, pictures)
+        print(f"{options.picture}: before (left) and after (right), a row for each detector")
+    if options.save:
+        to_fits(field, pictures, when).writeto(options.save, overwrite=True)
+        print(f"{options.save}: before, after and noise in µJy")
+    return 1 if images.failed else 0
+
+
+def kept_light(sky: FixedSky, field: SquareField, searched: Sequence[Exposure]) -> list[float]:
+    """Return the share of the light that remains of planets with random orbits."""
+    observers = [observer(exposure) for exposure in searched]
+    planets = draw(
+        "any-orbit",
+        PLANETS,
+        seed=1,
+        ra=field.ra,
+        dec=field.dec,
+        size=field.size / 2,
+        mjd=float(np.mean([exposure.mjd for exposure in searched])),
+        together=1,
+    )
+    kept = []
+    for k in range(PLANETS):
+        planet = planets[k : k + 1]
+        places = [
+            planet.seen_from(place, exposure.mjd)
+            for place, exposure in zip(observers, searched, strict=True)
+        ]
+        ra, dec = np.array(places)[..., 0].T
+        shown = [
+            _with_a_point(exposure, *place)
+            for exposure, place in zip(searched, zip(ra, dec, strict=True), strict=True)
+        ]
+        kept.append(sky.kept_light(shown, ra, dec))
+    return kept
+
+
+def _with_a_point(exposure: Exposure, ra: float, dec: float) -> Exposure:
+    """Return an image with one more point that has as much light as a pixel has noise.
+
+    A planet that is this faint in every image can just be found with all images together.
+    """
+    image = exposure.image.copy()
+    ((row, column),) = exposure.pixel(np.array([ra]), np.array([dec])).tolist()
+    pixels, shares = star_image(exposure, row, column)
+    image[pixels] += np.sqrt(np.nanmedian(exposure.variance)) * shares
+    return replace(exposure, image=image)
+
+
+def table(sky: FixedSky, pictures: Sequence[SkyPicture]) -> str:
+    """Return a table that says how well the model explains the images."""
+    lines = [f"{'Detector':>8s}{'images':>8s}{'stars':>7s}{'noise':>10s}{'rest':>8s}{'> 5σ':>8s}"]
+    for part, picture in zip(sky.parts, pictures, strict=True):
+        light, weight = part.remaining({})
+        size = np.abs(light[weight > 0]) / np.sqrt(weight[weight > 0])
+        together = np.abs(picture.after / picture.noise)
+        together = together[np.isfinite(together)]
+        lines.append(
+            f"{picture.detector:8d}{len(part.stack):8d}{len(part.stars):7d}"
+            f"{np.nanmedian(picture.noise):7.2f} µJy"[:36]
+            + f"{np.quantile(size, 0.683):6.2f} σ{100 * np.mean(together > 5):6.2f} %"
+        )
+    return "\n".join([*lines, LEGEND])
+
+
+def write_picture(path: Path, pictures: Sequence[SkyPicture]) -> None:
+    """Write the visit before and after as a PNG file. Both have the same scale."""
+    rows = []
+    for picture in pictures:
+        noise = float(np.nanmedian(picture.noise))
+        rows.append([shades(picture.before, noise), shades(picture.after, noise)])
+    write_png(path, rows)
+
+
+def to_fits(field: SquareField, pictures: Sequence[SkyPicture], when: str) -> fits.HDUList:
+    """Return a FITS file with three layers for each detector."""
+    first = fits.PrimaryHDU()
+    first.header["ORIGIN"] = "faintpath"
+    first.header["RA"] = field.ra, "[deg] centre of the field"
+    first.header["DEC"] = field.dec, "[deg] centre of the field"
+    first.header["SIZE"] = field.size, "[arcsec] side length of the field"
+    first.header["VISIT"] = when, "first and last day"
+    file = fits.HDUList([first])
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    wcs.wcs.crval = [field.ra, field.dec]
+    wcs.wcs.cdelt = [-PIXEL / 3600, PIXEL / 3600]
+    for picture in pictures:
+        middle = len(picture.noise) // 2 + 1
+        wcs.wcs.crpix = [middle, middle]
+        for name in ("before", "after", "noise"):
+            values = getattr(picture, name).astype(np.float32)
+            layer = fits.ImageHDU(values, wcs.to_header(), name=name.upper(), ver=picture.detector)
+            layer.header["DETECTOR"] = picture.detector
+            layer.header["BUNIT"] = "uJy", "light of a point at this place"
+            file.append(layer)
+    return file

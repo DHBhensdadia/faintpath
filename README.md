@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
-Three things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
+Four things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
 
 ## Install
 
@@ -126,13 +126,48 @@ In Python, `faintpath.light.measure` gives the brightness of any place in an ima
 
 [`benchmarks/star_shapes.py`](benchmarks/star_shapes.py) repeats the learning from the public images, with isolated Gaia stars at four other places and eleven standard stars.
 
+## Subtract everything that does not move
+
+A planet we look for is fainter than most stars and galaxies in the same images. `faintpath sky` explains all images of a place with a sky in which nothing moves, and subtracts it from one visit of the telescope:
+
+```console
+$ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
+Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
+Detector  images  stars     noise    rest    > 5σ
+       1      69    134   6.42 µJy  0.98 σ  0.00 %
+       2      60    134   6.03 µJy  0.97 σ  0.00 %
+       3      94    134   4.64 µJy  0.97 σ  0.03 %
+noise: uncertainty of the light of a point in the whole visit
+rest:  68 % of all places in single images are below this value. 1.00 σ means pure noise
+> 5σ:  places in the whole visit where more than noise remains
+A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 17 % (20 planets tested).
+…
+```
+
+![The same visit twice: many stars on the left, only noise on the right](docs/fixed-sky.png)
+
+*Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8. North is up, and the field is 8 arcminutes wide.*
+
+The calculation takes about a minute, after the images are loaded. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy.
+
+How it works:
+
+- **All images of a detector are explained together, in their original pixels.** Nothing is moved or stacked before, so every star keeps its exact shape. Every star of Gaia gets one smooth spectrum, because each image shows it at another wavelength.
+- **The images tell their own condition.** Some are shifted by a few hundredths of a pixel, smeared, or slightly brighter than others. All stars of an image together show it. In the first visits of the mission this makes the largest difference.
+- **Faint light that no catalogue lists** is described by a fine raster, with one smooth spectrum for each place. It stands for galaxies and very red stars.
+- **Bright stars shine farther than their star shape.** Up to 3 % of the light lies outside, more on one side than on the others. The software knows this halo for every detector.
+- **A planet cannot hide itself.** How much unknown light the model may assume, and where the noise is higher than expected, is learned from the *other* visits, when the planet was somewhere else.
+- **One image alone decides nothing.** At each place it adds at most 4 σ, so cosmic rays do not look like planets.
+
+Some light of a slow planet is still taken for fixed light. The command measures this share with artificial planets, and every brightness of a planet has to be corrected for it.
+
 ### Stored files
 
 Stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## Data and credits
 
-SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Science Archive](https://irsa.ipac.caltech.edu/Missions/spherex.html). This repository contains none of them. Work that uses these data should include:
+SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Science Archive](https://irsa.ipac.caltech.edu/Missions/spherex.html). This repository contains none of these images, only one small picture made from them. Work that uses these data should include:
 
 > This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.
 

@@ -3,7 +3,7 @@
 import argparse
 from collections.abc import Callable, Sequence
 
-from faintpath import images, known_stars
+from faintpath import images, known_stars, sky
 from faintpath.baseline import Baseline
 from faintpath.bench import command as bench
 from faintpath.engine import Engine
@@ -27,6 +27,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", title="commands")
     images.add_to(commands)
     known_stars.add_to(commands)
+    sky.add_to(commands)
     bench.add_to(commands)
     options = parser.parse_args(argv)
     if options.version:
@@ -37,6 +38,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return images.execute(options)
     if options.command == "stars":
         return known_stars.execute(options)
+    if options.command == "sky":
+        return sky.execute(options)
     if options.command == "bench":
         return bench.execute(options, ENGINES)
     parser.print_help()
