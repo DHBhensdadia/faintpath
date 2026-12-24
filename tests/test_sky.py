@@ -13,6 +13,7 @@ from faintpath import sky as module
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.cli import main
 from faintpath.field import FieldImages, Piece
+from faintpath.fixedsky import SkyPicture
 from faintpath.square import SquareField
 
 pytestmark = pytest.mark.usefixtures("artificial")
@@ -56,15 +57,19 @@ def test_stars_disappear(archive, tmp_path: Path, capsys: pytest.CaptureFixture[
     assert row[:3] == ["1", "22", "48"]  # two stars are too far outside
     assert float(row[5]) == pytest.approx(1, abs=0.05)
     assert row[7] == "0.00"
+    assert 1 < float(row[9]) < 20  # the surroundings of the brightest stars
     assert "A faint planet loses" in text
     assert picture.stat().st_size > 1000
     with fits.open(file) as layers:
-        assert [layer.name for layer in layers[1:]] == ["BEFORE", "AFTER", "NOISE"]
-        before, after, noise = (layer.data for layer in layers[1:])
+        assert [layer.name for layer in layers[1:]] == ["BEFORE", "AFTER", "NOISE", "WEAKER"]
+        before, after, noise, weaker = (layer.data for layer in layers[1:])
+        assert layers["WEAKER"].header["BUNIT"] == "mag"
         wcs = WCS(layers["BEFORE"].header)
         assert layers["BEFORE"].header["BUNIT"] == "uJy"
     assert np.nanmax(before / noise) > 200
     assert np.nanmax(np.abs(after / noise)) < 5
+    np.testing.assert_allclose(weaker, 2.5 * np.log10(noise / np.min(noise)), atol=0.1)
+    assert np.median(weaker) == pytest.approx(0.03, abs=0.05)
     # The brightest star inside the field is where the file says it is.
     north, west = (np.abs(offset) / PIXEL for offset in FIELD.offsets(SKY.ra, SKY.dec))
     inside = np.flatnonzero(np.maximum(north, west) < 18)
@@ -83,6 +88,37 @@ def test_the_light_of_a_point_has_the_right_size():
 
     expected = 0.5 * PIXEL**2 * 23.504  # 1 MJy/sr is 23.504 µJy on a square arcsecond
     assert picture.before[22, 23] == pytest.approx(expected, rel=0.05)
+
+
+def picture(noise: np.ndarray, quiet: float) -> SkyPicture:
+    return SkyPicture(1, noise, noise, noise, quiet)
+
+
+def test_places_where_the_search_is_weaker():
+    good, bad, unseen = 1.0, 10 ** (0.4 * 1.5), np.nan
+    first = picture(np.array([[good, bad, bad, unseen]]), quiet=1.0)
+    second = picture(np.array([[good, good, unseen, unseen]]), quiet=1.0)
+
+    alone, together = module.weaker([first]), module.weaker([first, second])
+
+    np.testing.assert_allclose(alone, [[0, 1.5, 1.5, np.inf]], atol=1e-9)
+    # Half of the light is lost, so the noise is 1.41 times higher. This costs 0.376 mag.
+    lost = 1.25 * np.log10(2 / (1 + 10**-1.2))
+    np.testing.assert_allclose(together, [[0, lost, 1.5 + 0.376, np.inf]], atol=1e-3)
+    assert [module.share(np.arange(1000) < k) for k in (0, 4, 123)] == ["0 %", "0.4 %", "12 %"]
+
+
+def test_the_noise_without_stars():
+    pieces = SKY.images()
+    fixed = module.FixedSky.fit(FIELD, pieces, {p.exposure.name for p in pieces[:8]}, SKY.stars())
+    empty = Sky.empty()
+    pieces = empty.images()
+    alone = module.FixedSky.fit(FIELD, pieces, {p.exposure.name for p in pieces[:8]}, empty.stars())
+
+    (stars,), (nothing,) = fixed.pictures(), alone.pictures()
+
+    assert stars.quiet == pytest.approx(nothing.quiet, rel=0.01)
+    assert np.median(nothing.noise) == pytest.approx(nothing.quiet, rel=0.03)
 
 
 def test_a_slow_planet_loses_some_light():

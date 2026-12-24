@@ -222,7 +222,7 @@ class Model:
             block.prepare(weights)
 
     def solve(
-        self, right: Values, start: Values | None = None, rounds: int = 40, precision: float = 1e-3
+        self, right: Values, start: Values | None = None, rounds: int = 200, precision: float = 1e-3
     ) -> Values:
         """Return the best numbers.
 
@@ -233,7 +233,7 @@ class Model:
         start
             Numbers that are nearly right, if they are known.
         rounds
-            Most repetitions.
+            Most repetitions. Usually 10 to 100 are enough, but not around a large galaxy.
         precision
             Stop when the error is this share of what it was for the start with zeros.
         """
