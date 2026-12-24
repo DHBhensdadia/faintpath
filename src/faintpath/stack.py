@@ -1,6 +1,6 @@
 """All images of a field from one detector, as one long list of pixels in their original places."""
 
-from collections.abc import Container, Sequence
+from collections.abc import Container, Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -128,7 +128,7 @@ class Stack:
         return self.quiet + GROWTH[self.detector] * np.maximum(light, 0)
 
     def spread(
-        self, places: Sequence[NDArray[np.float64]], shares: Sequence[Sequence[NDArray] | NDArray]
+        self, places: Sequence[NDArray[np.float64]], shares: Iterable[Sequence[NDArray] | NDArray]
     ) -> list[csc_matrix]:
         """Return the matrices that turn the light of points into the light of pixels.
 
@@ -141,26 +141,39 @@ class Stack:
             For each image the (row, column) of every point.
         shares
             For each image some sets of shares, with the axes set, point, row and column. Each set
-            gives one matrix.
+            gives one matrix. They are used one after the other, so they never need to be in the
+            memory together.
         """
-        rows, counts = [], [np.zeros(1, np.int64)]
-        values: list[list[NDArray]] = [[] for _ in shares[0]]
-        for frame, place, share in zip(self.frames, places, shares, strict=True):
-            height, width = frame.wavelength.shape
-            # Round on the detector, as the star shapes do.
-            middle = np.rint(place + frame.corner).astype(int) - frame.corner
-            down, right = middle[:, 0, None] + WINDOW, middle[:, 1, None] + WINDOW
-            inside = ((down >= 0) & (down < height))[:, :, None] & ((right >= 0) & (right < width))[
-                :, None, :
-            ]
-            pixels = frame.pixels.start + down[:, :, None] * width + right[:, None, :]
-            rows.append(pixels[inside].astype(np.int32))
-            counts.append(inside.sum(axis=(1, 2)))
+        # First find out how many pixels there are. Then no list needs to be copied into a longer one.
+        windows = [
+            self._window(frame, place) for frame, place in zip(self.frames, places, strict=True)
+        ]
+        counts = np.concatenate([inside.sum(axis=(1, 2)) for _, inside in windows])
+        limits = np.append(0, np.cumsum(counts)).astype(np.int32)
+        indices = np.empty(limits[-1], np.int32)
+        values: list[NDArray[np.float32]] = []
+        start = 0
+        for (pixels, inside), share in zip(windows, shares, strict=True):
+            values = values or [np.empty(limits[-1], np.float32) for _ in share]
+            own = slice(start, start + int(inside.sum()))
+            indices[own] = pixels[inside]
             for one, part in zip(values, share, strict=True):
-                one.append(part[inside].astype(np.float32))
-        indices, limits = np.concatenate(rows), np.cumsum(np.concatenate(counts)).astype(np.int32)
+                one[own] = part[inside]
+            start = own.stop
         shape = len(self.light), len(limits) - 1
-        return [csc_matrix((np.concatenate(one), indices, limits), shape=shape) for one in values]
+        return [csc_matrix((one, indices, limits), shape=shape) for one in values]
+
+    def _window(
+        self, frame: Frame, places: NDArray[np.float64]
+    ) -> tuple[NDArray[np.int32], NDArray[np.bool_]]:
+        """Return the pixels around each place in an image, and which of them exist."""
+        height, width = frame.wavelength.shape
+        # Round on the detector, as the star shapes do.
+        middle = np.rint(places + frame.corner).astype(int) - frame.corner
+        down, right = middle[:, 0, None] + WINDOW, middle[:, 1, None] + WINDOW
+        rows, columns = (down >= 0) & (down < height), (right >= 0) & (right < width)
+        pixels = frame.pixels.start + down[:, :, None] * width + right[:, None, :]
+        return pixels.astype(np.int32), rows[:, :, None] & columns[:, None, :]
 
     def places(
         self, ra: NDArray[np.float64], dec: NDArray[np.float64]

@@ -99,6 +99,8 @@ class SkyPicture:
     """No single image adds more than its share, so cosmic rays are missing."""
     noise: NDArray[np.float64]
     """Uncertainty of both."""
+    quiet: float
+    """What this uncertainty would be without any star or disturbance."""
 
 
 class DetectorSky:
@@ -146,18 +148,19 @@ class DetectorSky:
         stack = self.stack
         waves = [f.nearest(p) for f, p in zip(stack.frames, self._star_places, strict=True)]
         self._star_bumps = self._curves.bumps(np.array(waves))
-        shares = [
-            stack.shapes.changes(places + frame.corner).astype(np.float32)
+        shares = (
+            stack.shapes.changes(places + frame.corner)
             for frame, places in zip(stack.frames, self._star_places, strict=True)
-        ]
+        )
         return stack.spread(self._star_places, shares)
 
     def _smear_stars(self) -> None:
         """Bring the stars into the condition of each image known so far, and add their halos."""
+        image = self.stack.of_image(np.arange(len(self.stack), dtype=np.int32))[self._sharp.indices]
+        light = self._sharp.data.copy()
         ways = [self._sharp, *self._star_changes]
-        image = self.stack.of_image(np.arange(len(self.stack)))[self._sharp.indices]
-        each_pixel = self.condition.astype(np.float32)[image]
-        light = self._sharp.data + sum(each_pixel[:, k] * way.data for k, way in enumerate(ways))
+        for way, amounts in zip(ways, self.condition.T.astype(np.float32), strict=True):
+            light += amounts[image] * way.data
         smeared = csc_matrix(
             (light, self._sharp.indices, self._sharp.indptr), shape=self._sharp.shape
         )
@@ -178,10 +181,10 @@ class DetectorSky:
         stack = self.stack
         ra, dec = (np.repeat(part.reshape(-1, 1), len(stack), axis=1) for part in stack.sky)
         places = stack.places(ra, dec)
-        shares = [
+        shares = (
             stack.shapes.shares(p + f.corner, shape_at=p.mean(0) + f.corner)[None]
             for f, p in zip(stack.frames, places, strict=True)
-        ]
+        )
         matrix = stack.spread(places, shares)[0]
         table = stack.frames[0].exposure.wavelengths[..., 0]
         curves = Curves(float(table.min()), float(table.max()), CELL_NUMBERS)
@@ -193,10 +196,8 @@ class DetectorSky:
     def _unknown_light(self, cells: csc_matrix) -> NDArray[np.float64]:
         """Return the usual square of the light at each place, seen in other visits."""
         stack = self.stack
-        others = ~stack.of_image(stack.searched)
         # Every pixel counts, also those that no star explains. They may show a galaxy.
-        weights = np.where(others & stack.good, 1 / self.variance, 0)
-        light, weight = self._in_images(cells, weights)
+        light, weight = self._in_images(cells, np.where(stack.good, 1 / self.variance, 0))
         light, weight = _agreeing(light[~stack.searched], weight[~stack.searched])
         middle = self._inner()
         usual = weight[middle][weight[middle] > 0]
@@ -411,7 +412,18 @@ class DetectorSky:
             unit * before.sum(axis=0) / total,
             unit * after.sum(axis=0) / total,
             unit / np.sqrt(total),
+            unit / np.sqrt(self._weight_of_empty_sky()),
         )
+
+    def _weight_of_empty_sky(self) -> float:
+        """Return 1 / variance of a point in the searched visit if the sky was empty."""
+        stack, middle = self.stack, self._inner()
+        weight = np.zeros(len(middle))
+        for k in np.flatnonzero(stack.searched).tolist():
+            own = _part(self.cells.shares, k * stack.side**2, (k + 1) * stack.side**2)
+            weight += squares(own, 1 / stack.quiet, 1)[0, middle]
+        # A visit may show only a part of the field.
+        return float(np.median(weight[weight > 0]))
 
     def kept_light(
         self, changes: Mapping[int, NDArray[np.floating]], places: Mapping[int, tuple[int, int]]

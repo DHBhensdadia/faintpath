@@ -133,37 +133,40 @@ A planet we look for is fainter than most stars and galaxies in the same images.
 ```console
 $ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
 Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
-Detector  images  stars       noise     rest      > 5σ
-       1      69    134    6.42 µJy   0.98 σ    0.00 %
-       2      60    134    6.03 µJy   0.97 σ    0.00 %
-       3      94    134    4.64 µJy   0.97 σ    0.03 %
-noise: uncertainty of the light of a point in the whole visit
-rest:  68 % of all places in single images are below this value. 1.00 σ means pure noise
-> 5σ:  places in the whole visit where more than noise remains
+Detector  images  stars       noise     rest      > 5σ    weaker
+       1      69    134    6.43 µJy   0.97 σ    0.00 %     1.6 %
+       2      60    134    6.04 µJy   0.96 σ    0.00 %     1.9 %
+       3      94    134    4.65 µJy   0.96 σ    0.05 %     2.3 %
+noise:  uncertainty of the light of a point in the whole visit
+rest:   68 % of all places in single images are below this value. 1.00 σ means pure noise
+> 5σ:   places in the whole visit where more than noise remains
+weaker: places where a planet must be more than 0.5 mag brighter than in empty sky
 A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 17 % (20 planets tested).
+With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.9 % of the field, and more than 2 mag in 0.1 %.
 …
 ```
 
-![The same visit twice: many stars on the left, almost only noise on the right](docs/fixed-sky.png)
+![Many stars on the left, almost only noise in the middle, and on the right a black map with bright spots at the places of the brighter stars](docs/fixed-sky.png)
 
-*Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8, and a small rest of it remains. North is up, and the field is 8 arcminutes wide.*
+*Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8, and a small rest of it remains. The map on the right shows where the search is weaker: black is as good as empty sky, white means that a planet must be 3 mag brighter or more. North is up, and the field is 8 arcminutes wide.*
 
-The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Fields with thousands of stars need more: 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy.
+The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: two and a half minutes around the galaxy M 87, and 8 minutes and 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
 
 Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses 150 images of each detector, spread evenly over time.
 
 How it works:
 
 - **All images of a detector are explained together, in their original pixels.** Nothing is moved or stacked before, so every star keeps its exact shape. Every star of Gaia gets one smooth spectrum, because each image shows it at another wavelength.
-- **The images tell their own condition.** Some are shifted by a few hundredths of a pixel, smeared, or slightly brighter than others. All stars of an image together show it. In the first visits of the mission this makes the largest difference.
+- **The images tell their own condition.** Some are shifted by a few hundredths of a pixel, smeared, or slightly brighter than others, and in crowded fields the glow of the sky is hard to tell from faint stars. All stars of an image together, and all images together, show it. In the first visits of the mission this makes the largest difference.
 - **Faint light that no catalogue lists** is described by a fine raster, with one smooth spectrum for each place. It stands for galaxies and very red stars.
 - **Bright stars shine farther than their star shape.** Up to 3 % of the light lies outside, more on one side than on the others. The software knows this halo for every detector.
 - **A planet cannot hide itself.** How much unknown light the model may assume, and where the noise is higher than expected, is learned from the *other* visits, when the planet was somewhere else.
+- **The search knows where it is weak.** Close to a bright star more than noise remains, often the same in all images of a visit. The software learns how much, and says for every place how much brighter a planet must be there.
 - **One image alone decides nothing.** At each place it adds at most 4 σ, so cosmic rays do not look like planets.
 
 Some light of a slow planet is still taken for fixed light. The command measures this share with artificial planets, and every brightness of a planet has to be corrected for it.
 
-Around very bright stars, such as Polaris, and in bright nebulae the model does not work well yet. The command says so when more than 1 % of the places are beyond 5σ.
+Around very bright stars and in bright nebulae the search is much weaker. In a field of 8 arcminutes around Polaris a planet must typically be 3.6 mag brighter than in empty sky, and in the middle of the Orion Nebula 3.2 mag. The map is reliable up to a loss of 2 mag. In the six test fields 68 % of the places are then within 0.8 to 1.0 of the stated noise. Closer to bright stars, and in such extreme fields, the true noise can be more than twice as high as stated. The command also says when more than 1 % of the places are beyond 5σ.
 
 ### Stored files
 

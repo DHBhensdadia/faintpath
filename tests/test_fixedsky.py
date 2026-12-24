@@ -133,21 +133,32 @@ def test_the_halo_of_a_star_may_differ_from_image_to_image(sky: Sky):
     part = only_part(fit(pieces, bright))
 
     away = np.hypot(*(np.indices((40, 40)) - np.array(at(2, -3))[:, None, None]))
-    z = signal(*part.remaining({}))[(away > 5) & (away < 12)]
-    assert np.abs(z).max() < 4
+    ring = (away > 4) & (away < 8)
+    assert np.abs(signal(*part.remaining({}))[ring]).max() < 4
+    learned = part.factor[:, part._inner()].reshape(-1, 40, 40)[:, ring]
+    assert np.median(learned) < 1.1  # otherwise the rest of the halo counts as noise
+
+
+def with_galaxy(sky: Sky, brightness: float) -> Sky:
+    for north, west in np.argwhere(np.ones((19, 19))) - 9.0:
+        light = brightness * np.exp(-np.hypot(north, west) / 5)
+        sky = sky.add(6 + north, -6 + west, light)
+    return sky
 
 
 def test_a_bright_galaxy_disappears(sky: Sky):
     """No star explains its pixels. They are far beyond the noise, but the same in all images."""
-    galaxy = sky
-    for north, west in np.argwhere(np.ones((19, 19))) - 9.0:
-        galaxy = galaxy.add(6 + north, -6 + west, 0.5 * np.exp(-np.hypot(north, west) / 5))
-
-    part = only_part(fit(galaxy.images(), sky))
+    part = only_part(fit(with_galaxy(sky, 0.5).images(), sky))
 
     z = signal(*part.remaining({}))
     assert part.stack.light.max() > 30 * part.stack.noise
     assert np.abs(z).max() < 3.5
+
+
+def test_a_very_bright_galaxy_does_not_disturb_the_whole_field(sky: Sky):
+    part = only_part(fit(with_galaxy(sky, 50).images(), sky))
+
+    assert np.mean(part.factor[:, part._inner()]) < 1.3
 
 
 def test_a_flash_in_one_image_is_no_fixed_light(sky: Sky, calm: FixedSky):
@@ -331,6 +342,15 @@ def test_images_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
     assert 0.1 < np.mean(weight[3] > 0) < 0.6
     whole = only_part(calm).remaining({})[1]
     assert np.median(weight[0] / whole[0]) == pytest.approx(1, abs=0.02)
+
+
+def test_a_visit_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
+    pieces = [cut(p, 28) if p.exposure.name in SEARCHED else p for p in sky.images()]
+
+    picture = only_part(fit(pieces, sky)).picture()
+
+    assert 0.1 < np.mean(np.isfinite(picture.noise)) < 0.5
+    assert picture.quiet == pytest.approx(only_part(calm).picture().quiet, rel=0.05)
 
 
 def test_a_field_needs_images_that_show_enough_of_it(sky: Sky):

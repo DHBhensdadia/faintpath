@@ -32,12 +32,17 @@ FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
 BADLY_EXPLAINED = 1.0
 """If more than this share of the places (in percent) is beyond 5 σ, the model does not work."""
+WEAKER, MUCH_WEAKER = 0.5, 2.0
+"""Magnitudes that are lost at a place."""
+BLIND = 3.0
+"""Magnitudes from which on the map of the weaker places is white."""
 PLANETS = 20
 """Planets for the test of how much of their light the model swallows."""
 
-LEGEND = """noise: uncertainty of the light of a point in the whole visit
-rest:  68 % of all places in single images are below this value. 1.00 σ means pure noise
-> 5σ:  places in the whole visit where more than noise remains"""
+LEGEND = """noise:  uncertainty of the light of a point in the whole visit
+rest:   68 % of all places in single images are below this value. 1.00 σ means pure noise
+> 5σ:   places in the whole visit where more than noise remains
+weaker: places where a planet must be more than 0.5 mag brighter than in empty sky"""
 
 
 def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -60,10 +65,14 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         "--picture",
         type=Path,
         metavar="FILE",
-        help="PNG file with the visit before (left) and after (right), a row for each detector",
+        help="PNG file with the visit before (left) and after (middle), and where the search is "
+        "weaker (right). A row for each detector",
     )
     sky.add_argument(
-        "--save", type=Path, metavar="FILE", help="FITS file with before, after and noise in µJy"
+        "--save",
+        type=Path,
+        metavar="FILE",
+        help="FITS file with before, after and noise in µJy, and the weaker places in magnitudes",
     )
 
 
@@ -124,12 +133,21 @@ def execute(options: argparse.Namespace) -> int:
             f"model explains it as a fixed one. One in ten loses more than "
             f"{100 * (1 - np.quantile(kept, 0.1)):.0f} % ({PLANETS} planets tested)."
         )
+    lost = weaker(pictures)
+    print(
+        f"With all detectors together, a planet must be more than {WEAKER} mag brighter than in "
+        f"empty sky in {share(lost > WEAKER)} of the field, and more than {MUCH_WEAKER:.0f} mag in "
+        f"{share(lost > MUCH_WEAKER)}."
+    )
     if options.picture:
         write_picture(options.picture, pictures)
-        print(f"{options.picture}: before (left) and after (right), a row for each detector")
+        print(
+            f"{options.picture}: before (left), after (middle), and where the search is weaker "
+            f"(right, white is {BLIND:.0f} mag or more). A row for each detector"
+        )
     if options.save:
         to_fits(field, pictures, when).writeto(options.save, overwrite=True)
-        print(f"{options.save}: before, after and noise in µJy")
+        print(f"{options.save}: before, after and noise in µJy, and the weaker places in mag")
     return 1 if images.failed else 0
 
 
@@ -193,9 +211,28 @@ def beyond(picture: SkyPicture) -> float:
     return 100 * float(np.mean(signal[np.isfinite(signal)] > 5))
 
 
+def weaker(pictures: Sequence[SkyPicture]) -> NDArray[np.float64]:
+    """Return by how many magnitudes a planet must be brighter at each place than in empty sky.
+
+    Several detectors count as in the search: all of their light is added. A place that no image
+    shows gets infinity.
+    """
+    weight = np.sum([np.nan_to_num(1 / picture.noise**2) for picture in pictures], axis=0)
+    empty = sum(1 / picture.quiet**2 for picture in pictures)
+    with np.errstate(divide="ignore"):
+        return 1.25 * np.log10(empty / weight)
+
+
+def share(places: NDArray[np.bool_]) -> str:
+    """Return the share of places as text."""
+    percent = 100 * float(np.mean(places))
+    return f"{percent:.{0 if percent >= 10 or percent == 0 else 1}f} %"
+
+
 def table(sky: FixedSky, pictures: Sequence[SkyPicture]) -> str:
     """Return a table that says how well the model explains the images."""
-    lines = [f"{'Detector':>8s}{'images':>8s}{'stars':>7s}{'noise':>12s}{'rest':>9s}{'> 5σ':>10s}"]
+    head = f"{'Detector':>8s}{'images':>8s}{'stars':>7s}{'noise':>12s}{'rest':>9s}{'> 5σ':>10s}"
+    lines = [f"{head}{'weaker':>10s}"]
     for part, picture in zip(sky.parts, pictures, strict=True):
         light, weight = part.remaining({})
         size = np.abs(light[weight > 0]) / np.sqrt(weight[weight > 0])
@@ -204,21 +241,23 @@ def table(sky: FixedSky, pictures: Sequence[SkyPicture]) -> str:
             f"{picture.detector:8d}{len(part.stack):8d}{len(part.stars):7d}"
             f"{noise:8.{0 if noise >= 100 else 2}f} µJy"
             f"{np.quantile(size, 0.683):7.2f} σ{beyond(picture):8.2f} %"
+            f"{share(weaker([picture]) > WEAKER):>10s}"
         )
     return "\n".join([*lines, LEGEND])
 
 
 def write_picture(path: Path, pictures: Sequence[SkyPicture]) -> None:
-    """Write the visit before and after as a PNG file. Both have the same scale."""
+    """Write the visit before, after, and the map of the weaker places as a PNG file."""
     rows = []
     for picture in pictures:
         noise = float(np.nanmedian(picture.noise))
-        rows.append([shades(picture.before, noise), shades(picture.after, noise)])
+        lost = np.clip(weaker([picture]) / BLIND, 0, 1)
+        rows.append([shades(picture.before, noise), shades(picture.after, noise), lost])
     write_png(path, rows)
 
 
 def to_fits(field: SquareField, pictures: Sequence[SkyPicture], when: str) -> fits.HDUList:
-    """Return a FITS file with three layers for each detector."""
+    """Return a FITS file with four layers for each detector."""
     first = fits.PrimaryHDU()
     first.header["ORIGIN"] = "faintpath"
     first.header["RA"] = field.ra, "[deg] centre of the field"
@@ -233,10 +272,18 @@ def to_fits(field: SquareField, pictures: Sequence[SkyPicture], when: str) -> fi
     for picture in pictures:
         middle = len(picture.noise) // 2 + 1
         wcs.wcs.crpix = [middle, middle]
-        for name in ("before", "after", "noise"):
-            values = getattr(picture, name).astype(np.float32)
-            layer = fits.ImageHDU(values, wcs.to_header(), name=name.upper(), ver=picture.detector)
+        light = "uJy", "light of a point at this place"
+        lost = "mag", "what a planet needs beyond empty sky"
+        for name, values, unit in (
+            ("BEFORE", picture.before, light),
+            ("AFTER", picture.after, light),
+            ("NOISE", picture.noise, light),
+            ("WEAKER", weaker([picture]), lost),
+        ):
+            layer = fits.ImageHDU(
+                values.astype(np.float32), wcs.to_header(), name=name, ver=picture.detector
+            )
             layer.header["DETECTOR"] = picture.detector
-            layer.header["BUNIT"] = "uJy", "light of a point at this place"
+            layer.header["BUNIT"] = unit
             file.append(layer)
     return file
