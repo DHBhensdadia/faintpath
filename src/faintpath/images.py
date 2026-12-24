@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
-from astropy.time import Time
 
 from faintpath.archive import DETECTORS, ArchiveError, ImageEntry
 from faintpath.calibration import exact_wavelengths
@@ -16,10 +15,9 @@ from faintpath.marks import star_tables, whereabouts, world_table
 from faintpath.motion import dynamical_time
 from faintpath.options import add_place, between, find, say
 from faintpath.stars import DEPTHS, field_stars
+from faintpath.visits import days, visits
 from faintpath.worlds import UnknownWorldError, known_world
 
-NEW_VISIT = 30.0
-"""Days without an image after which a new visit begins. SPHEREx returns after half a year."""
 MOST_IMAGES = 2000
 """More do not fit into one file. Only the poles of the ecliptic have so many."""
 
@@ -122,13 +120,12 @@ def visits_table(entries: Sequence[ImageEntry]) -> str:
     if not entries:
         return "No image shows this place."
     times = np.array([entry.mjd for entry in entries])
-    starts = np.flatnonzero(np.diff(times, prepend=-np.inf) > NEW_VISIT)
     lines = [f"{'Visit':26s}" + "".join(f"{f'D{d}':>6s}" for d in DETECTORS)]
-    for part in np.split(np.arange(len(entries)), starts[1:]):
-        first, last = Time(times[part[[0, -1]]], format="mjd").strftime("%Y-%m-%d")
+    for part in visits(times):
         detectors = [entry.detector for entry in entries[part[0] : part[-1] + 1]]
         lines.append(
-            f"{first} to {last}  " + "".join(f"{detectors.count(d):6d}" for d in DETECTORS)
+            f"{days(*times[part[[0, -1]]])}  "
+            + "".join(f"{detectors.count(d):6d}" for d in DETECTORS)
         )
     return "\n".join([*lines, f"{len(entries)} images"])
 
