@@ -110,7 +110,7 @@ def test_changes_for_a_shift():
 def test_changes_for_a_smear():
     shapes = StarShapes(table(0.7, 0.7), NONE)
     places = np.random.default_rng(7).uniform(99.7, 100.3, (100, 2))
-    share, *_, taller, wider, diagonal = shapes.changes(places)
+    share, *_, taller, wider, diagonal, _ = shapes.changes(places)
     step = 0.1  # a star that shows half of its light on each side has a variance of step²
 
     def smeared(down: float, right: float) -> np.ndarray:
@@ -122,6 +122,23 @@ def test_changes_for_a_smear():
     both = (taller + wider + diagonal) * step**2  # the covariance is step² too
     np.testing.assert_allclose(both, smeared(1, 1), atol=2e-4)
     assert np.abs(smeared(1, 1)).max() > 3e-3
+
+
+def test_a_strong_smear_needs_its_fourth_moment():
+    shapes = StarShapes(table(0.6, 0.6), NONE)
+    places = np.random.default_rng(8).uniform(99.95, 100.05, (100, 2))
+    share, *_, wider, _, fourth = shapes.changes(places)
+    variance = 0.06
+    # Three stars side by side have the same first five moments as a normal distribution.
+    away = np.array([0, np.sqrt(3 * variance)])
+    sides = shapes.shares(places + away) + shapes.shares(places - away)
+    smeared = sides / 6 + 2 / 3 * shapes.shares(places)
+
+    simple = share + variance * wider
+    exact = simple + 3 * variance**2 * fourth
+
+    assert np.abs(simple - smeared).max() > 3.5e-3
+    np.testing.assert_allclose(exact, smeared, atol=8e-4)
 
 
 def test_every_detector_has_a_small_correction():

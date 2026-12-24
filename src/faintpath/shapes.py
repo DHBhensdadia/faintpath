@@ -25,10 +25,20 @@ EDGE = 5
 """Samples without light around a shape."""
 TOGETHER = 2000
 """Places calculated in one go, to save memory."""
+FOURTH = 3
+"""Place of the fourth derivative in the list of weights, after the light and two derivatives."""
 type Kinds = tuple[tuple[int, int, float], ...]
-"""For each result: which derivative along the rows and the columns, and a factor."""
+"""For each result: which weights along the rows and the columns, and a factor."""
 SHARES: Kinds = ((0, 0, 1.0),)
-CHANGES: Kinds = (*SHARES, (1, 0, 1.0), (0, 1, 1.0), (2, 0, 0.5), (0, 2, 0.5), (1, 1, 1.0))
+CHANGES: Kinds = (
+    *SHARES,
+    (1, 0, 1.0),
+    (0, 1, 1.0),
+    (2, 0, 1 / 2),
+    (0, 2, 1 / 2),
+    (1, 1, 1.0),
+    (0, FOURTH, 1 / 24),
+)
 EQUAL = np.zeros(7)
 """A pixel that is equally sensitive everywhere."""
 
@@ -90,10 +100,12 @@ class StarShapes:
         Returns
         -------
         changes
-            Six arrays like those of `shares`: the shares themselves, their change for a shift of
+            Seven arrays like those of `shares`: the shares themselves, their change for a shift of
             one pixel down and one to the right, and their change for a smear that adds 1 to the
             variance of the light along the rows, along the columns, or to their covariance, in
-            square pixels. For a small shift or smear, the change is this times its size.
+            square pixels. For a small shift or smear, the change is this times its size. The last
+            one makes a stronger smear along the columns exact. It belongs to the fourth moment of
+            the smear: 3 times the variance squared, if it is a normal distribution.
         """
         return self._in_parts(places, CHANGES, None)
 
@@ -175,23 +187,27 @@ def _between(
 
 
 def _samples(places: NDArray[np.float64]) -> tuple[NDArray[np.intp], NDArray[np.float32]]:
-    """Return the four samples around each pixel of the window, and their weights.
+    """Return the six samples around each pixel of the window, and their weights.
 
-    There are three sets of weights: for the light, and for its first and second derivative by the
-    place of the star.
+    There are four sets of weights: for the light, and for its first, second and fourth derivative
+    by the place of the star. Only the last one needs the outer samples. It is the difference of
+    second derivatives, because a cubic curve has no fourth one.
     """
-    middle = STAR_SHAPE_SAMPLING * REACH + 1 + EDGE  # the star itself
-    exact = middle + STAR_SHAPE_SAMPLING * (np.rint(places) - places)
+    centre = STAR_SHAPE_SAMPLING * REACH + 1 + EDGE  # the star itself
+    exact = centre + STAR_SHAPE_SAMPLING * (np.rint(places) - places)
     first = np.floor(exact).astype(np.intp)
     t = exact - first
     u = 1 - t
     light = u**3, 3 * t**3 - 6 * t**2 + 4, 3 * u**3 - 6 * u**2 + 4, t**3
     slope = -(u**2), 3 * t**2 - 4 * t, 4 * u - 3 * u**2, t**2
     bend = u, 3 * t - 2, 3 * u - 2, t
+    second = np.stack(bend, axis=-1) * STAR_SHAPE_SAMPLING**2
+    left, middle, right = (np.pad(second, ((0, 0), side)) for side in ((0, 2), (1, 1), (2, 0)))
     weights = [
-        np.stack(light, axis=-1) / 6,
-        np.stack(slope, axis=-1) / 2 * -STAR_SHAPE_SAMPLING,
-        np.stack(bend, axis=-1) * STAR_SHAPE_SAMPLING**2,
+        np.pad(np.stack(light, axis=-1) / 6, ((0, 0), (1, 1))),
+        np.pad(np.stack(slope, axis=-1) / 2 * -STAR_SHAPE_SAMPLING, ((0, 0), (1, 1))),
+        middle,
+        (left - 2 * middle + right) * STAR_SHAPE_SAMPLING**2,
     ]
-    samples = first[:, None, None] + STAR_SHAPE_SAMPLING * WINDOW[:, None] + np.arange(-1, 3)
+    samples = first[:, None, None] + STAR_SHAPE_SAMPLING * WINDOW[:, None] + np.arange(-2, 4)
     return samples, np.array(weights, np.float32)

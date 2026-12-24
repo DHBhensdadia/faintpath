@@ -41,8 +41,9 @@ CELL_COLOUR = 0.5
 """How much the unknown light usually changes with the wavelength."""
 STAR_CHANGE, STAR_SHIFT = 0.02, 0.02
 """Usual change of a star from image to image: its light as a share, and its place in pixels."""
-CONDITION = np.array([0.03, 0.1, 0.1, 0.1, 0.1, 0.1])
-"""Usual condition of an image: extra light as a share, shifts in pixels, smear in square pixels."""
+CONDITION = np.array([0.03, 0.1, 0.1, 0.1, 0.1, 0.1, 0.01])
+"""Usual condition of an image: extra light as a share, shifts in pixels, smear in square pixels, and
+its fourth moment along the columns."""
 OUTLIER = 5.0
 """Pixels that are this many σ away do not count in the fit. In the search they do."""
 OTHERS = 3
@@ -102,7 +103,8 @@ class DetectorSky:
         self._curves = Curves(float(table.min()), float(table.max()), STAR_NUMBERS)
         self._star_places = stack.places(*stars.seen_from(stack.views))
         self.condition = np.zeros((len(stack), len(CONDITION)))
-        """Extra light, shift down and right, smear along rows and columns, and diagonal smear."""
+        """Extra light, shift down and right, smear along rows, along columns and diagonal, and the
+        fourth moment of the smear along the columns."""
 
         self._place_stars(np.zeros(len(stars)))
         self._typical = self._first_guess()
