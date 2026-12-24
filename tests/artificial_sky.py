@@ -140,7 +140,7 @@ class Sky:
             wavelength_rows=np.array([1, 2040], np.int32),
             wavelengths=np.array([[[LOW, 0.02]] * 2, [[HIGH, 0.03]] * 2], np.float32),
         )
-        true = self._light(exposure, np.array(self.condition.get(k, np.zeros(6))))
+        true = self._light(exposure, np.array(self.condition.get(k, np.zeros(7))))
         spread = NOISE_FACTOR[1] * np.sqrt(QUIET + GROWTH[1] * true)
         image = true + noise * spread * rng.normal(size=true.shape)
         exposure = replace(
@@ -187,7 +187,7 @@ def moving(
         if exposure.name in SEARCHED:
             ra, dec = path(exposure.mjd)
             planet = Sky(np.array([ra]), np.array([dec]), np.array([light]), np.zeros(1))
-            more = planet._light(exposure, np.zeros(6)).astype(np.float32)
+            more = planet._light(exposure, np.zeros(7)).astype(np.float32)
             exposure = replace(
                 exposure,
                 image=exposure.image + more,

@@ -75,7 +75,7 @@ def test_the_spectrum_of_each_star_is_found(sky: Sky, calm: FixedSky):
 def test_the_condition_of_an_image_is_measured(sky: Sky):
     # Other images show the field at the same wavelengths as these two. Otherwise it is not clear
     # whether an image is brighter, or all stars are brighter at its wavelengths.
-    bad = {3: [0.05, 0.12, -0.08, 0.06, 0.04, 0.02], 18: [-0.04, 0, 0.1, 0, 0.08, 0]}
+    bad = {3: [0.05, 0.12, -0.08, 0.06, 0.04, 0.02, 0.01], 18: [-0.04, 0, 0.1, 0, 0.08, 0, 0.02]}
     pieces = replace(sky, condition=bad).images()
 
     part = only_part(fit(pieces, sky))
