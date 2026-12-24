@@ -144,9 +144,9 @@ A faint planet loses 13 % of its light, because the model explains it as a fixed
 …
 ```
 
-![The same visit twice: many stars on the left, only noise on the right](docs/fixed-sky.png)
+![The same visit twice: many stars on the left, almost only noise on the right](docs/fixed-sky.png)
 
-*Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8. North is up, and the field is 8 arcminutes wide.*
+*Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8, and a small rest of it remains. North is up, and the field is 8 arcminutes wide.*
 
 The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Fields with thousands of stars need more: 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy.
 
