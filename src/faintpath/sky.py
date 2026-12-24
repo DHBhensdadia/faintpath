@@ -3,6 +3,7 @@
 import argparse
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from faintpath.archive import ArchiveError
-from faintpath.bench.planets import draw, observer, plant
+from faintpath.bench.planets import draw, observer, star_image
 from faintpath.exposure import Exposure
 from faintpath.field import load_field
 from faintpath.fixedsky import FixedSky, SkyPicture
@@ -27,7 +28,7 @@ LONGEST = 40.0
 """Days of a visit close to the poles of the ecliptic."""
 FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
-PLANETS, MAGNITUDE = 20, 19.0
+PLANETS = 20
 """Planets for the test of how much of their light the model swallows."""
 
 LEGEND = """noise: uncertainty of the light of a point in the whole visit
@@ -103,9 +104,9 @@ def execute(options: argparse.Namespace) -> int:
     pictures = sky.pictures()
     print(table(sky, pictures))
     print(
-        f"The model also swallows some light of slow planets: {100 * (1 - np.median(kept)):.0f} % "
-        f"of a typical planet of magnitude {MAGNITUDE:g}, and more than "
-        f"{100 * (1 - np.quantile(kept, 0.1)):.0f} % of one in ten ({PLANETS} planets tested)."
+        f"A faint planet loses {100 * (1 - np.median(kept)):.0f} % of its light, because the model "
+        f"explains it as a fixed one. One in ten loses more than "
+        f"{100 * (1 - np.quantile(kept, 0.1)):.0f} % ({PLANETS} planets tested)."
     )
     if options.picture:
         write_picture(options.picture, pictures)
@@ -127,7 +128,6 @@ def kept_light(sky: FixedSky, field: SquareField, searched: Sequence[Exposure]) 
         dec=field.dec,
         size=field.size / 2,
         mjd=float(np.mean([exposure.mjd for exposure in searched])),
-        magnitudes=(MAGNITUDE, MAGNITUDE),
         together=1,
     )
     kept = []
@@ -138,8 +138,24 @@ def kept_light(sky: FixedSky, field: SquareField, searched: Sequence[Exposure]) 
             for place, exposure in zip(observers, searched, strict=True)
         ]
         ra, dec = np.array(places)[..., 0].T
-        kept.append(sky.kept_light(plant(planet, searched, observers), ra, dec))
+        shown = [
+            _with_a_point(exposure, *place)
+            for exposure, place in zip(searched, zip(ra, dec, strict=True), strict=True)
+        ]
+        kept.append(sky.kept_light(shown, ra, dec))
     return kept
+
+
+def _with_a_point(exposure: Exposure, ra: float, dec: float) -> Exposure:
+    """Return an image with one more point that has as much light as a pixel has noise.
+
+    A planet that is this faint in every image can just be found with all images together.
+    """
+    image = exposure.image.copy()
+    ((row, column),) = exposure.pixel(np.array([ra]), np.array([dec])).tolist()
+    pixels, shares = star_image(exposure, row, column)
+    image[pixels] += np.sqrt(np.nanmedian(exposure.variance)) * shares
+    return replace(exposure, image=image)
 
 
 def table(sky: FixedSky, pictures: Sequence[SkyPicture]) -> str:

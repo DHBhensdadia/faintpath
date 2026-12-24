@@ -55,7 +55,7 @@ def test_stars_disappear(archive, tmp_path: Path, capsys: pytest.CaptureFixture[
     assert row[:3] == ["1", "22", "48"]  # two stars are too far outside
     assert float(row[5]) == pytest.approx(1, abs=0.05)
     assert row[7] == "0.00"
-    assert "of a typical planet of magnitude 19" in text
+    assert "A faint planet loses" in text
     assert picture.stat().st_size > 1000
     with fits.open(file) as layers:
         assert [layer.name for layer in layers[1:]] == ["BEFORE", "AFTER", "NOISE"]
