@@ -4,11 +4,13 @@ from collections.abc import Callable, Generator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
+from faintpath.bench import sharing
 from faintpath.bench.fields import FIELD_SIZE, FieldPlan, KnownObject, load_field
 from faintpath.bench.planets import PIXEL, POPULATIONS, Planets, draw, earth, observer, plant
 from faintpath.bench.scores import Answers, FieldResult
@@ -96,9 +98,9 @@ class Trials:
 _trials: Trials
 
 
-def _start(trials: Trials) -> None:
+def _start(trials: Trials | Path) -> None:
     global _trials
-    _trials = trials
+    _trials = trials if isinstance(trials, Trials) else sharing.load(trials)
 
 
 def _empty(seed: int) -> float:
@@ -116,7 +118,10 @@ def _workers(trials: Trials, processes: int) -> Generator[Callable[..., list[Any
         _start(trials)
         yield lambda work, jobs: [work(job) for job in jobs]
         return
-    with ProcessPoolExecutor(processes, initializer=_start, initargs=(trials,)) as pool:
+    with (
+        sharing.shared(trials) as folder,
+        ProcessPoolExecutor(processes, initializer=_start, initargs=(folder,)) as pool,
+    ):
         yield lambda work, jobs: list(pool.map(work, jobs, chunksize=5))
 
 

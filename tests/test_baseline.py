@@ -2,8 +2,9 @@ import numpy as np
 import pytest
 from conftest import DEC, MOVER, RA, VISIT
 
-from faintpath.baseline import Baseline, TrialOrbits, add_along, spread
+from faintpath.baseline import Baseline
 from faintpath.exposure import Exposure
+from faintpath.orbits import TrialOrbits, add_along, spread
 from faintpath.square import SquareField
 
 FIELD = SquareField(RA, DEC, 621)

@@ -144,12 +144,14 @@ source_modules = [
     "faintpath.measurement",
     "faintpath.motion",
     "faintpath.options",
+    "faintpath.orbits",
     "faintpath.reader",
     "faintpath.shapes",
     "faintpath.spectra",
     "faintpath.square",
     "faintpath.stack",
     "faintpath.stars",
+    "faintpath.subtraction",
     "faintpath.worlds",
 ]
 forbidden_modules = ["faintpath.bench"]
