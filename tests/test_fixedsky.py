@@ -1,0 +1,230 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, planted
+
+from faintpath.field import Piece
+from faintpath.fixedsky import MOST, DetectorSky, FixedSky
+from faintpath.square import SquareField
+from faintpath.stack import MARGIN
+
+pytestmark = pytest.mark.usefixtures("artificial")
+
+STARS = 60
+
+
+def fit(pieces: list[Piece], sky: Sky) -> FixedSky:
+    return FixedSky.fit(FIELD, pieces, SEARCHED, sky.stars())
+
+
+def only_part(whole: FixedSky) -> DetectorSky:
+    (part,) = whole.parts
+    return part
+
+
+@pytest.fixture(scope="module")
+def sky() -> Sky:
+    return Sky.random(STARS)
+
+
+@pytest.fixture(scope="module")
+def calm(sky: Sky, request: pytest.FixtureRequest) -> FixedSky:
+    """Return the fit of a sky where nothing moves."""
+    request.getfixturevalue("artificial")
+    return fit(sky.images(), sky)
+
+
+def signal(light: np.ndarray, weight: np.ndarray) -> np.ndarray:
+    """Return the sum of all images in σ, for each place."""
+    return light.sum(axis=0) / np.sqrt(np.maximum(weight.sum(axis=0), 1e-9))
+
+
+def at(north: int, west: int) -> tuple[int, int]:
+    """Return row and column of a place in the results, given in pixels from the middle."""
+    return north + 20, west + 20
+
+
+def test_only_noise_remains_of_a_fixed_sky(calm: FixedSky):
+    part = only_part(calm)
+
+    rest = (part.rest / np.sqrt(part.variance))[part.stack.good]
+    light, weight = part.remaining({})
+    away = np.abs(light / np.sqrt(weight))
+
+    assert part.stack.light.max() > 500 * part.stack.noise
+    assert np.std(rest) == pytest.approx(1, abs=0.05)
+    assert np.quantile(away, 0.683) == pytest.approx(1, abs=0.05)
+    assert np.mean(away > 3.9) < 1e-3
+
+
+def test_the_spectrum_of_each_star_is_found(sky: Sky, calm: FixedSky):
+    part = only_part(calm)
+
+    places = part.stack.places(*part.stars.seen_from(part.stack.views))
+    waves = np.array([f.nearest(p) for f, p in zip(part.stack.frames, places, strict=True)])
+    light, colour = sky.light[part.stars.number], sky.colour[part.stars.number]
+    true = light * (1 + colour * ((waves - LOW) / 0.35 - 0.5))
+    north, west = FIELD.offsets(part.stars.ra, part.stars.dec)
+    bright = (light > 1) & (np.maximum(np.abs(north), np.abs(west)) < FIELD.size / 2)
+    assert np.count_nonzero(bright) > 10
+    np.testing.assert_allclose(part.amounts[:, bright], true[:, bright], rtol=0.05)
+
+
+def test_the_condition_of_an_image_is_measured(sky: Sky):
+    # Other images show the field at the same wavelengths as these two. Otherwise it is not clear
+    # whether an image is brighter, or all stars are brighter at its wavelengths.
+    bad = {3: [0.05, 0.12, -0.08, 0.06, 0.04, 0.02], 18: [-0.04, 0, 0.1, 0, 0.08, 0]}
+    pieces = replace(sky, condition=bad).images()
+
+    part = only_part(fit(pieces, sky))
+
+    for k, true in bad.items():
+        np.testing.assert_allclose(part.condition[k], true, atol=0.015)
+    others = np.delete(part.condition, list(bad), axis=0)
+    assert np.abs(others).max() < 0.015
+    rest = (part.rest / np.sqrt(part.variance))[part.stack.good]
+    assert np.std(rest) == pytest.approx(1, abs=0.06)
+
+
+def test_unknown_fixed_light_disappears(sky: Sky):
+    galaxy = sky.add(4, -7, 0.4)
+
+    whole = fit(galaxy.images(), sky)
+
+    part = only_part(whole)
+    z = signal(*part.remaining({}))
+    without = (0.4 / part.stack.noise) * np.sqrt(
+        8 * np.sum(SHAPES.shares(np.zeros((1, 2)) + 99) ** 2)
+    )
+    assert without > 30
+    assert abs(z[at(4, -7)]) < 5
+
+
+def test_a_moving_planet_stays(sky: Sky, calm: FixedSky):
+    before = signal(*only_part(calm).remaining({}))
+
+    part = only_part(fit(planted(sky.images(), 3, 5, 0.13), sky))
+    light, weight = part.remaining({})
+    measured = light.sum(0) / weight.sum(0)
+
+    row, column = at(3, 5)
+    z = signal(light, weight)
+    assert z[row, column] > 10
+    assert z[row, column] == z.max()
+    assert before[row, column] < 4
+    # Some of it is lost in the unknown light of the fixed sky.
+    assert 0.09 < measured[row, column] < 0.14
+
+
+def test_a_faint_planet_does_not_change_what_is_learned(sky: Sky, calm: FixedSky):
+    before = only_part(calm)
+
+    part = only_part(fit(planted(sky.images(), 3, 5, 0.1), sky))
+
+    np.testing.assert_allclose(part.factor, before.factor, rtol=0.1)
+    # `stiffness` is the inverse square of the usual unknown light.
+    shape = part.stack.side, part.stack.side
+    unknown, usual = (one.cells.stiffness[:, 0, 0] ** -0.5 for one in (part, before))
+    row, column = (place + MARGIN for place in at(3, 5))
+    here = np.s_[row - 3 : row + 4, column - 3 : column + 4]
+    np.testing.assert_allclose(unknown.reshape(shape)[here], usual.reshape(shape)[here], rtol=0.05)
+
+
+@pytest.mark.parametrize(("north", "west"), [(3, 5), (10, -9)])
+def test_a_brighter_planet_never_hides_itself(sky: Sky, north: int, west: int):
+    pieces = sky.images()
+
+    signals = [
+        signal(*only_part(fit(planted(pieces, north, west, light), sky)).remaining({}))
+        for light in (0.05, 0.1, 0.2, 0.5, 5.0)
+    ]
+
+    found = np.array([one[at(north, west)] for one in signals])
+    most = MOST * np.sqrt(8)
+    assert (np.diff(found) > -0.02 * most).all()
+    assert found[2] > 0.8 * most
+    assert found[3:] == pytest.approx(most, rel=0.01)
+
+
+def test_changed_images_give_the_same_as_a_new_fit(sky: Sky, calm: FixedSky):
+    pieces = sky.images()
+    changed = planted(pieces, -6, 2, 0.1)
+
+    quick = calm.remaining([piece.exposure for piece in changed])
+    new = fit(changed, sky).remaining([piece.exposure for piece in changed])
+
+    a, b = signal(*quick), signal(*new)
+    assert a[at(-6, 2)] == pytest.approx(b[at(-6, 2)], rel=0.03)
+    assert np.abs(a - b).max() < 0.8
+    unchanged = calm.remaining([piece.exposure for piece in pieces])
+    assert signal(*unchanged)[at(-6, 2)] < 4
+
+
+def test_one_image_alone_is_never_enough(sky: Sky, calm: FixedSky):
+    pieces = sky.images()
+    image = pieces[2].exposure.image.copy()
+    image[36:45, 36:45] += 5  # a cosmic ray, far above the noise of 0.01
+    pieces[2] = replace(pieces[2], exposure=replace(pieces[2].exposure, image=image))
+
+    light, weight = calm.remaining([piece.exposure for piece in pieces])
+
+    alone = np.abs(light[2]) / np.sqrt(np.maximum(weight[2], 1e-9))
+    assert alone.max() == pytest.approx(MOST, rel=1e-3)
+
+
+def test_images_without_the_field_do_not_count(sky: Sky, calm: FixedSky):
+    known = sky.image(0, TIMES[0]).exposure
+    other = replace(known, name="test/other.fits")
+
+    light, weight = calm.remaining([other, known])
+
+    assert light.shape == weight.shape == (2, 40, 40)
+    assert not weight[0].any()
+    assert weight[1].all()
+
+
+def test_places_belong_to_the_raster_of_the_field(calm: FixedSky):
+    part = only_part(calm)
+
+    light, _ = part.remaining({})
+
+    ra, dec = FIELD.raster(6.15)
+    assert light.shape[1:] == ra.shape
+    middle = np.array(ra.shape) // 2
+    assert (ra[tuple(middle)], dec[tuple(middle)]) == pytest.approx((FIELD.ra, FIELD.dec))
+    assert part.stack.side == ra.shape[0] + 2 * MARGIN
+
+
+def test_a_detector_needs_both_visits(sky: Sky):
+    searched, others = sky.images(TIMES[:8]), sky.images(TIMES)[8:]
+
+    with pytest.raises(ValueError, match="too few images of other visits"):
+        fit(searched, sky)
+    with pytest.raises(ValueError, match="no image of the searched visit"):
+        fit(others, sky)
+    with pytest.raises(ValueError, match="there are no images"):
+        fit([], sky)
+    away = SquareField(FIELD.ra + 1, FIELD.dec, FIELD.size)
+    with pytest.raises(ValueError, match="shows the field"):
+        FixedSky.fit(away, sky.images(), SEARCHED, sky.stars())
+
+
+def test_a_detector_that_cannot_be_used_is_named(sky: Sky):
+    pieces = sky.images()
+    second = replace(pieces[0], exposure=replace(pieces[0].exposure, detector=2, name="second"))
+    told = []
+
+    whole = FixedSky.fit(FIELD, [*pieces, second], SEARCHED, sky.stars(), told.append)
+
+    assert whole.skipped == {2: "no image of the searched visit"}
+    assert told == ["detector 1: 22 images explained"]
+
+
+def test_a_field_without_known_stars():
+    empty = Sky.empty()
+
+    part = only_part(FixedSky.fit(FIELD, empty.images(), SEARCHED, empty.stars()))
+
+    light, weight = part.remaining({})
+    assert np.quantile(np.abs(light / np.sqrt(weight)), 0.683) == pytest.approx(1, abs=0.06)
