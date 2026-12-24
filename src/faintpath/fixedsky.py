@@ -56,6 +56,8 @@ USUAL_REST = 1.15
 """Learned noise below this level is not significant."""
 MOST_REST = 30.0
 """A place in one image counts at most like one with this signal in σ."""
+MIDDLE = 0.455
+"""Half of all squares of pure noise are below this value, in σ²."""
 MOST = 4.0
 """Most signal in σ that one image may add at one place. Cosmic rays and streaks go far beyond."""
 ENOUGH = 0.02
@@ -252,6 +254,8 @@ class DetectorSky:
         rest = gaussian_filter(rest.reshape(shape), AROUND)
         count = gaussian_filter(seen[others].sum(0).reshape(shape).astype(float), AROUND)
         factor *= np.maximum(1, (rest + FEW) / (count + FEW) / USUAL_REST).ravel()
+        usual = np.median((square[others] / factor[others])[seen[others]])
+        factor *= max(1, usual / MIDDLE)
         self.factor = factor
         self.weight = np.where(seen, weight, 0) / factor
 
