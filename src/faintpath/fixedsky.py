@@ -23,7 +23,7 @@ from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.ndimage import binary_dilation, gaussian_filter
+from scipy.ndimage import binary_dilation, gaussian_filter, minimum_filter
 from scipy.sparse import csc_matrix
 
 from faintpath.blocks import Changes, Model, Slopes, Spectra, squares
@@ -50,6 +50,8 @@ OTHERS = 3
 
 GIVE = 2.0
 """How much more unknown light is allowed at a place than was seen there in other visits."""
+NEAR = 5
+"""Pixels around a place whose light can reach it."""
 AROUND = 0.8
 """Width in pixels over which places learn from their neighbours."""
 FEW = 10.0
@@ -168,21 +170,37 @@ class DetectorSky:
         light = (cells.T @ (weights * self.rest).astype(np.float32)).reshape(len(stack), -1)
         weight = squares(cells, weights, len(stack)).sum(0).astype(float)
         middle = self._inner()
-        weight = np.maximum(weight, 0.05 * np.median(weight[middle]))
+        usual = weight[middle][weight[middle] > 0]
+        if not len(usual):
+            raise ValueError("no other visit shows the field")
+        weight = np.maximum(weight, 0.05 * np.median(usual))
         light = light.sum(0) / weight
-        # A cell also shows the light of its neighbours. How much, tells a cell in the middle.
-        near = np.arange(-5, 6)
-        centre = stack.side // 2 * (stack.side + 1)
-        block = (near[:, None] * stack.side + near).ravel() + centre
-        image = len(stack) // 2 * stack.side**2
-        both = (cells[:, image + block].T @ cells[:, [image + centre]]).toarray().ravel()
-        overlap = np.sum((both / both[len(both) // 2]) ** 2)
         away = np.abs(light[middle] - np.median(light[middle]))
         beyond = (1.4826 * np.median(away)) ** 2 - np.median(1 / weight[middle])
-        everywhere = max(beyond / overlap, (0.05 * stack.noise) ** 2)
+        everywhere = max(beyond / self._overlap(cells), (0.05 * stack.noise) ** 2)
         square = (light**2 - 1 / weight).reshape(stack.side, stack.side)
         here = gaussian_filter(square, AROUND).ravel() - 1 / weight
         return everywhere + GIVE * np.maximum(here, 0)
+
+    def _overlap(self, cells: csc_matrix) -> float:
+        """Return how many times a place shows the unknown light, because it also sees neighbours.
+
+        This is nearly the same everywhere, so one place is enough. An image may show only a part
+        of the field, so we take the first one that shows a place with all of its neighbours.
+        """
+        stack, side = self.stack, self.stack.side
+        shown = squares(cells, np.ones(cells.shape[0]), len(stack)).reshape(-1, side, side) > 0
+        whole = minimum_filter(shown, (1, 2 * NEAR + 1, 2 * NEAR + 1), mode="constant", cval=0)
+        numbers = np.flatnonzero(whole.any(axis=(1, 2)))
+        if not len(numbers):
+            raise ValueError("every image shows only a small part of the field")
+        image = numbers[np.argmin(np.abs(numbers - len(stack) // 2))]
+        away = np.hypot(*(np.indices((side, side)) - side // 2))
+        centre = int(np.argmin(np.where(whole[image], away, np.inf)))
+        near = np.arange(-NEAR, NEAR + 1)
+        block = image * side**2 + centre + (near[:, None] * side + near).ravel()
+        both = (cells[:, block].T @ cells[:, [block[len(block) // 2]]]).toarray().ravel()
+        return float(np.sum((both / both[len(both) // 2]) ** 2))
 
     def _inner(self) -> NDArray[np.intp]:
         """Return the numbers of the places inside of the field."""
@@ -265,8 +283,10 @@ class DetectorSky:
         width = np.array(
             [np.median(s[k]) if k.any() else 0 for s, k in zip(square, seen, strict=True)]
         )
-        factor = np.maximum(1, width / np.median(width))[:, None] * np.ones_like(weight)
         others = ~stack.searched
+        if not seen[np.ix_(stack.searched, self._inner())].any():
+            raise ValueError("the searched visit does not show the field")
+        factor = np.maximum(1, width / np.median(width[width > 0]))[:, None] * np.ones_like(weight)
         rest = np.minimum(square[others] / factor[others], MOST_REST**2).sum(0)
         shape = stack.side, stack.side
         rest = gaussian_filter(rest.reshape(shape), AROUND)
@@ -445,13 +465,13 @@ class FixedSky:
         def one(detector: int) -> DetectorSky | str:
             try:
                 stack = Stack(field, by_detector[detector], searched)
+                if not stack.searched.any():
+                    return "no image of the searched visit"
+                if np.count_nonzero(~stack.searched) < OTHERS:
+                    return "too few images of other visits"
+                sky = DetectorSky(stack, near)
             except ValueError as problem:
                 return str(problem)
-            if not stack.searched.any():
-                return "no image of the searched visit"
-            if np.count_nonzero(~stack.searched) < OTHERS:
-                return "too few images of other visits"
-            sky = DetectorSky(stack, near)
             report(f"detector {detector}: {len(stack)} images explained")
             return sky
 
