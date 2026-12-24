@@ -125,6 +125,7 @@ type = "forbidden"
 source_modules = [
     "faintpath.archive",
     "faintpath.baseline",
+    "faintpath.blocks",
     "faintpath.calibration",
     "faintpath.catalogues",
     "faintpath.completeness",
@@ -132,6 +133,7 @@ source_modules = [
     "faintpath.environment",
     "faintpath.exposure",
     "faintpath.field",
+    "faintpath.fixedsky",
     "faintpath.flags",
     "faintpath.glow",
     "faintpath.halo",
@@ -144,7 +146,9 @@ source_modules = [
     "faintpath.options",
     "faintpath.reader",
     "faintpath.shapes",
+    "faintpath.spectra",
     "faintpath.square",
+    "faintpath.stack",
     "faintpath.stars",
     "faintpath.worlds",
 ]

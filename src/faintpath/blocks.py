@@ -1,0 +1,255 @@
+"""Fit many images at once with a sum of simple parts.
+
+Every part turns its numbers into light in the pixels, and knows beforehand how large its numbers
+usually are. The best numbers of all parts together solve one large system of linear equations. It
+has up to 100,000 unknowns, so it is never written down: the method of conjugate gradients only
+needs to know what the parts do with a set of numbers.
+"""
+
+from collections.abc import Sequence
+from typing import Protocol, Self
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.sparse import csc_matrix
+
+type Values = NDArray[np.floating]
+
+
+class Block(Protocol):
+    """One part of a model."""
+
+    size: int
+
+    def light(self, numbers: Values) -> Values:
+        """Return the light in every pixel."""
+        ...
+
+    def back(self, pixels: Values) -> Values:
+        """Return the sum of the pixels, each multiplied by what a number adds to it."""
+        ...
+
+    def pull(self, numbers: Values) -> Values:
+        """Multiply the numbers by the inverse of their usual covariance."""
+        ...
+
+    def prepare(self, weights: Values) -> None:
+        """Learn how much each pixel counts."""
+        ...
+
+    def alone(self, right: Values) -> Values:
+        """Solve the equations for each point or image as if there were no others."""
+        ...
+
+
+def squares(matrix: csc_matrix, weights: Values, images: int) -> Values:
+    """Return the sum of weight times share² for every image and point."""
+    power = csc_matrix((matrix.data**2, matrix.indices, matrix.indptr), shape=matrix.shape)
+    return (power.T @ weights.astype(np.float32)).reshape(images, -1)
+
+
+class Spectra:
+    """Points of light that are the same in all images, each with a smooth spectrum."""
+
+    def __init__(self, shares: csc_matrix, bumps: Values, stiffness: Values) -> None:
+        """Describe the points.
+
+        Parameters
+        ----------
+        shares
+            Share of the light in each pixel (row) for each point in each image (column). All
+            points of the first image come first.
+        bumps
+            How much each number of a spectrum counts, by image and point.
+        stiffness
+            Inverse of the usual covariance of the numbers, for each point.
+        """
+        self.shares, self.bumps, self.stiffness = shares, bumps, stiffness
+        self.images, self.points, self.numbers = bumps.shape
+        self.size = self.points * self.numbers
+
+    def amounts(self, numbers: Values) -> Values:
+        """Return the light of every point in every image."""
+        return np.einsum("ipn,pn->ip", self.bumps, numbers.reshape(self.points, self.numbers))
+
+    def light(self, numbers: Values) -> Values:
+        """Return the light in every pixel."""
+        return self.shares @ self.amounts(numbers).ravel().astype(np.float32)
+
+    def back(self, pixels: Values) -> Values:
+        """Return the sum of the pixels, each multiplied by what a number adds to it."""
+        light = (self.shares.T @ pixels).reshape(self.images, self.points)
+        return np.einsum("ipn,ip->pn", self.bumps, light).ravel()
+
+    def pull(self, numbers: Values) -> Values:
+        """Multiply the numbers by the inverse of their usual covariance."""
+        numbers = numbers.reshape(self.points, self.numbers)
+        return np.einsum("pmn,pn->pm", self.stiffness, numbers).ravel()
+
+    def prepare(self, weights: Values) -> None:
+        """Learn how much each pixel counts."""
+        power = squares(self.shares, weights, self.images)
+        own = np.einsum("ipm,ipn->pmn", self.bumps * power[..., None], self.bumps)
+        self._inverse = np.linalg.inv(own.astype(float) + self.stiffness)
+
+    def alone(self, right: Values) -> Values:
+        """Solve the equations for each point as if there were no others."""
+        right = right.reshape(self.points, self.numbers)
+        return np.einsum("pmn,pn->pm", self._inverse, right).ravel()
+
+    def some(self, points: NDArray[np.intp]) -> Self:
+        """Return the same for some of the points."""
+        columns = _columns(self.images, self.points, points)
+        part = self.shares[:, columns], self.bumps[:, points], self.stiffness[points]
+        return type(self)(*part)
+
+
+class Changes:
+    """A number for each point in each image, for example how much brighter it is there."""
+
+    def __init__(self, shares: csc_matrix, usual: Values) -> None:
+        """Take what a number adds to the pixels, and its usual size by image and point."""
+        self.shares, self.usual = shares, usual
+        self.images, self.points = usual.shape
+        self.size = usual.size
+        self._pull = 1 / usual.ravel() ** 2
+
+    def light(self, numbers: Values) -> Values:
+        """Return the light in every pixel."""
+        return self.shares @ numbers.astype(np.float32)
+
+    def back(self, pixels: Values) -> Values:
+        """Return the sum of the pixels, each multiplied by what a number adds to it."""
+        return self.shares.T @ pixels
+
+    def pull(self, numbers: Values) -> Values:
+        """Multiply the numbers by the inverse of their usual covariance."""
+        return numbers * self._pull
+
+    def prepare(self, weights: Values) -> None:
+        """Learn how much each pixel counts."""
+        self._inverse = 1 / (squares(self.shares, weights, self.images).ravel() + self._pull)
+
+    def alone(self, right: Values) -> Values:
+        """Solve the equations for each number as if there were no others."""
+        return right * self._inverse
+
+    def some(self, points: NDArray[np.intp]) -> Self:
+        """Return the same for some of the points."""
+        columns = _columns(self.images, self.points, points)
+        return type(self)(self.shares[:, columns], self.usual[:, points])
+
+
+class Slopes:
+    """What is left of the glow of the sky: a level and two slopes for each image."""
+
+    def __init__(self, shapes: Sequence[tuple[int, int]]) -> None:
+        """Take the rows and columns of each image."""
+        self.waves = []
+        for height, width in shapes:
+            down, right = np.meshgrid(
+                np.linspace(-1, 1, height), np.linspace(-1, 1, width), indexing="ij"
+            )
+            self.waves.append(np.stack([np.ones(height * width), down.ravel(), right.ravel()], 1))
+        ends = np.cumsum([len(wave) for wave in self.waves]).tolist()
+        self._pixels = [slice(a, b) for a, b in zip([0, *ends], ends, strict=False)]
+        self.size = 3 * len(self.waves)
+
+    def light(self, numbers: Values) -> Values:
+        """Return the light in every pixel."""
+        each = zip(self.waves, numbers.reshape(-1, 3), strict=True)
+        return np.concatenate([wave @ own for wave, own in each])
+
+    def back(self, pixels: Values) -> Values:
+        """Return the sum of the pixels, each multiplied by what a number adds to it."""
+        each = zip(self.waves, self._pixels, strict=True)
+        return np.concatenate([wave.T @ pixels[own] for wave, own in each])
+
+    def pull(self, numbers: Values) -> Values:
+        """Return nothing: every level is equally likely."""
+        return np.zeros_like(numbers)
+
+    def prepare(self, weights: Values) -> None:
+        """Learn how much each pixel counts."""
+        # An image without a usable pixel gets a level of 0.
+        self._inverse = [
+            np.linalg.pinv(wave.T @ (wave * weights[own, None]), hermitian=True)
+            for wave, own in zip(self.waves, self._pixels, strict=True)
+        ]
+
+    def alone(self, right: Values) -> Values:
+        """Solve the equations for each image as if there were no others."""
+        each = zip(self._inverse, right.reshape(-1, 3), strict=True)
+        return np.concatenate([inverse @ own for inverse, own in each])
+
+
+class Model:
+    """The sum of some blocks."""
+
+    def __init__(self, blocks: Sequence[Block]) -> None:
+        """Put the numbers of all blocks into one list."""
+        self.blocks = blocks
+        ends = np.cumsum([block.size for block in blocks]).tolist()
+        self.parts = [slice(a, b) for a, b in zip([0, *ends], ends, strict=False)]
+        self.size = ends[-1]
+
+    def light(self, numbers: Values, without: Sequence[int] = ()) -> Values:
+        """Return the light in every pixel, if wanted without some of the blocks."""
+        each = enumerate(zip(self.blocks, self.parts, strict=True))
+        lights = [block.light(numbers[own]) for k, (block, own) in each if k not in without]
+        return np.sum(lights, axis=0)
+
+    def back(self, pixels: Values) -> Values:
+        """Return the sum of the pixels, each multiplied by what a number adds to it."""
+        pixels = pixels.astype(np.float32)
+        return np.concatenate([block.back(pixels) for block in self.blocks])
+
+    def prepare(self, weights: Values) -> None:
+        """Learn how much each pixel counts: 1 / variance, or 0."""
+        self._weights = weights
+        for block in self.blocks:
+            block.prepare(weights)
+
+    def solve(
+        self, right: Values, start: Values | None = None, rounds: int = 40, precision: float = 1e-3
+    ) -> Values:
+        """Return the best numbers.
+
+        Parameters
+        ----------
+        right
+            The result of `back` for the pixels times their weights.
+        start
+            Numbers that are nearly right, if they are known.
+        rounds
+            Most repetitions.
+        precision
+            Stop when the error is this share of what it was for the start with zeros.
+        """
+        numbers = np.zeros(self.size) if start is None else start
+        rest = right.copy() if start is None else right - self._equations(start)
+        step = self._each("alone", rest)
+        way, size = step, rest @ step
+        enough = precision**2 * (right @ self._each("alone", right))
+        for _ in range(rounds):
+            if size <= enough:
+                break
+            change = self._equations(way)
+            length = size / (way @ change)
+            numbers = numbers + length * way
+            rest -= length * change
+            step = self._each("alone", rest)
+            before, size = size, rest @ step
+            way = step + size / before * way
+        return numbers
+
+    def _equations(self, numbers: Values) -> Values:
+        return self.back(self._weights * self.light(numbers)) + self._each("pull", numbers)
+
+    def _each(self, what: str, numbers: Values) -> Values:
+        each = zip(self.blocks, self.parts, strict=True)
+        return np.concatenate([getattr(block, what)(numbers[own]) for block, own in each])
+
+
+def _columns(images: int, points: int, chosen: NDArray[np.intp]) -> NDArray[np.intp]:
+    return (np.arange(images)[:, None] * points + chosen).ravel()

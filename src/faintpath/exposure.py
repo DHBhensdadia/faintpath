@@ -65,6 +65,11 @@ class Exposure:
         column, row = self.wcs.all_world2pix(ra, dec, 0)
         return np.stack([row - self.row, column - self.column], axis=-1)
 
+    def position(self, places: NDArray[np.float64]) -> tuple[NDArray[np.float64], ...]:
+        """Return right ascension and declination of each (row, column) inside this piece."""
+        rows, columns = places[..., 0] + self.row, places[..., 1] + self.column
+        return tuple(self.wcs.all_pix2world(columns, rows, 0))
+
     @property
     def positions_are_good(self) -> bool:
         """Whether NASA could measure the positions of the image from its stars.

@@ -300,3 +300,15 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
     yield here
     server.shutdown()
     server.server_close()
+
+
+@pytest.fixture(scope="module")
+def artificial() -> Iterator[None]:
+    """Use the wavelengths, star shapes and halos of the artificial sky."""
+    import artificial_sky as sky
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("faintpath.stack.exact_wavelengths", sky.waves)
+        patch.setattr("faintpath.stack.StarShapes.of", lambda _: sky.SHAPES)
+        patch.setattr("faintpath.stack.Halo.of", lambda _: sky.halo())
+        yield
