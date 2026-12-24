@@ -18,6 +18,7 @@ else: how much unknown light there is at each place, and where more than noise r
 import os
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Self
 
 import numpy as np
@@ -28,6 +29,7 @@ from scipy.sparse import csc_matrix
 from faintpath.blocks import Changes, Model, Slopes, Spectra, squares
 from faintpath.exposure import Exposure
 from faintpath.field import Piece
+from faintpath.light import TO_MICROJANSKY
 from faintpath.spectra import Curves
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, PIXEL, Stack
@@ -64,6 +66,22 @@ ENOUGH = 0.02
 """A place needs this share of the usual weight to count as seen."""
 
 
+@dataclass(frozen=True)
+class SkyPicture:
+    """A visit in one detector as one picture, before and after the fixed sky was subtracted.
+
+    Every place shows the light of a point there in µJy. North is up if the first row is at the
+    bottom, and east is on the left. Places that no image shows are NaN.
+    """
+
+    detector: int
+    before: NDArray[np.float64]
+    after: NDArray[np.float64]
+    """No single image adds more than its share, so cosmic rays are missing."""
+    noise: NDArray[np.float64]
+    """Uncertainty of both."""
+
+
 class DetectorSky:
     """The fixed sky in all images of one detector."""
 
@@ -97,7 +115,7 @@ class DetectorSky:
         self._fit(self.cells)
         self._learn_noise()
         del self._star_changes  # they fill much memory, and the search does not need them
-        self._calm = self._unexpected(self.rest)
+        self._calm = self._at_places(self.rest)
 
     def _place_stars(self, light: NDArray[np.float64]) -> None:
         """Calculate which pixels get light from which star, in the condition known so far."""
@@ -277,19 +295,64 @@ class DetectorSky:
         weight
             1 / variance of the light.
         """
-        stack = self.stack
+        change = self._in_pixels(changes)
+        return self._at_places(self._refit(change)) if change.any() else self._calm
+
+    def picture(self) -> SkyPicture:
+        """Return the images of the searched visit, combined into one before and one after."""
+        before, weight = self._at_places(self.stack.light, most=np.inf)
+        after, _ = self._calm
+        total = weight.sum(axis=0)
+        total = np.where(total > 0, total, np.nan)
+        areas = [frame.exposure.pixel_areas().mean() for frame in self.stack.frames]
+        unit = float(np.mean(areas)) * TO_MICROJANSKY
+        return SkyPicture(
+            self.stack.detector,
+            unit * before.sum(axis=0) / total,
+            unit * after.sum(axis=0) / total,
+            unit / np.sqrt(total),
+        )
+
+    def kept_light(
+        self, changes: Mapping[int, NDArray[np.floating]], places: Mapping[int, tuple[int, int]]
+    ) -> tuple[float, float]:
+        """Return how much of the added light is still there after the fit, and how much was added.
+
+        Parameters
+        ----------
+        changes
+            As for `remaining`.
+        places
+            Row and column of the place in the field where the light was added, for each image.
+        """
+        change = self._in_pixels(changes)
+        after, _ = self._at_places(self._refit(change), most=np.inf)
+        whole, _ = self._at_places(self.rest + change, most=np.inf)
+        before, _ = self._at_places(self.rest, most=np.inf)
+        numbers = np.flatnonzero(self.stack.searched).tolist()
+        path = [(k, *places[number]) for k, number in enumerate(numbers) if number in places]
+        return (
+            float(sum(after[place] - before[place] for place in path)),
+            float(sum(whole[place] - before[place] for place in path)),
+        )
+
+    def _in_pixels(self, changes: Mapping[int, NDArray[np.floating]]) -> NDArray[np.float64]:
+        """Return the changes of some images for the pixels of all images."""
         change = np.zeros(len(self.rest))
         for k, more in changes.items():
-            pixels = stack.frames[k].pixels
-            change[pixels] = np.where(stack.good[pixels], np.nan_to_num(more.ravel()), 0)
-        return self._unexpected(self._refit(change)) if change.any() else self._calm
+            pixels = self.stack.frames[k].pixels
+            change[pixels] = np.where(self.stack.good[pixels], np.nan_to_num(more.ravel()), 0)
+        return change
 
-    def _unexpected(
-        self, rest: NDArray[np.float64]
+    def _at_places(
+        self, light_of_pixels: NDArray[np.float64], most: float = MOST
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Return the light and its weight at each place, from what remains in the pixels."""
+        """Return the light of a point at each place, times its weight, and the weight.
+
+        One image adds at most a signal of `most` σ.
+        """
         stack = self.stack
-        weighted = (self._sure * rest).astype(np.float32)
+        weighted = (self._sure * light_of_pixels).astype(np.float32)
         middle, shares = self._inner(), self.cells.shares
         side = stack.side - 2 * MARGIN
         light, weight = [], []
@@ -297,8 +360,9 @@ class DetectorSky:
             own = _part(shares, k * stack.side**2, (k + 1) * stack.side**2)
             sure = self.weight[k, middle]
             found = (own.T @ weighted)[middle] / self.factor[k, middle]
-            most = MOST * np.sqrt(sure)
-            light.append(np.clip(found, -most, most).reshape(side, side))
+            if np.isfinite(most):
+                found = np.clip(found, -most * np.sqrt(sure), most * np.sqrt(sure))
+            light.append(found.reshape(side, side))
             weight.append(sure.reshape(side, side))
         return np.array(light), np.array(weight)
 
@@ -414,6 +478,58 @@ class FixedSky:
         weight
             1 / variance of the light.
         """
+        changes = self._changes(exposures)
+        found = {}
+        for part in self.parts:
+            light, weight = part.remaining(changes.get(part.stack.detector, {}))
+            numbers = np.flatnonzero(part.stack.searched).tolist()
+            for k, one, sure in zip(numbers, light, weight, strict=True):
+                found[part.stack.frames[k].exposure.name] = one, sure
+        nothing = 2 * (np.zeros_like(light[0]),)
+        both = [found.get(exposure.name, nothing) for exposure in exposures]
+        return np.array([one for one, _ in both]), np.array([sure for _, sure in both])
+
+    def pictures(self) -> list[SkyPicture]:
+        """Return the searched visit as one picture for each detector."""
+        return [part.picture() for part in self.parts]
+
+    def kept_light(
+        self,
+        exposures: Sequence[Exposure],
+        ra: NDArray[np.float64],
+        dec: NDArray[np.float64],
+    ) -> float:
+        """Return the share of a planet's light that the model does not swallow.
+
+        A slow planet looks nearly like a part of the fixed sky, so the model explains some of it.
+
+        Parameters
+        ----------
+        exposures
+            The images with a planted planet.
+        ra, dec
+            Its place in each of them.
+        """
+        field = self.parts[0].stack.field
+        side = round(field.size / PIXEL)
+        north, west = field.offsets(ra, dec)
+        rows, columns = (np.rint(away / PIXEL).astype(int) + side // 2 for away in (north, west))
+        changes = self._changes(exposures)
+        kept = added = 0.0
+        for part in self.parts:
+            places = {}
+            for exposure, row, column in zip(
+                exposures, rows.tolist(), columns.tolist(), strict=True
+            ):
+                here, k = self._where.get(exposure.name, (None, 0))
+                if here is part and 0 <= row < side and 0 <= column < side:
+                    places[k] = row, column
+            after, whole = part.kept_light(changes.get(part.stack.detector, {}), places)
+            kept, added = kept + after, added + whole
+        return kept / added
+
+    def _changes(self, exposures: Sequence[Exposure]) -> dict[int, dict[int, NDArray[np.floating]]]:
+        """Return how much brighter the images are than in the fit, by detector and number."""
         changes: dict[int, dict[int, NDArray[np.floating]]] = {}
         for exposure in exposures:
             if exposure.name in self._where:
@@ -424,15 +540,7 @@ class FixedSky:
                 new = exposure.image[row : row + height, column : column + width]
                 if not np.array_equal(new, old.image, equal_nan=True):
                     changes.setdefault(old.detector, {})[k] = new - old.image
-        found = {}
-        for part in self.parts:
-            light, weight = part.remaining(changes.get(part.stack.detector, {}))
-            numbers = np.flatnonzero(part.stack.searched).tolist()
-            for k, one, sure in zip(numbers, light, weight, strict=True):
-                found[part.stack.frames[k].exposure.name] = one, sure
-        nothing = 2 * (np.zeros_like(light[0]),)
-        both = [found.get(exposure.name, nothing) for exposure in exposures]
-        return np.array([one for one, _ in both]), np.array([sure for _, sure in both])
+        return changes
 
 
 def near_stars(stars: Stars, field: SquareField) -> Stars:

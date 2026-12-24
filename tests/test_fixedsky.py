@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, planted
+from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, place, planted
 
 from faintpath.field import Piece
 from faintpath.fixedsky import MOST, DetectorSky, FixedSky
@@ -210,6 +210,20 @@ def test_places_belong_to_the_raster_of_the_field(calm: FixedSky):
     middle = np.array(ra.shape) // 2
     assert (ra[tuple(middle)], dec[tuple(middle)]) == pytest.approx((FIELD.ra, FIELD.dec))
     assert part.stack.side == ra.shape[0] + 2 * MARGIN
+
+
+def test_the_kept_light_of_a_planet(sky: Sky, calm: FixedSky):
+    planet = [piece.exposure for piece in planted(sky.images(), 7, 9, 0.05)]
+    ra, dec = (np.full(len(planet), value) for value in place(7, 9))
+
+    kept = calm.kept_light(planet, ra, dec)
+
+    light, weight = calm.remaining(planet)
+    before, _ = calm.remaining([piece.exposure for piece in sky.images()])
+    row, column = at(7, 9)
+    measured = (light - before)[:, row, column].sum() / weight[:, row, column].sum()
+    assert 0.7 < kept < 1
+    assert measured / 0.05 == pytest.approx(kept, abs=0.05)
 
 
 def test_a_detector_needs_both_visits(sky: Sky):

@@ -1,0 +1,67 @@
+"""Write pictures without a graphics library."""
+
+import struct
+import zlib
+from pathlib import Path
+
+import numpy as np
+from numpy.typing import NDArray
+
+SOFT = 2.0
+"""Light up to this many σ is shown evenly, and more light more and more compressed."""
+DARKEST, BRIGHTEST = -4.0, 300.0
+"""Light in σ that is shown black and white."""
+BORDER = 0.35
+"""Brightness of the lines between pictures and of places without any image."""
+
+
+def shades(light: NDArray[np.float64], noise: float) -> NDArray[np.float64]:
+    """Return a brightness from 0 to 1, so that faint noise and bright stars are both visible.
+
+    Parameters
+    ----------
+    light
+        Any values. NaN becomes the brightness of the border.
+    noise
+        Their usual uncertainty.
+    """
+    low, high = np.arcsinh(np.array([DARKEST, BRIGHTEST]) / SOFT)
+    shade = np.clip((np.arcsinh(light / noise / SOFT) - low) / (high - low), 0, 1)
+    return np.where(np.isfinite(light), shade, BORDER)
+
+
+def write_png(path: Path, rows: list[list[NDArray[np.float64]]], width: int = 480) -> None:
+    """Write pictures side by side into one PNG file.
+
+    Parameters
+    ----------
+    path
+        The file.
+    rows
+        Square pictures of the same size with values from 0 to 1. Their first row is at the
+        bottom.
+    width
+        Least number of pixels for each picture. Every value becomes a small square.
+    """
+    each = -(-width // len(rows[0][0]))
+    side, gap = each * len(rows[0][0]), 8
+    whole = np.full([gap + count * (side + gap) for count in (len(rows), len(rows[0]))], BORDER)
+    for r, row in enumerate(rows):
+        for c, picture in enumerate(row):
+            top, left = gap + r * (side + gap), gap + c * (side + gap)
+            large = np.kron(picture[::-1], np.ones((each, each)))
+            whole[top : top + side, left : left + side] = large
+    grey = np.rint(255 * whole).astype(np.uint8)
+    lines = np.pad(grey, ((0, 0), (1, 0))).tobytes()  # each line begins with its filter, 0
+
+    def chunk(kind: bytes, content: bytes) -> bytes:
+        check = zlib.crc32(kind + content)
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", check)
+
+    header = struct.pack(">IIBBBBB", grey.shape[1], grey.shape[0], 8, 0, 0, 0, 0)
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(lines, 9))
+        + chunk(b"IEND", b"")
+    )

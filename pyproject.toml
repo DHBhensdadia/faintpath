@@ -145,6 +145,7 @@ source_modules = [
     "faintpath.motion",
     "faintpath.options",
     "faintpath.orbits",
+    "faintpath.pictures",
     "faintpath.reader",
     "faintpath.shapes",
     "faintpath.spectra",
@@ -152,6 +153,7 @@ source_modules = [
     "faintpath.stack",
     "faintpath.stars",
     "faintpath.subtraction",
+    "faintpath.visits",
     "faintpath.worlds",
 ]
 forbidden_modules = ["faintpath.bench"]

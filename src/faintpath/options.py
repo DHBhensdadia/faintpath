@@ -10,12 +10,19 @@ from faintpath.archive import DETECTORS, ImageEntry, find_images
 from faintpath.square import SquareField
 
 
-def add_place(command: argparse.ArgumentParser, detectors: tuple[int, ...] = DETECTORS) -> None:
+def add_place(
+    command: argparse.ArgumentParser,
+    detectors: tuple[int, ...] = DETECTORS,
+    largest: float = 60.0,
+) -> None:
     """Add a place, a size, detectors and days to a command."""
     command.add_argument("ra", type=between(0, 360), help="right ascension in degrees")
     command.add_argument("dec", type=between(-90, 90), help="declination in degrees")
     command.add_argument(
-        "--size", type=between(1, 60), default=10.0, help="side length in arcminutes (default: 10)"
+        "--size",
+        type=between(1, largest),
+        default=10.0,
+        help=f"side length in arcminutes, at most {largest:g} (default: 10)",
     )
     command.add_argument(
         "--detectors",
