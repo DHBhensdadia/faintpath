@@ -133,10 +133,10 @@ A planet we look for is fainter than most stars and galaxies in the same images.
 ```console
 $ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
 Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
-Detector  images  stars     noise    rest    > 5σ
-       1      69    134   6.42 µJy  0.98 σ  0.00 %
-       2      60    134   6.03 µJy  0.97 σ  0.00 %
-       3      94    134   4.64 µJy  0.97 σ  0.03 %
+Detector  images  stars       noise     rest      > 5σ
+       1      69    134    6.42 µJy   0.98 σ    0.00 %
+       2      60    134    6.03 µJy   0.97 σ    0.00 %
+       3      94    134    4.64 µJy   0.97 σ    0.03 %
 noise: uncertainty of the light of a point in the whole visit
 rest:  68 % of all places in single images are below this value. 1.00 σ means pure noise
 > 5σ:  places in the whole visit where more than noise remains
@@ -148,7 +148,9 @@ A faint planet loses 13 % of its light, because the model explains it as a fixed
 
 *Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8. North is up, and the field is 8 arcminutes wide.*
 
-The calculation takes about a minute, after the images are loaded. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy.
+The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Fields with thousands of stars need more: 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy.
+
+Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses 150 images of each detector, spread evenly over time.
 
 How it works:
 
@@ -160,6 +162,8 @@ How it works:
 - **One image alone decides nothing.** At each place it adds at most 4 σ, so cosmic rays do not look like planets.
 
 Some light of a slow planet is still taken for fixed light. The command measures this share with artificial planets, and every brightness of a planet has to be corrected for it.
+
+Around very bright stars, such as Polaris, and in bright nebulae the model does not work well yet. The command says so when more than 1 % of the places are beyond 5σ.
 
 ### Stored files
 
