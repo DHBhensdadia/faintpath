@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.sparse import csc_matrix, random_array
 
-from faintpath.blocks import Changes, Model, Slopes, Spectra
+from faintpath.blocks import Changes, Model, Spectra, Waves
 
 IMAGES, POINTS, NUMBERS = 4, 6, 3
 SHAPES = [(5, 8), (6, 7), (4, 9), (5, 5)]
@@ -18,12 +18,26 @@ def shares() -> csc_matrix:
     return csc_matrix(matrix.toarray() * (owner[:, None] == column))
 
 
-def blocks() -> tuple[Spectra, Changes, Slopes]:
+def waves() -> Waves:
+    """Return two pictures for the first image, three for the second and so on.
+
+    The first picture of every image is a level.
+    """
+    pictures = [
+        np.random.default_rng(k).normal(size=(height * width, 2 + k)).astype(np.float32)
+        for k, (height, width) in enumerate(SHAPES)
+    ]
+    for one in pictures:
+        one[:, 0] = 1
+    return Waves(pictures, free=1, usual=2.0)
+
+
+def blocks() -> tuple[Spectra, Changes, Waves]:
     root = RNG.normal(size=(POINTS, NUMBERS, NUMBERS))
     stiffness = np.einsum("pij,pkj->pik", root, root) + np.eye(NUMBERS)
     bumps = RNG.uniform(0, 1, (IMAGES, POINTS, NUMBERS)).astype(np.float32)
     usual = RNG.uniform(0.5, 2, (IMAGES, POINTS))
-    return Spectra(shares(), bumps, stiffness), Changes(shares(), usual), Slopes(SHAPES)
+    return Spectra(shares(), bumps, stiffness), Changes(shares(), usual), waves()
 
 
 def dense(what, size: int) -> np.ndarray:
@@ -106,16 +120,25 @@ def test_blocks_can_be_left_out():
 
 
 def test_an_image_without_pixels_gets_no_level():
-    slopes = Slopes(SHAPES)
+    glow = waves()
     weights = np.ones(PIXELS)
     weights[:40] = 0
-    model = Model([slopes])
+    model = Model([glow])
 
     model.prepare(weights)
-    levels = model.solve(model.back(weights * 0.7), rounds=20)
+    levels = model.light(model.solve(model.back(weights * 0.7), rounds=20))
 
-    np.testing.assert_allclose(levels[:3], 0, atol=1e-9)
-    np.testing.assert_allclose(levels[3::3], 0.7, rtol=1e-5)
+    np.testing.assert_allclose(levels[:40], 0, atol=1e-9)
+    np.testing.assert_allclose(levels[40:], 0.7, rtol=1e-5)
+
+
+def test_only_the_free_numbers_of_an_image_can_have_any_size():
+    glow = waves()
+
+    pull = glow.pull(np.ones(glow.size))
+
+    assert np.flatnonzero(pull == 0).tolist() == [0, 2, 5, 9]  # the level of each image
+    np.testing.assert_allclose(pull[pull > 0], 1 / 2.0**2)
 
 
 def test_nothing_to_explain():
@@ -123,4 +146,4 @@ def test_nothing_to_explain():
     model.prepare(np.ones(PIXELS))
 
     assert not model.solve(np.zeros(model.size)).any()
-    assert model.size == pytest.approx(POINTS * NUMBERS + IMAGES * POINTS + 3 * IMAGES)
+    assert model.size == pytest.approx(POINTS * NUMBERS + IMAGES * POINTS + 2 + 3 + 4 + 5)

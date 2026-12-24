@@ -141,7 +141,7 @@ class Sky:
             wavelengths=np.array([[[LOW, 0.02]] * 2, [[HIGH, 0.03]] * 2], np.float32),
         )
         true = self._light(exposure, np.array(self.condition.get(k, np.zeros(7))))
-        spread = NOISE_FACTOR[1] * np.sqrt(QUIET + GROWTH[1] * true)
+        spread = NOISE_FACTOR[1] * np.sqrt(QUIET + GROWTH[1] * np.maximum(true, 0))
         image = true + noise * spread * rng.normal(size=true.shape)
         exposure = replace(
             exposure,

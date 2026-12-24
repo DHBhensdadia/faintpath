@@ -140,47 +140,59 @@ class Changes:
         return type(self)(self.shares[:, columns], self.usual[:, points])
 
 
-class Slopes:
-    """What is left of the glow of the sky: a level and two slopes for each image."""
+class Waves:
+    """Light that covers a whole image, as a sum of given pictures. Every image has its own."""
 
-    def __init__(self, shapes: Sequence[tuple[int, int]]) -> None:
-        """Take the rows and columns of each image."""
-        self.waves = []
-        for height, width in shapes:
-            down, right = np.meshgrid(
-                np.linspace(-1, 1, height), np.linspace(-1, 1, width), indexing="ij"
-            )
-            self.waves.append(np.stack([np.ones(height * width), down.ravel(), right.ravel()], 1))
-        ends = np.cumsum([len(wave) for wave in self.waves]).tolist()
-        self._pixels = [slice(a, b) for a, b in zip([0, *ends], ends, strict=False)]
-        self.size = 3 * len(self.waves)
+    def __init__(self, pictures: Sequence[NDArray[np.float32]], free: int, usual: float) -> None:
+        """Take the pictures.
+
+        Parameters
+        ----------
+        pictures
+            For each image one column of pixels for each number.
+        free
+            How many of the first numbers of an image can have any size.
+        usual
+            Usual size of the others.
+        """
+        self.pictures = pictures
+        self._pixels = _slices([len(one) for one in pictures])
+        self._numbers = _slices([one.shape[1] for one in pictures])
+        self.size = self._numbers[-1].stop
+        self._pull = np.full(self.size, 1 / usual**2)
+        for own in self._numbers:
+            self._pull[own.start : own.start + free] = 0
 
     def light(self, numbers: Values) -> Values:
         """Return the light in every pixel."""
-        each = zip(self.waves, numbers.reshape(-1, 3), strict=True)
-        return np.concatenate([wave @ own for wave, own in each])
+        numbers = numbers.astype(np.float32)
+        each = zip(self.pictures, self._numbers, strict=True)
+        return np.concatenate([one @ numbers[own] for one, own in each])
 
     def back(self, pixels: Values) -> Values:
         """Return the sum of the pixels, each multiplied by what a number adds to it."""
-        each = zip(self.waves, self._pixels, strict=True)
-        return np.concatenate([wave.T @ pixels[own] for wave, own in each])
+        each = zip(self.pictures, self._pixels, strict=True)
+        return np.concatenate([one.T @ pixels[own] for one, own in each])
 
     def pull(self, numbers: Values) -> Values:
-        """Return nothing: every level is equally likely."""
-        return np.zeros_like(numbers)
+        """Multiply the numbers by the inverse of their usual covariance."""
+        return numbers * self._pull
 
     def prepare(self, weights: Values) -> None:
         """Learn how much each pixel counts."""
         # An image without a usable pixel gets a level of 0.
         self._inverse = [
-            np.linalg.pinv(wave.T @ (wave * weights[own, None]), hermitian=True)
-            for wave, own in zip(self.waves, self._pixels, strict=True)
+            np.linalg.pinv(
+                (one.T @ (one * weights[pixels, None])).astype(float) + np.diag(self._pull[own]),
+                hermitian=True,
+            )
+            for one, pixels, own in zip(self.pictures, self._pixels, self._numbers, strict=True)
         ]
 
     def alone(self, right: Values) -> Values:
         """Solve the equations for each image as if there were no others."""
-        each = zip(self._inverse, right.reshape(-1, 3), strict=True)
-        return np.concatenate([inverse @ own for inverse, own in each])
+        each = zip(self._inverse, self._numbers, strict=True)
+        return np.concatenate([inverse @ right[own] for inverse, own in each])
 
 
 class Model:
@@ -189,9 +201,8 @@ class Model:
     def __init__(self, blocks: Sequence[Block]) -> None:
         """Put the numbers of all blocks into one list."""
         self.blocks = blocks
-        ends = np.cumsum([block.size for block in blocks]).tolist()
-        self.parts = [slice(a, b) for a, b in zip([0, *ends], ends, strict=False)]
-        self.size = ends[-1]
+        self.parts = _slices([block.size for block in blocks])
+        self.size = self.parts[-1].stop
 
     def light(self, numbers: Values, without: Sequence[int] = ()) -> Values:
         """Return the light in every pixel, if wanted without some of the blocks."""
@@ -249,6 +260,12 @@ class Model:
     def _each(self, what: str, numbers: Values) -> Values:
         each = zip(self.blocks, self.parts, strict=True)
         return np.concatenate([getattr(block, what)(numbers[own]) for block, own in each])
+
+
+def _slices(lengths: Sequence[int]) -> list[slice]:
+    """Return where parts with these lengths are if they follow each other."""
+    ends = np.cumsum(lengths).tolist()
+    return [slice(a, b) for a, b in zip([0, *ends], ends, strict=False)]
 
 
 def _columns(images: int, points: int, chosen: NDArray[np.intp]) -> NDArray[np.intp]:
