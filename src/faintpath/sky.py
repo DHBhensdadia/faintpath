@@ -28,8 +28,6 @@ LARGEST = 15.0
 MOST_IMAGES = 60, 90
 """Images of one detector that are used, from the visit and from all others. Close to the poles of the
 ecliptic there are thousands, and no computer can hold them all."""
-LONGEST = 40.0
-"""Days of a visit close to the poles of the ecliptic."""
 FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
 BADLY_EXPLAINED = 1.0
@@ -77,7 +75,7 @@ def execute(options: argparse.Namespace) -> int:
             print("No image shows this place.")
             return 0
         times = np.array([entry.mjd for entry in entries])
-        parts = visits(times, LONGEST)
+        parts = visits(times)
         if len(parts) < 2:
             say("All images are from one visit. What moves is only known after a second one.")
             return 1
