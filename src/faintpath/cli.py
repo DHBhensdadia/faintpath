@@ -8,8 +8,9 @@ from faintpath.baseline import Baseline
 from faintpath.bench import command as bench
 from faintpath.engine import Engine
 from faintpath.environment import software_versions
+from faintpath.subtraction import Subtraction
 
-ENGINES: dict[str, Callable[[], Engine]] = {"baseline": Baseline}
+ENGINES: dict[str, Callable[[], Engine]] = {"baseline": Baseline, "fixed-sky": Subtraction}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
