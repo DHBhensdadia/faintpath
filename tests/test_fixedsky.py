@@ -238,7 +238,7 @@ def cut(piece: Piece, rows: int) -> Piece:
 def test_images_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
     """The image in the middle of the list, which is an example for the others, too."""
     pieces = sky.images()
-    pieces[3], pieces[11] = cut(pieces[3], 30), cut(pieces[11], 30)
+    pieces[3], pieces[11] = cut(pieces[3], 30), cut(pieces[11], 18)
 
     part = only_part(fit(pieces, sky))
 
