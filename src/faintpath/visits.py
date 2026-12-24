@@ -8,10 +8,12 @@ from numpy.typing import NDArray
 
 NEW_VISIT = 30.0
 """Days without an image after which a new visit begins."""
+LONGEST = 40.0
+"""Days of a visit close to the poles of the ecliptic, where SPHEREx never leaves."""
 
 
 def visits(
-    times: Sequence[float] | NDArray[np.float64], longest: float = np.inf
+    times: Sequence[float] | NDArray[np.float64], longest: float = LONGEST
 ) -> list[NDArray[np.intp]]:
     """Return the numbers of the images of each visit.
 
@@ -20,8 +22,7 @@ def visits(
     times
         When the images were taken, in order (MJD).
     longest
-        Close to the poles of the ecliptic SPHEREx never leaves. There a visit is cut into equal
-        parts that are not longer than this many days.
+        Longer visits are cut into equal parts that are not longer than this many days.
     """
     times = np.asarray(times, float)
     if not len(times):

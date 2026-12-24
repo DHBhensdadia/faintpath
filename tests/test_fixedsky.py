@@ -3,6 +3,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, place, planted
+from conftest import VISIT
 
 from faintpath.field import Piece
 from faintpath.fixedsky import MOST, DetectorSky, FixedSky
@@ -13,6 +14,7 @@ from faintpath.stack import MARGIN
 pytestmark = pytest.mark.usefixtures("artificial")
 
 STARS = 60
+THREE_VISITS = [*TIMES[:14], *(VISIT + 360 + k for k in range(6))]
 
 
 def fit(pieces: list[Piece], sky: Sky) -> FixedSky:
@@ -102,6 +104,52 @@ def test_unknown_fixed_light_disappears(sky: Sky):
     assert abs(z[at(4, -7)]) < 5
 
 
+def test_a_bright_galaxy_disappears(sky: Sky):
+    """No star explains its pixels. They are far beyond the noise, but the same in all images."""
+    galaxy = sky
+    for north, west in np.argwhere(np.ones((19, 19))) - 9.0:
+        galaxy = galaxy.add(6 + north, -6 + west, 0.5 * np.exp(-np.hypot(north, west) / 5))
+
+    part = only_part(fit(galaxy.images(), sky))
+
+    z = signal(*part.remaining({}))
+    assert part.stack.light.max() > 30 * part.stack.noise
+    assert np.abs(z).max() < 3.5
+
+
+def test_a_flash_in_one_image_is_no_fixed_light(sky: Sky, calm: FixedSky):
+    pieces = sky.images()
+    exposure = pieces[14].exposure
+    ((row, column),) = np.rint(exposure.pixel(*np.array(place(-5, 9))[:, None])).astype(int)
+    image = exposure.image.copy()
+    image[row - 1 : row + 2, column - 1 : column + 2] += 3
+    pieces[14] = replace(pieces[14], exposure=replace(exposure, image=image))
+
+    part = only_part(fit(pieces, sky))
+
+    side = part.stack.side
+    unknown, usual = (
+        one.cells.stiffness[:, 0, 0].reshape(side, side) ** -0.5 for one in (part, only_part(calm))
+    )
+    row, column = (number + MARGIN for number in at(-5, 9))
+    assert unknown[row, column] == pytest.approx(usual[row, column], rel=0.3)
+
+
+@pytest.mark.parametrize(("light", "least"), [(0.05, 1.7), (10.0, 1000)])
+def test_a_star_that_changes_between_visits_is_noticed(sky: Sky, light: float, least: float):
+    """Gaia does not know it, and it is bright in one of three visits only."""
+    pieces = sky.images(THREE_VISITS)
+    pieces[8:14] = sky.add(6, 9, light).images(THREE_VISITS)[8:14]
+
+    part = only_part(fit(pieces, sky))
+
+    z = signal(*part.remaining({}))
+    row, column = (number + MARGIN for number in at(6, 9))
+    more = part.factor[0].reshape(part.stack.side, -1)[row, column] / np.median(part.factor[0])
+    assert more > least
+    assert np.abs(z).max() < 5
+
+
 def test_a_moving_planet_stays(sky: Sky, calm: FixedSky):
     before = signal(*only_part(calm).remaining({}))
 
@@ -133,8 +181,10 @@ def test_a_faint_planet_does_not_change_what_is_learned(sky: Sky, calm: FixedSky
 
 
 @pytest.mark.parametrize(("north", "west"), [(3, 5), (10, -9)])
-def test_a_brighter_planet_never_hides_itself(sky: Sky, north: int, west: int):
-    pieces = sky.images()
+@pytest.mark.parametrize("times", [TIMES, THREE_VISITS])
+def test_a_brighter_planet_never_hides_itself(sky: Sky, times: list[float], north: int, west: int):
+    """At the second place the model allows much unknown light, and explains a part of it."""
+    pieces = sky.images(times)
 
     signals = [
         signal(*only_part(fit(planted(pieces, north, west, light), sky)).remaining({}))

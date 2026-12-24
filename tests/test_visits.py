@@ -10,6 +10,8 @@ def test_a_long_break_begins_a_new_visit():
     parts = [part.tolist() for part in visits(times)]
 
     assert parts == [[0, 1, 2], [3, 4], [5]]
+    assert len(visits([100, 101, 135])) == 2
+    assert len(visits([100, 101, 130])) == 1
     assert visits([]) == []
 
 
