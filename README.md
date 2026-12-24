@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
-Four things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The first scores](benchmarks/README.md) belong to a simple baseline engine. In a quiet field, one visit of the telescope is enough for it to find half of the planets of magnitude 19.5. In a dense part of the Milky Way it is 16.8.
+Four things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in a quiet field, one visit of the telescope is enough to find half of the planets of magnitude 19.8. In a dense part of the Milky Way it is 18.7. The simple engine we started with reached 19.5 and 16.8.
 
 ## Install
 

@@ -23,9 +23,11 @@ The uncertainty is the 68 % range from 200 random selections of the planets and 
 
 ```bash
 faintpath bench fetch            # once, 0.5 GB of disk
-faintpath bench run --out new.json
-faintpath bench compare benchmarks/results/baseline.json new.json
+faintpath bench run --engine fixed-sky --out new.json
+faintpath bench compare benchmarks/results/fixed-sky.json new.json
 ```
+
+There are two engines, `baseline` and `fixed-sky`. All six fields take about 10 minutes with the baseline and 30 minutes with `fixed-sky`, with six processes and 16 GB of memory.
 
 `--quick` gives a first impression with fewer planets. Two engines are compared on identical planets, so a change of a few hundredths of a magnitude is visible. A change counts as *better* or *worse* if it exceeds twice its uncertainty. A verdict can still be wrong by chance, so a single *better* among twelve comparisons proves little. Look at all fields together.
 
@@ -37,9 +39,46 @@ The **locked fields** are for final checks only, for example before a release. W
 
 ## Scores
 
-V magnitudes, bigger is better. Measured on 23 December 2026, 2,000 planets for each population and field. `faintpath bench show benchmarks/results/baseline.json` prints the complete table.
+V magnitudes, bigger is better, with 2,000 planets for each population and field. `faintpath bench show benchmarks/results/fixed-sky.json` prints the complete table.
+
+### Fixed-sky engine
+
+This engine explains all images of a field with a sky in which nothing moves, and searches what remains. Measured on 24 December 2026.
+
+| Field | Half found, any orbit | Better than the baseline by | Half found, near-circular orbit | All planets found, any orbit | False candidates |
+|---|---|---|---|---|---|
+| few-stars-near | 19.77 (+0.03 −0.04) | 0.26 ± 0.04 | 20.02 (+0.02 −0.03) | 69 % | none |
+| few-stars-far | 19.83 (+0.06 −0.07) | 0.40 ± 0.07 | 20.45 (+0.03 −0.04) | 58 % | none |
+| medium-stars-near | 19.46 (+0.03 −0.04) | 1.23 (+0.05 −0.06) | 19.70 ± 0.02 | 65 % | 1 (6.0σ, level 6.0σ) |
+| medium-stars-far | 19.75 (+0.06 −0.05) | 0.40 (+0.06 −0.04) | 20.25 (+0.03 −0.02) | 61 % | none |
+| many-stars-near | 19.24 ± 0.04 | 0.68 ± 0.05 | 19.49 (+0.02 −0.03) | 64 % | none |
+| many-stars-far | 18.74 (+0.04 −0.06) | 1.97 (+0.08 −0.12) | 19.21 (+0.03 −0.04) | 52 % | none |
+
+The dwarf planet Eris is found with 14.2σ, 2.3″ from its true place.
+
+How well the fixed sky is explained, in the searched visit of each field:
+
+| Field | 68 % of all places are within, detectors 1 / 2 / 3 | Light a planet loses, typical | Light lost by one in ten, more than |
+|---|---|---|---|
+| few-stars-near | 0.98 / 0.98 / 0.98 σ | 15 % | 25 % |
+| few-stars-far | 0.98 / 0.98 / 0.97 σ | 7 % | 10 % |
+| medium-stars-near | 0.97 / 0.97 / 0.98 σ | 24 % | 28 % |
+| medium-stars-far | 0.98 / 0.98 / 0.99 σ | 10 % | 12 % |
+| many-stars-near | 0.96 / 0.98 / 0.99 σ | 29 % | 35 % |
+| many-stars-far | 0.99 / 1.03 / 0.99 σ | 26 % | 30 % |
+
+The first column would be 1.00 σ for pure noise. It is measured in single images, at least 49″ away from stars brighter than magnitude 13. The other two come from 80 planets of magnitude 19, whose light the model partly takes for fixed light. The scores above contain this loss already.
+
+What the scores say:
+
+- Few or many stars matter much less than before. Between the best and the worst field there is now one magnitude instead of almost three.
+- **Single images still contain events that are not noise**, many of them probably cosmic rays: 0.3 to 13 of 10,000 places are beyond 5σ. At least three quarters of them appear in one image only. Because one image adds at most 4σ, only 6 of about 181,000 places remain beyond 5σ when the visit is added up.
+- The surroundings of bright stars are the weakest point. The 181,000 places above leave out 30″ around stars brighter than magnitude 12. Beside such stars up to 7σ remain, for example 8″ from a star of magnitude 11.7 in *medium-stars-near*.
+- Both engines try the same 66 orbits, and that is not enough. Of the bright planets (magnitude 15 to 17) with any orbit, 1 to 26 % are lost, most of them far from the ecliptic. With near-circular orbits none is lost. If every planet were followed along its true orbit, half of them would be found about 0.3 to 0.7 mag deeper with the same alarm level (estimated from 80 planets in each field).
 
 ### Baseline engine
+
+The simple engine that everything is compared with. Measured on 23 December 2026.
 
 | Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|
