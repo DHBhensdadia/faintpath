@@ -84,6 +84,46 @@ def test_many_places_and_none_at_all():
     np.testing.assert_array_equal(shares[4050:], shapes.shares(places[4050:]))
 
 
+def test_one_shape_for_a_small_field():
+    shapes = StarShapes(table(0.6, 0.9), NONE, 0.98)
+    places = np.random.default_rng(5).uniform(98, 102, (50, 2))
+    middle = np.array([100.0, 100.0])
+
+    alike = shapes.shares(places, shape_at=middle)
+
+    np.testing.assert_allclose(alike, shapes.shares(places), atol=4e-3)
+    np.testing.assert_array_equal(alike[:1], shapes.shares(places[:1], shape_at=middle))
+
+
+def test_changes_for_a_shift():
+    shapes = StarShapes(table(0.7, 0.7), NONE, 0.98)
+    places = np.random.default_rng(6).uniform(99.6, 100.4, (100, 2))
+
+    share, down, right = shapes.changes(places)[:3]
+
+    np.testing.assert_array_equal(share, shapes.shares(places))
+    for change, step in ((down, [0.02, 0]), (right, [0, 0.02])):
+        measured = (shapes.shares(places + step) - shapes.shares(places - step)) / 0.04
+        np.testing.assert_allclose(change, measured, atol=2e-3)
+
+
+def test_changes_for_a_smear():
+    shapes = StarShapes(table(0.7, 0.7), NONE)
+    places = np.random.default_rng(7).uniform(99.7, 100.3, (100, 2))
+    share, *_, taller, wider, diagonal = shapes.changes(places)
+    step = 0.1  # a star that shows half of its light on each side has a variance of step²
+
+    def smeared(down: float, right: float) -> np.ndarray:
+        away = step * np.array([down, right])
+        return (shapes.shares(places + away) + shapes.shares(places - away)) / 2 - share
+
+    np.testing.assert_allclose(taller * step**2, smeared(1, 0), atol=2e-4)
+    np.testing.assert_allclose(wider * step**2, smeared(0, 1), atol=2e-4)
+    both = (taller + wider + diagonal) * step**2  # the covariance is step² too
+    np.testing.assert_allclose(both, smeared(1, 1), atol=2e-4)
+    assert np.abs(smeared(1, 1)).max() > 3e-3
+
+
 def test_every_detector_has_a_small_correction():
     known = corrections()
 
