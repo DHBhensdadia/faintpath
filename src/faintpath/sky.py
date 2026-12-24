@@ -9,8 +9,9 @@ from pathlib import Path
 import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
+from numpy.typing import NDArray
 
-from faintpath.archive import ArchiveError
+from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.bench.planets import draw, observer, star_image
 from faintpath.exposure import Exposure
 from faintpath.field import load_field
@@ -23,11 +24,16 @@ from faintpath.stars import field_stars
 from faintpath.visits import days, visits
 
 LARGEST = 15.0
-"""Side length in arcminutes. The memory grows with the area: 4 GB for this size."""
+"""Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
+MOST_IMAGES = 60, 90
+"""Images of one detector that are used, from the visit and from all others. Close to the poles of the
+ecliptic there are thousands, and no computer can hold them all."""
 LONGEST = 40.0
 """Days of a visit close to the poles of the ecliptic."""
 FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
+BADLY_EXPLAINED = 1.0
+"""If more than this share of the places (in percent) is beyond 5 σ, the model does not work."""
 PLANETS = 20
 """Planets for the test of how much of their light the model swallows."""
 
@@ -83,6 +89,11 @@ def execute(options: argparse.Namespace) -> int:
         when = days(*times[chosen[[0, -1]]])
         print(f"Visit {number} of {len(parts)}: {when}, {len(chosen)} of {len(entries)} images")
 
+        used = spread(entries, chosen)
+        if len(used) < len(entries):
+            say(f"Too many images: {len(used)} are used, spread evenly over time.")
+            entries, chosen = [entries[k] for k in used], np.flatnonzero(np.isin(used, chosen))
+
         # Stars outside also shine into the field.
         wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 3) * PIXEL)
         names = [entry.name for entry in entries]
@@ -103,11 +114,18 @@ def execute(options: argparse.Namespace) -> int:
     say(f"calculated in {time.monotonic() - started:.0f} s")
     pictures = sky.pictures()
     print(table(sky, pictures))
-    print(
-        f"A faint planet loses {100 * (1 - np.median(kept)):.0f} % of its light, because the model "
-        f"explains it as a fixed one. One in ten loses more than "
-        f"{100 * (1 - np.quantile(kept, 0.1)):.0f} % ({PLANETS} planets tested)."
-    )
+    bad = [picture.detector for picture in pictures if beyond(picture) > BADLY_EXPLAINED]
+    for detector in bad:
+        print(
+            f"Detector {detector} does not work well here: too many places have more than noise. "
+            f"This happens around very bright stars and in bright nebulae."
+        )
+    if len(bad) < len(pictures):
+        print(
+            f"A faint planet loses {100 * (1 - np.median(kept)):.0f} % of its light, because the "
+            f"model explains it as a fixed one. One in ten loses more than "
+            f"{100 * (1 - np.quantile(kept, 0.1)):.0f} % ({PLANETS} planets tested)."
+        )
     if options.picture:
         write_picture(options.picture, pictures)
         print(f"{options.picture}: before (left) and after (right), a row for each detector")
@@ -115,6 +133,19 @@ def execute(options: argparse.Namespace) -> int:
         to_fits(field, pictures, when).writeto(options.save, overwrite=True)
         print(f"{options.save}: before, after and noise in µJy")
     return 1 if images.failed else 0
+
+
+def spread(entries: Sequence[ImageEntry], chosen: NDArray[np.intp]) -> list[int]:
+    """Return the numbers of the images to use. If there are too many, take them evenly."""
+    inside = np.isin(np.arange(len(entries)), chosen)
+    detectors = np.array([entry.detector for entry in entries])
+    used = []
+    for detector in np.unique(detectors):
+        for own, most in zip((inside, ~inside), MOST_IMAGES, strict=True):
+            numbers = np.flatnonzero(own & (detectors == detector))
+            steps = np.linspace(0, len(numbers) - 1, min(most, len(numbers)))
+            used.extend(numbers[np.rint(steps).astype(int)].tolist())
+    return sorted(used)
 
 
 def kept_light(sky: FixedSky, field: SquareField, searched: Sequence[Exposure]) -> list[float]:
@@ -158,18 +189,23 @@ def _with_a_point(exposure: Exposure, ra: float, dec: float) -> Exposure:
     return replace(exposure, image=image)
 
 
+def beyond(picture: SkyPicture) -> float:
+    """Return the share of the places in percent that are beyond 5 σ in the whole visit."""
+    signal = np.abs(picture.after / picture.noise)
+    return 100 * float(np.mean(signal[np.isfinite(signal)] > 5))
+
+
 def table(sky: FixedSky, pictures: Sequence[SkyPicture]) -> str:
     """Return a table that says how well the model explains the images."""
-    lines = [f"{'Detector':>8s}{'images':>8s}{'stars':>7s}{'noise':>10s}{'rest':>8s}{'> 5σ':>8s}"]
+    lines = [f"{'Detector':>8s}{'images':>8s}{'stars':>7s}{'noise':>12s}{'rest':>9s}{'> 5σ':>10s}"]
     for part, picture in zip(sky.parts, pictures, strict=True):
         light, weight = part.remaining({})
         size = np.abs(light[weight > 0]) / np.sqrt(weight[weight > 0])
-        together = np.abs(picture.after / picture.noise)
-        together = together[np.isfinite(together)]
+        noise = float(np.nanmedian(picture.noise))
         lines.append(
             f"{picture.detector:8d}{len(part.stack):8d}{len(part.stars):7d}"
-            f"{np.nanmedian(picture.noise):7.2f} µJy"[:36]
-            + f"{np.quantile(size, 0.683):6.2f} σ{100 * np.mean(together > 5):6.2f} %"
+            f"{noise:8.{0 if noise >= 100 else 2}f} µJy"
+            f"{np.quantile(size, 0.683):7.2f} σ{beyond(picture):8.2f} %"
         )
     return "\n".join([*lines, LEGEND])
 

@@ -6,6 +6,7 @@ from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, place, plan
 
 from faintpath.field import Piece
 from faintpath.fixedsky import MOST, DetectorSky, FixedSky
+from faintpath.flags import Flag
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN
 
@@ -224,6 +225,58 @@ def test_the_kept_light_of_a_planet(sky: Sky, calm: FixedSky):
     measured = (light - before)[:, row, column].sum() / weight[:, row, column].sum()
     assert 0.7 < kept < 1
     assert measured / 0.05 == pytest.approx(kept, abs=0.05)
+
+
+def cut(piece: Piece, rows: int) -> Piece:
+    """Return only the first rows of an image."""
+    here, everywhere = slice(0, rows), slice(0, piece.glow.shape[1])
+    return replace(
+        piece, exposure=piece.exposure.part(here, everywhere), glow=piece.glow[here, everywhere]
+    )
+
+
+def test_images_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
+    """The image in the middle of the list, which is an example for the others, too."""
+    pieces = sky.images()
+    pieces[3], pieces[11] = cut(pieces[3], 30), cut(pieces[11], 18)
+
+    part = only_part(fit(pieces, sky))
+
+    light, weight = part.remaining({})
+    signal = np.abs(light[weight > 0]) / np.sqrt(weight[weight > 0])
+    assert np.quantile(signal, 0.683) == pytest.approx(1, abs=0.06)
+    assert 0.1 < np.mean(weight[3] > 0) < 0.6
+    whole = only_part(calm).remaining({})[1]
+    assert np.median(weight[0] / whole[0]) == pytest.approx(1, abs=0.02)
+
+
+def test_a_field_needs_images_that_show_enough_of_it(sky: Sky):
+    few = [cut(piece, 18) for piece in sky.images()]
+
+    with pytest.raises(ValueError, match="small part of the field"):
+        fit(few, sky)
+
+
+def without_middle(piece: Piece) -> Piece:
+    """Return an image that only shows places at the edge of the field."""
+    exposure = piece.exposure
+    rows, columns = (
+        np.indices(exposure.image.shape) - np.array(exposure.image.shape)[:, None, None] // 2
+    )
+    flags = np.where(np.hypot(rows, columns) < 33, Flag.HOT, exposure.flags)
+    return replace(piece, exposure=replace(exposure, flags=flags))
+
+
+@pytest.mark.parametrize(
+    ("visit", "problem"),
+    [(slice(0, 8), "the searched visit"), (slice(8, 22), "no other visit")],
+)
+def test_both_visits_must_show_the_field(sky: Sky, visit: slice, problem: str):
+    pieces = sky.images()
+    pieces[visit] = [without_middle(piece) for piece in pieces[visit]]
+
+    with pytest.raises(ValueError, match=problem):
+        fit(pieces, sky)
 
 
 def test_a_detector_needs_both_visits(sky: Sky):

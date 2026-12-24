@@ -31,9 +31,10 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Callable[[list[Piece]], None]:
         def load(
             names: list[str], field: SquareField, report: Callable[[int], None]
         ) -> FieldImages:
-            assert names == [entry.name for entry in entries]
             report(len(names))
-            return FieldImages(field, pieces, failed or {})
+            shown = [piece for piece in pieces if piece.exposure.name in names]
+            assert [piece.exposure.name for piece in shown] == names
+            return FieldImages(field, shown, failed or {})
 
         monkeypatch.setattr(module, "find", lambda _: (FIELD, entries))
         monkeypatch.setattr(module, "load_field", load)
@@ -101,6 +102,44 @@ def test_the_visit_with_the_most_images_is_chosen(archive, capsys: pytest.Captur
 
     assert main(COMMAND) == 0
     assert "Visit 2 of 2" in capsys.readouterr().out
+
+
+def test_only_as_many_images_as_fit_into_memory(
+    archive, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    archive(SKY.images())
+    monkeypatch.setattr(module, "MOST_IMAGES", (5, 10))
+
+    assert main([*COMMAND, "--visit", "1"]) == 0
+
+    told = capsys.readouterr()
+    assert "8 of 22 images" in told.out
+    assert "15 are used" in told.err
+    assert told.out.splitlines()[2].split()[1] == "15"
+
+
+def test_images_are_taken_evenly(monkeypatch: pytest.MonkeyPatch):
+    entries = [ImageEntry(float(k), 1 + k % 2, str(k)) for k in range(40)]
+    monkeypatch.setattr(module, "MOST_IMAGES", (3, 4))
+
+    used = module.spread(entries, np.arange(10, 20))
+
+    assert used == [0, 1, 10, 11, 14, 15, 18, 19, 20, 21, 28, 29, 38, 39]
+    assert module.spread(entries[:6], np.arange(3)) == [0, 1, 2, 3, 4, 5]
+
+
+def test_a_place_that_cannot_be_explained_is_named(
+    archive, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    archive(SKY.images())
+    monkeypatch.setattr(module, "beyond", lambda _: 12.3)
+
+    assert main(COMMAND) == 0
+
+    text = capsys.readouterr().out
+    assert "Detector 1 does not work well here" in text
+    assert "12.30 %" in text
+    assert "loses" not in text
 
 
 def test_problems_are_explained(archive, capsys: pytest.CaptureFixture[str], monkeypatch):
