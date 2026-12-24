@@ -3,26 +3,31 @@
 NASA's shapes are a little too wide. The images of isolated Gaia stars at four places in the sky
 show by how much, for each distance from the star, and how the light depends on the place inside a
 pixel. Then the brightness scale is set with standard stars, whose spectra are known from the Hubble
-telescope (CALSPEC). None of the places is a test field.
+telescope (CALSPEC). Twelve brighter stars show the halo outside of the shapes. None of the places
+is a test field.
 
     uv run python benchmarks/star_shapes.py learn DETECTOR ...
     uv run python benchmarks/star_shapes.py scale STAR ...
+    uv run python benchmarks/star_shapes.py halo DETECTOR ...
     uv run python benchmarks/star_shapes.py finish
     uv run python benchmarks/star_shapes.py catalogues
 
-The first two store their results in the folder `star-shapes`, in the place for downloaded files.
-The third puts them together into `src/faintpath/star_shapes.npz`. The last one uses no image. It
-compares the same standard stars with 2MASS, WISE and Gaia, and prints the scale of each band in
+The first three store their results in the folder `star-shapes`, in the place for downloaded files.
+The fourth puts them together into `src/faintpath/star_shapes.npz` and `halo.npz`. The last one uses
+no image. It compares the same standard stars with 2MASS, WISE and Gaia, and prints the scale of each band in
 `src/faintpath/catalogues.py`.
 """
 
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
 from numpy.typing import NDArray
+from scipy.ndimage import gaussian_filter
 
+from faintpath import halo as halos
 from faintpath.archive import DETECTORS, data_folder, download, find_images
 from faintpath.catalogues import BANDS, known_brightness, sensitivity
 from faintpath.field import Piece, load_field
@@ -57,6 +62,24 @@ STANDARDS = {
 }
 EACH = 25
 """Images of a standard star in each detector."""
+HALO_IMAGES = 24
+"""Images of a bright star in each detector."""
+BRIGHT = (
+    (194.4054, -5.9431),
+    (12.6138, 9.1608),
+    (355.0255, -4.0487),
+    (236.3593, 47.5522),
+    (69.8800, -52.9634),
+    (39.3144, -22.0964),
+    (319.9219, -43.8600),
+    (209.1189, 9.6730),
+    (203.7557, 75.4894),
+    (34.7097, -14.2512),
+    (232.6580, 33.9677),
+    (43.2237, 9.1595),
+)
+"""Stars of G 9.3 to 9.9 without a neighbour above G 15 within 110". Much brighter stars are
+saturated in their middle, and nothing could tell how much light they have."""
 OTHER_SCATTER = 0.02
 """Scatter of bright stars beyond their noise, about. It only decides how much each pair counts."""
 
@@ -210,6 +233,78 @@ def scale(name: str) -> None:
     print(name, len(found), "measurements")
 
 
+def amount_of_light(piece: Piece, place: NDArray, shapes: StarShapes) -> float:
+    """Return the light of a bright star, also if some pixels in its middle are lost."""
+    here = piece.exposure
+    pixels, variance, _ = (values[0] for values in windows(piece, place[None]))
+    changes = shapes.changes(place[None] + np.array([here.row, here.column]))[:, 0]
+    good = np.isfinite(pixels)
+    if good.sum() < 36:
+        return np.nan
+    pixels, variance, shares = pixels[good], variance[good], changes[0][good]
+    light = np.sum(pixels * shares / variance) / np.sum(shares**2 / variance)
+    # The light, a shift, a smear and the sky. The star shape is known to about 0.5 %.
+    columns = np.stack([*light * changes[:, good], np.ones(good.sum())], axis=1)
+    weights = 1 / (variance + (0.005 * light * shares) ** 2 + (3e-4 * light) ** 2)
+    limits = np.diag([0, 0.1, 0.1, 0.03, 0.03, 0.03, 0])
+    limits[limits > 0] **= -2
+    matrix = columns.T @ (columns * weights[:, None]) + limits
+    return light * np.linalg.solve(matrix, columns.T @ (weights * pixels))[0]
+
+
+def halo(detector: int) -> None:
+    """Measure the light outside of the window of the star shapes."""
+    side = 2 * halos.REACH * halos.SAMPLING + 1
+    seen = []
+    for ra, dec in BRIGHT:
+        field = SquareField(ra, dec, 260)
+        stars = field_stars(field, 18.0)[0]
+        star = stars[np.array([np.argmin(stars.g)])]
+        entries = find_images(field, detectors=[detector], last=LAST_DAY)
+        chosen = np.unique(np.linspace(0, len(entries) - 1, HALO_IMAGES).astype(int))
+        for piece in load_field([entries[k].name for k in chosen], field).pieces:
+            here = piece.exposure
+            sky = star.seen_from(Viewpoints.of([here]))
+            place = here.pixel(sky[0][:, 0], sky[1][:, 0])[0]
+            if np.any(place < 4) or np.any(place > np.array(here.image.shape) - 5):
+                continue
+            light = amount_of_light(piece, place, StarShapes.of(here))
+            rows, columns = np.indices(here.image.shape)
+            away = np.stack([rows - place[0], columns - place[1]])
+            cells = np.rint(halos.SAMPLING * (away + halos.REACH)).astype(int)
+            far = np.maximum(*np.abs([rows - np.rint(place[0]), columns - np.rint(place[1])])) > 3
+            use = far & np.all((cells >= 0) & (cells < side), axis=0) & np.isfinite(piece.clean)
+            sky_level = np.median(piece.clean[use & (np.hypot(*away) > 13.5)])
+            one = np.full((side, side), np.nan)
+            one[tuple(cells[:, use])] = (piece.clean[use] - sky_level) / light
+            seen.append(one)
+        print(f"D{detector} {ra} {dec}: {len(seen)} images so far")
+    images = np.array(seen)[np.isfinite(seen).any(axis=(1, 2))]
+    known = np.isfinite(images).sum(axis=0)
+    with warnings.catch_warnings(action="ignore"):  # the cells inside the window have no values
+        middle = np.nanmedian(images, axis=0)
+        scatter = 1.4826 * np.nanmedian(np.abs(images - middle), axis=0)
+    error = 1.25 * scatter / np.sqrt(np.maximum(known, 1))
+    np.savez(_store(f"halo-{detector}"), middle=middle, error=error, count=len(images))
+
+
+def smooth_halo(middle: NDArray, error: NDArray) -> NDArray:
+    """Average neighbouring cells, more of them farther out, and leave out what is only noise."""
+    away = np.hypot(*np.indices(middle.shape) - halos.REACH * halos.SAMPLING) / halos.SAMPLING
+    known = np.isfinite(middle)
+    results = []
+    for width in (0.7, 2.0):
+        weight = gaussian_filter(known.astype(float), width)
+        light = gaussian_filter(np.where(known, middle, 0), width) / np.maximum(weight, 1e-3)
+        together = max(4 * np.pi * width**2, 1)
+        noise = gaussian_filter(np.where(known, error, 0), width) / np.maximum(weight, 1e-3)
+        kept = np.maximum(1 - noise**2 / together / np.maximum(light**2, 1e-30), 0)
+        results.append(np.where(weight > 0.2, light * kept, 0))
+    outer = np.clip((away - 5) / 3, 0, 1)
+    end = np.clip((halos.REACH - 0.5 - away) / 3, 0, 1)
+    return np.maximum((1 - outer) * results[0] + outer * results[1], 0) * end
+
+
 def finish() -> None:
     """Put everything together. Each star counts once, however many images it has."""
     learned, scales = {}, []
@@ -228,8 +323,16 @@ def finish() -> None:
         print(
             f"D{detector}: scale {scales[-1]:.4f}, {len(ratios)} stars, they differ by {spread:.3f}"
         )
+    package = Path(__file__).parents[1] / "src" / "faintpath"
+    found = [np.load(_store(f"halo-{detector}")) for detector in DETECTORS]
     np.savez_compressed(
-        Path(__file__).parents[1] / "src" / "faintpath" / "star_shapes.npz",
+        package / "halo.npz",
+        detector=np.array(DETECTORS),
+        halo=np.array([smooth_halo(one["middle"], one["error"]) for one in found], np.float32),
+        star_images=np.array([one["count"] for one in found]),
+    )
+    np.savez_compressed(
+        package / "star_shapes.npz",
         detector=np.array(DETECTORS),
         correction=np.array([learned[d]["correction"] for d in DETECTORS], np.float32),
         sensitivity=np.array([learned[d]["sensitivity"] for d in DETECTORS], np.float32),
@@ -268,6 +371,9 @@ if __name__ == "__main__":
     if task == "learn":
         for detector in what or DETECTORS:
             learn(int(detector))
+    elif task == "halo":
+        for detector in what or DETECTORS:
+            halo(int(detector))
     elif task == "scale":
         for name in what or STANDARDS:
             scale(name)

@@ -134,6 +134,7 @@ source_modules = [
     "faintpath.field",
     "faintpath.flags",
     "faintpath.glow",
+    "faintpath.halo",
     "faintpath.images",
     "faintpath.known_stars",
     "faintpath.light",

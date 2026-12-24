@@ -75,11 +75,12 @@ So a change of 10 % is seen in every field, but in *many-stars-far* only with ne
 
 ## Star shapes
 
-`star_shapes.py` is not a benchmark of the search. It makes `src/faintpath/star_shapes.npz`: the correction of NASA's star shapes, how the light depends on the place inside a pixel, and the brightness scale. It needs about 25 minutes and must run again when NASA publishes new star shapes. Until then the software refuses images that were made with other shapes.
+`star_shapes.py` is not a benchmark of the search. It makes `src/faintpath/star_shapes.npz`: the correction of NASA's star shapes, how the light depends on the place inside a pixel, and the brightness scale. It also makes `src/faintpath/halo.npz`: the light that bright stars spread beyond the 7 × 7 pixels of their shape, between 1 % (detector 2) and 3 % (detector 6) of all their light. It needs about an hour and must run again when NASA publishes new star shapes. Until then the software refuses images that were made with other shapes.
 
 ```console
 uv run python benchmarks/star_shapes.py learn 1 2 3 4 5 6
 uv run python benchmarks/star_shapes.py scale STAR ...
+uv run python benchmarks/star_shapes.py halo 1 2 3 4 5 6
 uv run python benchmarks/star_shapes.py finish
 ```
 
