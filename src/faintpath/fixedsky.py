@@ -4,7 +4,7 @@ All images of a detector are explained together, in their original pixels, by
 
 - the stars of Gaia, each with a smooth spectrum, and small changes from image to image,
 - a raster of unknown faint light, for the many galaxies and red stars that Gaia does not know,
-- a level and two slopes for the rest of the sky glow in each image,
+- the rest of the sky glow in each image, as a curve along the wavelength,
 - the condition of each image: how much it is shifted, smeared, and brighter than the others.
   This is measured with all of its stars.
 
@@ -26,9 +26,10 @@ from numpy.typing import NDArray
 from scipy.ndimage import binary_dilation, gaussian_filter, minimum_filter
 from scipy.sparse import csc_matrix
 
-from faintpath.blocks import Changes, Model, Slopes, Spectra, squares
+from faintpath.blocks import Changes, Model, Spectra, Waves, squares
 from faintpath.exposure import Exposure
 from faintpath.field import Piece
+from faintpath.glow import glow_waves
 from faintpath.light import TO_MICROJANSKY
 from faintpath.spectra import Curves
 from faintpath.square import SquareField
@@ -42,6 +43,10 @@ CELL_COLOUR = 0.5
 """How much the unknown light usually changes with the wavelength."""
 STAR_CHANGE, STAR_SHIFT = 0.02, 0.02
 """Usual change of a star from image to image: its light as a share, and its place in pixels."""
+HALO_CHANGE = 0.2
+"""Usual error of the halo of a star in an image, as a share."""
+GLOW_CHANGE = 3.0
+"""Usual rest of the glow of the sky, in units of the noise of a pixel."""
 CONDITION = np.array([0.03, 0.1, 0.1, 0.1, 0.1, 0.1, 0.01])
 """Usual condition of an image: extra light as a share, shifts in pixels, smear in square pixels, and
 its fourth moment along the columns."""
@@ -117,37 +122,47 @@ class DetectorSky:
         """Extra light, shift down and right, smear along rows, along columns and diagonal, and the
         fourth moment of the smear along the columns."""
 
-        self._place_stars(np.zeros(len(stars)))
+        self._sharp, *self._star_changes = self._place_stars()
+        self._glow = [glow_waves(frame.wavelength) for frame in stack.frames]
+        self._star_shares = self._sharp
         self._typical = self._first_guess()
+        self.numbers = np.zeros(0)
         for _ in range(2):
-            self._place_stars(self._typical)
+            self._smear_stars()
             self._fit()
             self._measure_condition()
-        self._place_stars(self._typical)
+        self._smear_stars()
         self._fit()
         self.cells = self._raster_of_cells()
         """The unknown light."""
         self._fit(self.cells)
         self._learn_noise()
-        del self._star_changes  # they fill much memory, and the search does not need them
+        # They fill much memory, and the search does not need them.
+        del self._sharp, self._star_changes, self._halos, self._glow
         self._calm = self._at_places(self.rest)
 
-    def _place_stars(self, light: NDArray[np.float64]) -> None:
-        """Calculate which pixels get light from which star, in the condition known so far."""
+    def _place_stars(self) -> list[csc_matrix]:
+        """Return which pixels get light from which star, and how it changes with the condition."""
         stack = self.stack
-        shares = []
-        for frame, places, condition in zip(
-            stack.frames, self._star_places, self.condition, strict=True
-        ):
-            own, *changes = stack.shapes.changes(places + frame.corner)
-            own = own + np.einsum("c,cprk->prk", condition, np.stack([own, *changes]))
-            shares.append([own, *changes])
-        self._star_shares, *self._star_changes = stack.spread(self._star_places, shares)
-        self._star_shares = self._star_shares + stack.wide_light(self._star_places, light)
-        waves = np.array(
-            [f.nearest(p) for f, p in zip(stack.frames, self._star_places, strict=True)]
+        waves = [f.nearest(p) for f, p in zip(stack.frames, self._star_places, strict=True)]
+        self._star_bumps = self._curves.bumps(np.array(waves))
+        shares = [
+            stack.shapes.changes(places + frame.corner).astype(np.float32)
+            for frame, places in zip(stack.frames, self._star_places, strict=True)
+        ]
+        return stack.spread(self._star_places, shares)
+
+    def _smear_stars(self) -> None:
+        """Bring the stars into the condition of each image known so far, and add their halos."""
+        ways = [self._sharp, *self._star_changes]
+        image = self.stack.of_image(np.arange(len(self.stack)))[self._sharp.indices]
+        each_pixel = self.condition.astype(np.float32)[image]
+        light = self._sharp.data + sum(each_pixel[:, k] * way.data for k, way in enumerate(ways))
+        smeared = csc_matrix(
+            (light, self._sharp.indices, self._sharp.indptr), shape=self._sharp.shape
         )
-        self._star_bumps = self._curves.bumps(waves)
+        self._halos = self.stack.wide_light(self._star_places, self._typical)
+        self._star_shares = smeared + self._halos
 
     def _first_guess(self) -> NDArray[np.float64]:
         """Return the light of every star as if it were alone."""
@@ -227,7 +242,8 @@ class DetectorSky:
         amounts = np.tile(self._typical, (len(stack), 1))
         light, kept = np.zeros(len(stack.light)), stack.good
         stiffness = self._curves.stiffness()
-        numbers = None
+        glow = Waves(self._glow, free=3, usual=GLOW_CHANGE * stack.noise)
+        numbers = self.numbers
         for _ in range(2):
             height = np.maximum(np.median(np.abs(amounts), axis=0), stack.noise)
             usual = np.maximum(np.abs(amounts), 1e-3 * stack.noise)
@@ -240,15 +256,17 @@ class DetectorSky:
                     (self._star_shares, STAR_CHANGE),
                     (self._star_changes[0], STAR_SHIFT),
                     (self._star_changes[1], STAR_SHIFT),
+                    (self._halos, HALO_CHANGE),
                 )
             ]
-            slopes = Slopes([frame.wavelength.shape for frame in stack.frames])
-            blocks = [self.star_light, *self.star_changes, slopes]
+            blocks = [self.star_light, *self.star_changes, glow]
             self.model = Model([*blocks, cells] if cells else blocks)
             self.variance = stack.variance(light)
             self.weights = np.where(kept, 1 / self.variance, 0)
             self.model.prepare(self.weights)
             right_side = self.model.back(self.weights * stack.light)
+            # Begin with the last fit. The unknown light is new in the last one.
+            numbers = np.pad(numbers, (0, self.model.size - len(numbers)))
             self.numbers = numbers = self.model.solve(right_side, numbers)
             light = self.model.light(numbers)
             amounts = self.star_light.amounts(numbers[self.model.parts[0]])
@@ -267,7 +285,8 @@ class DetectorSky:
         light = self.amounts.ravel().astype(np.float32)
         ways = np.stack([m @ light for m in (self._star_shares, *self._star_changes)], axis=-1)
         ways = ways.astype(float)
-        rest = stack.light - self.model.light(self.numbers, without=(1, 2, 3))
+        changes = range(1, 1 + len(self.star_changes))
+        rest = stack.light - self.model.light(self.numbers, without=changes)
         variance = stack.variance(ways[:, 0]) + (0.02 * ways[:, 0]) ** 2
         useful = stack.good & (ways[:, 0] > 0.3 * stack.noise)
         for k, frame in enumerate(stack.frames):

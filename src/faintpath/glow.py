@@ -60,6 +60,28 @@ def sky_glow(exposure: Exposure) -> NDArray[np.float32]:
     return (model @ _robust_fit(model, values, weights, stiff)).reshape(height, width).astype("f4")
 
 
+def glow_waves(wavelength: NDArray[np.floating]) -> NDArray[np.float32]:
+    """Return what can be left of the glow in an image, as one column of pixels for each number.
+
+    `sky_glow` looks at one image alone. In a crowded field it cannot know which part of the light
+    comes from the glow and which from thousands of faint stars. A fit of all images can, and there
+    these columns correct the glow. The first three are a level and two slopes. The others are the
+    bumps of the curve along the wavelength, the same as in `sky_glow`, and the bumps with a height
+    that changes across the columns.
+
+    Parameters
+    ----------
+    wavelength
+        In µm, for every pixel of the image.
+    """
+    height, width = wavelength.shape
+    step = np.median(np.abs(np.diff(wavelength.astype(float), axis=0)))
+    curve = _splines((wavelength / step).ravel().astype(float), KNOTS, 3).toarray()
+    down = np.repeat(np.linspace(-1, 1, height), width)[:, None]
+    right = np.tile(np.linspace(-1, 1, width), height)[:, None]
+    return np.hstack([np.ones_like(down), down, right, curve, curve * right]).astype(np.float32)
+
+
 def _splines(x: NDArray[np.float64], distance: float, degree: int) -> csr_array:
     """Return smooth bumps with knots at about equal distances, one column for each bump."""
     low, high = x.min(), x.max()

@@ -6,7 +6,7 @@ from conftest import photo, wavelength_table
 
 from faintpath.exposure import Exposure
 from faintpath.flags import Flag
-from faintpath.glow import sky_glow, unevenness
+from faintpath.glow import glow_waves, sky_glow, unevenness
 
 NOISE = 0.01
 
@@ -103,3 +103,21 @@ def test_unevenness_is_unknown_when_stars_cover_everything():
     crowded = replace(exposure, flags=np.full_like(exposure.flags, Flag.SOURCE))
 
     assert np.isnan(unevenness(crowded, sky_glow(crowded)))
+
+
+def test_the_waves_can_follow_a_band_of_light():
+    height, width = 120, 90
+    rows, columns = np.mgrid[0:height, 0:width]
+    wavelength = 1 + 0.002 * rows + 1e-5 * columns
+    band = np.exp(-(((rows - 50) / 25) ** 2)) * (1 + columns / width)
+
+    waves = glow_waves(wavelength.astype(np.float32))
+
+    assert waves.shape[0] == height * width
+    np.testing.assert_allclose(waves[:, 0], 1)
+    for k, away in ((1, rows / (height - 1)), (2, columns / (width - 1))):
+        np.testing.assert_allclose(waves[:, k], 2 * away.ravel() - 1, atol=1e-6)
+    numbers = np.linalg.lstsq(waves.astype(float), band.ravel(), rcond=None)[0]
+    assert np.abs(waves @ numbers - band.ravel()).max() < 0.02
+    slopes = np.linalg.lstsq(waves[:, :3].astype(float), band.ravel(), rcond=None)[0]
+    assert np.abs(waves[:, :3] @ slopes - band.ravel()).max() > 0.5

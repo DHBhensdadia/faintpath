@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, place, planted
+from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, halo, place, planted
 from conftest import VISIT
 
 from faintpath.field import Piece
@@ -102,6 +102,39 @@ def test_unknown_fixed_light_disappears(sky: Sky):
     )
     assert without > 30
     assert abs(z[at(4, -7)]) < 5
+
+
+def test_a_rest_of_the_glow_disappears(sky: Sky):
+    """In crowded fields the glow of a single image is not known well."""
+    pieces = sky.images()
+    rows, columns = np.indices(pieces[0].glow.shape)
+    for k, piece in enumerate(pieces):
+        band = np.exp(-(((rows - 25 - 3 * (k % 10)) / 12) ** 2)) * (1 + columns / 80)
+        wrong = (piece.glow + (-1) ** k * 0.02 * band).astype(np.float32)
+        pieces[k] = replace(piece, glow=wrong)
+
+    part = only_part(fit(pieces, sky))
+
+    rest = (part.rest / np.sqrt(part.variance))[part.stack.good]
+    assert np.std(rest) == pytest.approx(1, abs=0.05)
+
+
+def test_the_halo_of_a_star_may_differ_from_image_to_image(sky: Sky):
+    bright = sky.add(2, -3, 3000)
+    pieces = bright.images()
+    for k, piece in enumerate(pieces):
+        exposure = piece.exposure
+        star = exposure.pixel(bright.ra[-1:], bright.dec[-1:])[0]
+        rows, columns, shares = halo().light(star, exposure.image.shape)
+        image = exposure.image.copy()
+        image[rows, columns] += 3000 * 0.3 * np.cos(k) * shares
+        pieces[k] = replace(piece, exposure=replace(exposure, image=image))
+
+    part = only_part(fit(pieces, bright))
+
+    away = np.hypot(*(np.indices((40, 40)) - np.array(at(2, -3))[:, None, None]))
+    z = signal(*part.remaining({}))[(away > 5) & (away < 12)]
+    assert np.abs(z).max() < 4
 
 
 def test_a_bright_galaxy_disappears(sky: Sky):
@@ -234,8 +267,8 @@ def test_more_noise_than_expected_is_noticed(sky: Sky, calm: FixedSky):
 
     light, weight = part.remaining({})
     assert np.quantile(np.abs(light / np.sqrt(weight)), 0.683) == pytest.approx(1, abs=0.06)
-    assert np.median(part.factor[0]) == pytest.approx(1.4**2, rel=0.12)
-    # The model explains a part of the noise in a single image, so a little less remains.
+    # The model explains a part of the noise, so a little less remains than 1.4 and 4 times.
+    assert 1.25 < np.median(part.factor[0]) ** 0.5 < 1.45
     assert 3.3 < np.median(part.factor[12]) ** 0.5 < 4.2
     assert np.median(only_part(calm).factor) < 1.05
 
