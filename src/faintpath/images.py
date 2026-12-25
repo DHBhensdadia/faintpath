@@ -14,7 +14,7 @@ from faintpath.field import FieldImages, Piece, load_field
 from faintpath.marks import star_tables, whereabouts, world_table
 from faintpath.motion import dynamical_time
 from faintpath.options import add_place, between, find, say
-from faintpath.stars import DEPTHS, field_stars
+from faintpath.stars import DEPTHS, USUAL, field_stars
 from faintpath.visits import days, visits
 from faintpath.worlds import UnknownWorldError, known_world
 
@@ -41,10 +41,10 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         "--stars",
         type=between(5, DEPTHS[-1]),
         nargs="?",
-        const=DEPTHS[0],
+        const=USUAL,
         metavar="FAINTEST",
         help="also store where the stars of Gaia are in every image, down to a G magnitude "
-        f"(default: {DEPTHS[0]:g})",
+        f"(default: {USUAL:g})",
     )
     images.add_argument(
         "--worlds",

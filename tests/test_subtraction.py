@@ -29,6 +29,7 @@ def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     glow = {piece.exposure.name: piece.glow for piece in SKY.images()}
     monkeypatch.setattr("faintpath.subtraction.sky_glow", lambda e: glow[e.name])
     monkeypatch.setattr("faintpath.subtraction.field_stars", lambda *_: (SKY.stars(), None))
+    monkeypatch.setattr("faintpath.subtraction.bright_stars", lambda _: SKY.stars())
 
 
 def split(pieces: list[Piece]) -> tuple[list[Exposure], list[Exposure]]:

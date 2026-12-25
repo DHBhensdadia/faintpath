@@ -3,12 +3,13 @@
 import argparse
 import time
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
 
 from faintpath.archive import ArchiveError, ImageEntry
+from faintpath.copies import bright_stars, without_copies
 from faintpath.exposure import Exposure
 from faintpath.field import load_field
 from faintpath.fixedsky import FixedSky
@@ -123,13 +124,18 @@ def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Stu
             say(f"not loaded: {name}: {reason}")
         started = time.monotonic()
         stars = field_stars(wide, FAINTEST)[0]
+        exposures = without_copies([p.exposure for p in images.pieces], bright_stars(wide))
+        marked = [
+            replace(piece, exposure=exposure)
+            for piece, exposure in zip(images.pieces, exposures, strict=True)
+        ]
         for searched in own:
-            pieces = [p for p in images.pieces if p.exposure.name in searched | others]
+            pieces = [p for p in marked if p.exposure.name in searched | others]
             sky = FixedSky.fit(field, pieces, searched, stars, say)
             for detector, reason in sky.skipped.items():
                 say(f"detector {detector} is left out: {reason}")
-            exposures = [piece.exposure for piece in pieces if piece.exposure.name in searched]
-            yield Study(field, sky, exposures, when, not images.failed, started)
+            shown = [piece.exposure for piece in pieces if piece.exposure.name in searched]
+            yield Study(field, sky, shown, when, not images.failed, started)
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         raise NoStudyError(1) from problem

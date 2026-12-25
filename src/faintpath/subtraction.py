@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from faintpath.copies import bright_stars, without_copies
 from faintpath.engine import Candidate
 from faintpath.exposure import Exposure
 from faintpath.field import Piece
@@ -70,7 +71,8 @@ class SubtractionSearch:
         distances: tuple[float, float],
     ) -> None:
         """Explain the fixed sky."""
-        pieces = [Piece(e, sky_glow(e), np.nan) for e in (*searched, *others)]
+        exposures = without_copies([*searched, *others], bright_stars(field))
+        pieces = [Piece(e, sky_glow(e), np.nan) for e in exposures]
         stars, _ = field_stars(field, FAINTEST)
         self.sky = FixedSky.fit(field, pieces, {e.name for e in searched}, stars)
         self.search = OrbitSearch(field, STEP, *distances)

@@ -130,6 +130,7 @@ source_modules = [
     "faintpath.calibration",
     "faintpath.catalogues",
     "faintpath.completeness",
+    "faintpath.copies",
     "faintpath.engine",
     "faintpath.environment",
     "faintpath.exposure",
