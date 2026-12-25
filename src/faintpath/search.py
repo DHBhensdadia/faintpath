@@ -116,10 +116,11 @@ def execute(options: argparse.Namespace) -> int:
     search = OrbitSearch(
         place.field, STEP, nearest, farthest, min(PROCESSES, os.process_cpu_count() or 1)
     )
-    found = search(light, weight, views)
+    detectors = np.array([exposure.detector for exposure in searched])
+    found = search(light, weight, views, detectors)
     say(f"searched in {time.monotonic() - started:.0f} s")
     chance = []
-    for signal in search.chance(light, weight, views, found, EMPTY):
+    for signal in search.chance(light, weight, views, detectors, found, EMPTY):
         chance.append(signal)
         say(f"\r{len(chance)} of {EMPTY} searches with mixed-up times", end="")
     say(f", {time.monotonic() - started:.0f} s")
