@@ -13,12 +13,15 @@ from faintpath.field import Piece
 from faintpath.halo import Halo
 from faintpath.light import GROWTH, NOISE_FACTOR
 from faintpath.motion import Viewpoints
-from faintpath.shapes import REACH, WINDOW, StarShapes
+from faintpath.shapes import REACH, OneShape, StarShapes
 from faintpath.square import SquareField
 
 PIXEL = 6.15
-"""Distance between two places of the raster in arcseconds: about one pixel."""
-MARGIN = 4
+"""About the width of a pixel in arcseconds."""
+STEP = PIXEL / 2
+"""Distance between two places of the raster in arcseconds. With a whole pixel, a planet between two
+places would lose up to a third of its signal."""
+MARGIN = 8
 """Places outside of the field on each side. Light from there also falls into the field."""
 FEWEST = 2 * REACH + 1
 """Rows and columns that an image has to show."""
@@ -35,6 +38,10 @@ class Frame:
     """Its pixels in the long list."""
     wavelength: NDArray[np.float32]
     """In µm, for every pixel."""
+    shape: OneShape
+    """What a star in the field looks like."""
+    raster: NDArray[np.float32]
+    """Row and column of every place of the raster."""
 
     @property
     def corner(self) -> NDArray[np.int64]:
@@ -46,6 +53,15 @@ class Frame:
         limits = np.array(self.wavelength.shape) - 1
         rows, columns = np.clip(np.rint(places).astype(int), 0, limits).T
         return self.wavelength[rows, columns]
+
+
+def places_across(field: SquareField) -> int:
+    """Return how many places of the raster are in a row of the field.
+
+    Every second one, beginning with the first, is a place of the raster with whole pixels.
+    """
+    pixels = round(field.size / PIXEL)
+    return 2 * pixels - pixels % 2
 
 
 class Stack:
@@ -69,15 +85,15 @@ class Stack:
         self.detector = pieces[0].exposure.detector
         self.shapes = StarShapes.of(pieces[0].exposure)
         self.halo = Halo.of(self.detector)
-        self.sky = field.raster(PIXEL, MARGIN)
-        self.side = len(self.sky[0])
-        half = (self.side - 1) / 2 * PIXEL
-        middle = (self.side // 2) * PIXEL
+        self.side = places_across(field) + 2 * MARGIN
+        self.sky = field.raster(STEP, self.side)
+        half = (self.side - 1) / 2 * STEP
+        middle = (self.side // 2) * STEP
         growth = GROWTH[self.detector]
         frames, light, quiet, good, start = [], [], [], [], 0
         for piece in pieces:
             exposure = piece.exposure
-            places = exposure.pixel(*(part.ravel() for part in self.sky))
+            places = _near(exposure.pixel(*(part.ravel() for part in self.sky)))
             first = np.maximum(np.floor(places.min(0)).astype(int) - 1, 0)
             end = np.minimum(np.ceil(places.max(0)).astype(int) + 2, exposure.image.shape)
             if np.any(end - first < FEWEST):
@@ -97,7 +113,10 @@ class Stack:
             usual = np.nanmedian(variance)
             pixels = slice(start, start + measured.size)
             wavelength = exact_wavelengths(here)[..., 0]
-            frames.append(Frame(here, exposure.name in searched, pixels, wavelength))
+            shape = self.shapes.at(places.mean(axis=0) + np.array([exposure.row, exposure.column]))
+            raster = (places - first).astype(np.float32)
+            own = exposure.name in searched
+            frames.append(Frame(here, own, pixels, wavelength, shape, raster))
             light.append(measured.ravel())
             quiet.append(np.where(known, np.maximum(variance, usual / 2), usual).ravel())
             good.append(known.ravel())
@@ -127,8 +146,37 @@ class Stack:
         """Return the variance of every pixel if this light falls on it."""
         return self.quiet + GROWTH[self.detector] * np.maximum(light, 0)
 
+    def points(
+        self, numbers: NDArray[np.intp], images: Sequence[int], reach: int = REACH
+    ) -> tuple[csc_matrix, NDArray[np.float32]]:
+        """Return the matrix of points at some places of the raster, and the wavelengths there.
+
+        Parameters
+        ----------
+        numbers
+            The places, counted row by row.
+        images
+            Numbers of the images. The matrix has a column for every point in each of them, first
+            all of the first image. The wavelengths have a row for each image.
+        reach
+            Pixels on each side of a point that count.
+        """
+        frames = [self.frames[k] for k in images]
+        places = [frame.raster[numbers].astype(float) for frame in frames]
+        inner = slice(REACH - reach, REACH + reach + 1)
+        shares = (
+            f.shape.shares(p + f.corner)[None, :, inner, inner]
+            for f, p in zip(frames, places, strict=True)
+        )
+        waves = np.array([f.nearest(p) for f, p in zip(frames, places, strict=True)])
+        return self.spread(places, shares, images, reach)[0], waves
+
     def spread(
-        self, places: Sequence[NDArray[np.float64]], shares: Iterable[Sequence[NDArray] | NDArray]
+        self,
+        places: Sequence[NDArray[np.float64]],
+        shares: Iterable[Sequence[NDArray] | NDArray],
+        images: Sequence[int] | None = None,
+        reach: int = REACH,
     ) -> list[csc_matrix]:
         """Return the matrices that turn the light of points into the light of pixels.
 
@@ -143,18 +191,27 @@ class Stack:
             For each image some sets of shares, with the axes set, point, row and column. Each set
             gives one matrix. They are used one after the other, so they never need to be in the
             memory together.
+        images
+            Numbers of these images, if they are not all.
+        reach
+            Pixels on each side of a point that have a share.
         """
+        frames = self.frames if images is None else [self.frames[k] for k in images]
         # First find out how many pixels there are. Then no list needs to be copied into a longer one.
-        windows = [
-            self._window(frame, place) for frame, place in zip(self.frames, places, strict=True)
+        counts = [
+            np.prod([inside.sum(axis=1) for _, inside in _window(*each, reach)], axis=0)
+            for each in zip(frames, places, strict=True)
         ]
-        counts = np.concatenate([inside.sum(axis=(1, 2)) for _, inside in windows])
-        limits = np.append(0, np.cumsum(counts)).astype(np.int32)
+        limits = np.append(0, np.cumsum(np.concatenate(counts))).astype(np.int32)
         indices = np.empty(limits[-1], np.int32)
         values: list[NDArray[np.float32]] = []
         start = 0
-        for (pixels, inside), share in zip(windows, shares, strict=True):
+        for frame, place, share in zip(frames, places, shares, strict=True):
             values = values or [np.empty(limits[-1], np.float32) for _ in share]
+            (rows, down), (columns, right) = _window(frame, place, reach)
+            inside = down[:, :, None] & right[:, None, :]
+            width = frame.wavelength.shape[1]
+            pixels = frame.pixels.start + rows[:, :, None] * width + columns[:, None, :]
             own = slice(start, start + int(inside.sum()))
             indices[own] = pixels[inside]
             for one, part in zip(values, share, strict=True):
@@ -163,18 +220,6 @@ class Stack:
         shape = len(self.light), len(limits) - 1
         return [csc_matrix((one, indices, limits), shape=shape) for one in values]
 
-    def _window(
-        self, frame: Frame, places: NDArray[np.float64]
-    ) -> tuple[NDArray[np.int32], NDArray[np.bool_]]:
-        """Return the pixels around each place in an image, and which of them exist."""
-        height, width = frame.wavelength.shape
-        # Round on the detector, as the star shapes do.
-        middle = np.rint(places + frame.corner).astype(int) - frame.corner
-        down, right = middle[:, 0, None] + WINDOW, middle[:, 1, None] + WINDOW
-        rows, columns = (down >= 0) & (down < height), (right >= 0) & (right < width)
-        pixels = frame.pixels.start + down[:, :, None] * width + right[:, None, :]
-        return pixels.astype(np.int32), rows[:, :, None] & columns[:, None, :]
-
     def places(
         self, ra: NDArray[np.float64], dec: NDArray[np.float64]
     ) -> list[NDArray[np.float64]]:
@@ -182,12 +227,8 @@ class Stack:
 
         The axes are point and image. Points that no image can show get a place far outside.
         """
-        far = -1000.0
         return [
-            np.clip(
-                np.nan_to_num(frame.exposure.pixel(ra[:, k], dec[:, k]), nan=far), far, -9 * far
-            )
-            for k, frame in enumerate(self.frames)
+            _near(frame.exposure.pixel(ra[:, k], dec[:, k])) for k, frame in enumerate(self.frames)
         ]
 
     def wide_light(
@@ -218,3 +259,20 @@ class Stack:
         found = (np.concatenate(part) for part in (values, rows, columns))
         data, down, right = found
         return csc_matrix((data, (down.astype(np.int32), right.astype(np.int32))), shape=shape)
+
+
+def _near(places: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Return the same places, but those that an image can never show get one that is far outside."""
+    far = -1000.0
+    return np.clip(np.nan_to_num(places, nan=far), far, -9 * far)
+
+
+def _window(
+    frame: Frame, places: NDArray[np.float64], reach: int
+) -> list[tuple[NDArray[np.int64], NDArray[np.bool_]]]:
+    """Return the rows and the columns around each place in an image, and which of them exist."""
+    # Round on the detector, as the star shapes do.
+    middle = np.rint(places + frame.corner).astype(np.int64) - frame.corner
+    near = middle[:, :, None] + np.arange(-reach, reach + 1)
+    each = zip(near.transpose(1, 0, 2), frame.wavelength.shape, strict=True)
+    return [(numbers, (numbers >= 0) & (numbers < size)) for numbers, size in each]

@@ -7,7 +7,7 @@ from conftest import DEC, RA
 
 from faintpath.light import GROWTH, NOISE_FACTOR
 from faintpath.square import SquareField
-from faintpath.stack import MARGIN, Stack
+from faintpath.stack import MARGIN, STEP, Stack
 
 pytestmark = pytest.mark.usefixtures("artificial")
 
@@ -44,7 +44,7 @@ def test_light_lands_in_the_right_pixels():
 def test_only_pixels_of_the_field_count():
     stack = Stack(FIELD, Sky.random(5).images(), SEARCHED)
 
-    half = FIELD.size / 2 + MARGIN * PIXEL
+    half = FIELD.size / 2 + MARGIN * STEP
     for frame in stack.frames:
         places = np.argwhere(np.ones(frame.wavelength.shape, bool)).astype(float)
         north, west = FIELD.offsets(*frame.exposure.position(places))
@@ -52,7 +52,7 @@ def test_only_pixels_of_the_field_count():
         good = stack.good[frame.pixels]
         assert good[away < half - PIXEL].all()
         assert not good[away > half + PIXEL].any()
-    assert stack.side == 40 + 2 * MARGIN
+    assert stack.side == 80 + 2 * MARGIN
     assert len(stack) == len(TIMES)
     assert stack.searched.tolist() == [True] * 8 + [False] * 14
 

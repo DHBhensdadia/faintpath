@@ -3,7 +3,8 @@
 All images of a detector are explained together, in their original pixels, by
 
 - the stars of Gaia, each with a smooth spectrum, and small changes from image to image,
-- a raster of unknown faint light, for the many galaxies and red stars that Gaia does not know,
+- a raster of unknown faint light, for the many galaxies and red stars that Gaia does not know, with
+  more points around those that are bright,
 - the rest of the sky glow in each image, as a curve along the wavelength,
 - the condition of each image: how much it is shifted, smeared, and brighter than the others.
   This is measured with all of its stars.
@@ -23,7 +24,7 @@ from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.ndimage import binary_dilation, gaussian_filter, minimum_filter
+from scipy.ndimage import binary_dilation, minimum_filter
 from scipy.sparse import csc_matrix
 
 from faintpath.blocks import Changes, Model, Spectra, Waves, squares
@@ -31,9 +32,10 @@ from faintpath.exposure import Exposure
 from faintpath.field import Piece
 from faintpath.glow import glow_waves
 from faintpath.light import TO_MICROJANSKY
+from faintpath.noise import around, middle_of_images, noise_of_images, noise_of_visits
 from faintpath.spectra import Curves
 from faintpath.square import SquareField
-from faintpath.stack import MARGIN, PIXEL, Stack
+from faintpath.stack import MARGIN, STEP, Stack, places_across
 from faintpath.stars import Stars
 from faintpath.visits import visits
 
@@ -66,30 +68,18 @@ GIVE = 2.0
 """How much more unknown light is allowed at a place than was seen there in other visits."""
 NEAR = 5
 """Pixels around a place whose light can reach it."""
-AROUND = 0.8
-"""Width in pixels over which places learn from their neighbours."""
-FEW = 10.0
-"""The learned noise begins with this many images that only show noise."""
-USUAL_REST = 1.15
-"""Learned noise below this level is not significant."""
-MOST_REST = 30.0
-"""A place in one image counts at most like one with this signal in σ ..."""
-MOST_TIMES = 10.0
-"""... or this many times more than the usual image of the same place, if that is more."""
-FEW_VISITS = 2.0
-"""The learned noise of whole visits begins with this many visits that only show noise."""
-USUAL_VISIT = 1.4
-"""Learned noise of whole visits below this level is not significant."""
-MIDDLE = 0.455
-"""Half of all squares of pure noise are below this value, in σ²."""
-MIDDLE_AROUND = 0.6
-"""The same for averages of a place and its neighbours in a few visits."""
+BRIGHT = 5.0
+"""Places with this signal in σ in other visits get a point of their own. Otherwise only every second
+one has a point, and a galaxy between them would leave a rest that looks like something new."""
+CLOSE = 2
+"""Pixels on each side of a place that say how much light is there. Farther away, a star has less than
+0.1 % of its signal."""
+INSIDE = np.s_[MARGIN:-MARGIN, MARGIN:-MARGIN]
+"""The places of the raster that are inside of the field."""
 MOST = 4.0
 """Most signal in σ that one image may add at one place. Cosmic rays and streaks go far beyond."""
 ENOUGH = 0.02
 """A place needs this share of the usual weight to count as seen."""
-WHOLE = 0.2
-"""A place needs this share of the usual weight of a visit to say something about it."""
 
 
 @dataclass(frozen=True)
@@ -143,12 +133,13 @@ class DetectorSky:
             self._measure_condition()
             self._smear_stars()
             self._fit()
-        self.cells = self._raster_of_cells()
+        del self._sharp, self._star_changes[2:]  # they fill much memory
+        self.cells = self._unknown_points()
         """The unknown light."""
         self._fit(self.cells, USUAL if clear else EXACT)
         self._learn_noise()
-        # They fill much memory, and the search does not need them.
-        del self._sharp, self._star_changes, self._halos, self._glow
+        # The search does not need them.
+        del self._star_changes, self._halos, self._glow
         self._calm = self._at_places(self.rest)
 
     def _place_stars(self) -> list[csc_matrix]:
@@ -184,66 +175,77 @@ class DetectorSky:
         light = np.sum(light.reshape(weight.shape), 0) / np.maximum(weight.sum(0), 1e-9)
         return np.maximum(light, stack.noise)
 
-    def _raster_of_cells(self) -> Spectra:
-        """Return points at all places of the raster, with as much light as other visits show."""
+    def _unknown_points(self) -> Spectra:
+        """Return points for unknown light, with as much light as other visits show."""
         stack = self.stack
-        ra, dec = (np.repeat(part.reshape(-1, 1), len(stack), axis=1) for part in stack.sky)
-        places = stack.places(ra, dec)
-        shares = (
-            stack.shapes.at(p.mean(0) + f.corner).shares(p + f.corner)[None]
-            for f, p in zip(stack.frames, places, strict=True)
-        )
-        matrix = stack.spread(places, shares)[0]
+        usual, bright = self._unknown_light()
+        bright[::2, ::2] = True
+        self.places = np.flatnonzero(bright)
+        """The places of the raster with a point."""
+        matrix, waves = stack.points(self.places, range(len(stack)))
         table = stack.frames[0].exposure.wavelengths[..., 0]
         curves = Curves(float(table.min()), float(table.max()), CELL_NUMBERS)
-        waves = np.array([f.nearest(p) for f, p in zip(stack.frames, places, strict=True)])
         stiffness = curves.stiffness(broad=CELL_COLOUR, fine=0)
-        size = self._unknown_light(matrix)
-        return Spectra(matrix, curves.bumps(waves), stiffness / size[:, None, None])
+        return Spectra(
+            matrix, curves.bumps(waves), stiffness / usual.ravel()[self.places, None, None]
+        )
 
-    def _unknown_light(self, cells: csc_matrix) -> NDArray[np.float64]:
-        """Return the usual square of the light at each place, seen in other visits."""
+    def _unknown_light(self) -> tuple[NDArray[np.float64], NDArray[np.bool_]]:
+        """Return the usual square of the light at each place, and which places are bright.
+
+        Both are seen in other visits.
+        """
         stack = self.stack
+        others = np.flatnonzero(~stack.searched).tolist()
         # Every pixel counts, also those that no star explains. They may show a galaxy.
-        light, weight = self._in_images(cells, np.where(stack.good, 1 / self.variance, 0))
-        light, weight = _agreeing(light[~stack.searched], weight[~stack.searched])
-        middle = self._inner()
-        usual = weight[middle][weight[middle] > 0]
+        sure = np.where(stack.good, 1 / self.variance, 0)
+        weighted = (sure * self.rest).astype(np.float32)
+        every = np.arange(stack.side**2)
+        light, weight = np.zeros((2, len(others), len(every)))
+        for n, k in enumerate(others):
+            matrix, _ = stack.points(every, [k], CLOSE)
+            light[n], weight[n] = matrix.T @ weighted, squares(matrix, sure, 1)
+        light, weight = (one.reshape(-1, stack.side, stack.side) for one in (light, weight))
+        shown = weight > 0
+        light, weight = _agreeing(light, weight)
+        usual = weight[INSIDE][weight[INSIDE] > 0]
         if not len(usual):
             raise ValueError("no other visit shows the field")
         weight = np.maximum(weight, 0.05 * np.median(usual))
+        bright = light / np.sqrt(weight) > BRIGHT
         light = light / weight
-        away = np.abs(light[middle] - np.median(light[middle]))
-        beyond = (1.4826 * np.median(away)) ** 2 - np.median(1 / weight[middle])
-        everywhere = max(beyond / self._overlap(cells), (0.05 * stack.noise) ** 2)
-        here = self._around(light**2 - 1 / weight) - 1 / weight
-        return everywhere + GIVE * np.maximum(here, 0)
+        away = np.abs(light[INSIDE] - np.median(light[INSIDE]))
+        beyond = (1.4826 * np.median(away)) ** 2 - np.median(1 / weight[INSIDE])
+        everywhere = max(beyond / self._overlap(shown, others), (0.05 * stack.noise) ** 2)
+        here = around(light**2 - 1 / weight) - 1 / weight
+        return everywhere + GIVE * np.maximum(here, 0), bright
 
-    def _overlap(self, cells: csc_matrix) -> float:
+    def _overlap(self, shown: NDArray[np.bool_], images: Sequence[int]) -> float:
         """Return how many times a place shows the unknown light, because it also sees neighbours.
 
         This is nearly the same everywhere, so one place is enough. An image may show only a part
         of the field, so we take the first one that shows a place with all of its neighbours.
+
+        Parameters
+        ----------
+        shown
+            Which places some images show.
+        images
+            The numbers of these images.
         """
-        stack, side = self.stack, self.stack.side
-        shown = squares(cells, np.ones(cells.shape[0]), len(stack)).reshape(-1, side, side) > 0
-        whole = minimum_filter(shown, (1, 2 * NEAR + 1, 2 * NEAR + 1), mode="constant", cval=0)
+        pixels = shown[:, ::2, ::2]
+        whole = minimum_filter(pixels, (1, 2 * NEAR + 1, 2 * NEAR + 1), mode="constant", cval=0)
         numbers = np.flatnonzero(whole.any(axis=(1, 2)))
         if not len(numbers):
             raise ValueError("every image shows only a small part of the field")
-        image = numbers[np.argmin(np.abs(numbers - len(stack) // 2))]
-        away = np.hypot(*(np.indices((side, side)) - side // 2))
-        centre = int(np.argmin(np.where(whole[image], away, np.inf)))
-        near = np.arange(-NEAR, NEAR + 1)
-        block = image * side**2 + centre + (near[:, None] * side + near).ravel()
-        both = (cells[:, block].T @ cells[:, [block[len(block) // 2]]]).toarray().ravel()
+        number = int(numbers[len(numbers) // 2])
+        away = np.hypot(*(np.indices(whole.shape[1:]) - self.stack.side // 4))
+        row, column = divmod(int(np.argmin(np.where(whole[number], away, np.inf))), whole.shape[2])
+        near = 2 * np.arange(-NEAR, NEAR + 1)
+        block = (2 * row + near[:, None]) * self.stack.side + 2 * column + near
+        matrix, _ = self.stack.points(block.ravel(), [images[number]])
+        both = (matrix.T @ matrix[:, [block.size // 2]]).toarray().ravel()
         return float(np.sum((both / both[len(both) // 2]) ** 2))
-
-    def _inner(self) -> NDArray[np.intp]:
-        """Return the numbers of the places inside of the field."""
-        side = self.stack.side
-        numbers = np.arange(side**2).reshape(side, side)
-        return numbers[MARGIN : side - MARGIN, MARGIN : side - MARGIN].ravel()
 
     def _fit(self, cells: Spectra | None = None, precision: float = USUAL) -> None:
         """Explain all images together. Pixels that nothing explains are left out."""
@@ -325,76 +327,32 @@ class DetectorSky:
         stack = self.stack
         # Here every pixel counts. A bright planet must not be lost as an outlier.
         self._sure = np.where(stack.good, 1 / self.variance, 0)
-        light, weight = self._in_images(self.cells.shares, self._sure)
-        seen = weight > ENOUGH * np.median(weight)
-        light, weight = np.where(seen, light, 0), np.where(seen, weight, 0)
-        if not seen[np.ix_(stack.searched, self._inner())].any():
+        weighted = (self._sure * self.rest).astype(np.float32)
+        every = np.arange(stack.side**2)
+        inside = every.reshape(stack.side, -1)[INSIDE].ravel()
+        self._points: dict[int, csc_matrix] = {}
+        """How the places of the field spread their light, for each image of the searched visit."""
+        light, weight = np.zeros((2, len(stack), stack.side**2))
+        for k, searched in enumerate(stack.searched.tolist()):
+            numbers = inside if searched else every
+            matrix, _ = stack.points(numbers, [k], CLOSE)
+            light[k, numbers] = matrix.T @ weighted
+            weight[k, numbers] = squares(matrix, self._sure, 1)
+            if searched:
+                self._points[k] = matrix
+        seen = weight > ENOUGH * np.median(weight[weight > 0])
+        if not seen[stack.searched].any():
             raise ValueError("the searched visit does not show the field")
-        factor = self._noise_of_images(light, weight)
-        self.factor = factor * self._noise_of_visits(light / factor, weight / factor)
-        self.weight = weight / self.factor
-
-    def _in_images(
-        self, cells: csc_matrix, weights: NDArray[np.float64]
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Return the light that remains at each place of each image, times its weight, and it."""
-        images = len(self.stack)
-        light = (cells.T @ (weights * self.rest).astype(np.float32)).reshape(images, -1)
-        return light.astype(float), squares(cells, weights, images).astype(float)
-
-    def _noise_of_images(
-        self, light: NDArray[np.float64], weight: NDArray[np.float64]
-    ) -> NDArray[np.float64]:
-        """Return how much larger the variance of single images is, for each of them and place."""
-        seen, others = weight > 0, ~self.stack.searched
-        square = light**2 / np.where(seen, weight, 1)
-        # Some images are worse than others, for example because of their glow.
-        width = np.array(
-            [np.median(s[k]) if k.any() else 0 for s, k in zip(square, seen, strict=True)]
+        light, weight = (
+            np.where(seen, one, 0).reshape(-1, stack.side, stack.side) for one in (light, weight)
         )
-        factor = np.maximum(1, width / np.median(width[width > 0]))[:, None] * np.ones_like(weight)
-        found, seen = (square / factor)[others], seen[others]
-        most = np.maximum(MOST_REST**2, MOST_TIMES / MIDDLE * _middle_of_images(found, seen))
-        rest, count = self._around(np.minimum(found, most).sum(0)), self._around(seen.sum(0))
-        more = np.maximum(1, (rest + FEW) / (count + FEW) / USUAL_REST)
-        usual = np.median((found / more)[seen])
-        return factor * more * max(1, usual / MIDDLE)
-
-    def _noise_of_visits(
-        self, light: NDArray[np.float64], weight: NDArray[np.float64]
-    ) -> NDArray[np.float64]:
-        """Return how much larger the variance of a whole visit is than its images say.
-
-        An error beside a star is often the same in all images of a visit. Then it does not get
-        smaller if they are added up. We compare the other visits only with each other: if the
-        model explains a part of a planet as fixed light, all of them become darker together, and
-        the planet would hide itself.
-        """
-        times = np.array([frame.exposure.mjd for frame in self.stack.frames])
-        sums = []
-        for images in visits(times):
-            if not self.stack.searched[images].any():
-                most = MOST * np.sqrt(weight[images])
-                own = np.clip(light[images], -most, most).sum(0), weight[images].sum(0)
-                shown = own[1] > WHOLE * np.median(own[1][own[1] > 0]) if own[1].any() else False
-                sums.append(np.where(shown, own, 0))
-        light, weight = np.stack(sums, axis=1)
-        middle = light.sum(0) / np.maximum(weight.sum(0), 1e-9)
-        rest = (light - middle * weight) ** 2 / np.where(weight > 0, weight, 1)
-        rest, count = self._around(rest.sum(0)), self._around((weight > 0).sum(0) - 1.0)
-        known = count > 0.5
-        if not known.any():
-            return np.ones_like(rest)
-        usual = np.median(rest[known] / count[known]) / MIDDLE_AROUND
-        count = np.maximum(count, 0)
-        return np.maximum(
-            1, (rest / max(1, usual) + FEW_VISITS) / (count + FEW_VISITS) / USUAL_VISIT
-        )
-
-    def _around(self, values: NDArray[np.floating]) -> NDArray[np.float64]:
-        """Average the values of neighbouring places."""
-        side = self.stack.side
-        return gaussian_filter(values.reshape(side, side).astype(float), AROUND).ravel()
+        factor = noise_of_images(light, weight, ~stack.searched)
+        light, weight = light / factor, weight / factor
+        most = MOST * np.sqrt(weight)
+        times = np.array([frame.exposure.mjd for frame in stack.frames])
+        others = [part for part in visits(times) if not stack.searched[part].any()]
+        more = noise_of_visits(np.clip(light, -most, most), weight, others)
+        self.factor, self.weight = factor * more, weight / more
 
     def remaining(
         self, changes: Mapping[int, NDArray[np.floating]]
@@ -435,11 +393,8 @@ class DetectorSky:
 
     def _weight_of_empty_sky(self) -> float:
         """Return 1 / variance of a point in the searched visit if the sky was empty."""
-        stack, middle = self.stack, self._inner()
-        weight = np.zeros(len(middle))
-        for k in np.flatnonzero(stack.searched).tolist():
-            own = _part(self.cells.shares, k * stack.side**2, (k + 1) * stack.side**2)
-            weight += squares(own, 1 / stack.quiet, 1)[0, middle]
+        each = [squares(own, 1 / self.stack.quiet, 1) for own in self._points.values()]
+        weight = np.sum(each, axis=0)
         # A visit may show only a part of the field.
         return float(np.median(weight[weight > 0]))
 
@@ -481,19 +436,15 @@ class DetectorSky:
 
         One image adds at most a signal of `most` σ.
         """
-        stack = self.stack
         weighted = (self._sure * light_of_pixels).astype(np.float32)
-        middle, shares = self._inner(), self.cells.shares
-        side = stack.side - 2 * MARGIN
         light, weight = [], []
-        for k in np.flatnonzero(stack.searched).tolist():
-            own = _part(shares, k * stack.side**2, (k + 1) * stack.side**2)
-            sure = self.weight[k, middle]
-            found = (own.T @ weighted)[middle] / self.factor[k, middle]
+        for k, points in self._points.items():
+            sure = self.weight[k][INSIDE]
+            found = (points.T @ weighted).reshape(sure.shape) / self.factor[k][INSIDE]
             if np.isfinite(most):
                 found = np.clip(found, -most * np.sqrt(sure), most * np.sqrt(sure))
-            light.append(found.reshape(side, side))
-            weight.append(sure.reshape(side, side))
+            light.append(found)
+            weight.append(sure)
         return np.array(light), np.array(weight)
 
     def _refit(self, change: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -501,12 +452,13 @@ class DetectorSky:
         stack = self.stack
         new = self.rest + change
         touched = (np.abs(change) > 0.02 * np.sqrt(self.variance)).astype(np.float32)
-        shape = stack.side, stack.side
 
         def reached(shares: csc_matrix) -> NDArray[np.float32]:
             return (abs(shares).T @ touched).reshape(len(stack), -1).max(axis=0)
 
-        near = binary_dilation(reached(self.cells.shares).reshape(shape) > 0, iterations=2)
+        near = np.zeros((stack.side, stack.side), bool)
+        near.flat[self.places] = reached(self.cells.shares) > 0
+        near = binary_dilation(near, iterations=4).ravel()[self.places]
         stars = np.flatnonzero(reached(self.star_light.shares) > 1e-3)
         known = [block.some(stars) for block in (self.star_light, *self.star_changes)]
         part = Model([*known, self.cells.some(np.flatnonzero(near))])
@@ -526,28 +478,9 @@ def _agreeing(
     """
     seen = weight > ENOUGH * np.median(weight)
     own = light / np.where(seen, weight, 1)
-    middle, noise = _middle_of_images(own, seen), 1 / np.sqrt(np.where(seen, weight, 1))
+    middle, noise = middle_of_images(own, seen), 1 / np.sqrt(np.where(seen, weight, 1))
     agree = seen & (np.abs(own - middle) < OUTLIER * noise + 0.5 * np.abs(middle))
     return np.where(agree, light, 0).sum(0), np.where(agree, weight, 0).sum(0)
-
-
-def _middle_of_images(values: NDArray[np.float64], seen: NDArray[np.bool_]) -> NDArray[np.float64]:
-    """Return the median of all images that show a place, or 0 if there is none."""
-    count = seen.sum(axis=0)
-    order = np.sort(np.where(seen, values, np.inf), axis=0)
-    low, high = (
-        np.take_along_axis(order, np.maximum(place, 0)[None], axis=0)[0]
-        for place in ((count - 1) // 2, count // 2)
-    )
-    return np.where(count > 0, (low + high) / 2, 0)
-
-
-def _part(matrix: csc_matrix, first: int, end: int) -> csc_matrix:
-    """Return some neighbouring columns of a matrix without copying them."""
-    limits = matrix.indptr[first : end + 1]
-    own = slice(limits[0], limits[-1])
-    values = matrix.data[own], matrix.indices[own], limits - limits[0]
-    return csc_matrix(values, shape=(matrix.shape[0], end - first), copy=False)
 
 
 class FixedSky:
@@ -667,9 +600,9 @@ class FixedSky:
             Its place in each of them.
         """
         field = self.parts[0].stack.field
-        side = round(field.size / PIXEL)
+        side = places_across(field)
         north, west = field.offsets(ra, dec)
-        rows, columns = (np.rint(away / PIXEL).astype(int) + side // 2 for away in (north, west))
+        rows, columns = (np.rint(away / STEP).astype(int) + side // 2 for away in (north, west))
         changes = self._changes(exposures)
         kept = added = 0.0
         for part in self.parts:
@@ -701,6 +634,6 @@ class FixedSky:
 
 def near_stars(stars: Stars, field: SquareField) -> Stars:
     """Return the stars whose light can fall into a field."""
-    half = field.size / 2 + (MARGIN + 3) * PIXEL
+    half = field.size / 2 + (MARGIN + 6) * STEP
     north, west = field.offsets(stars.ra, stars.dec)
     return stars[(np.abs(north) < half) & (np.abs(west) < half)]

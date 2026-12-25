@@ -28,9 +28,7 @@ class SquareField:
         x, y, z = np.cos(up) * np.cos(side), np.sin(side), np.sin(up) * np.cos(side)
         return self.ra + np.degrees(np.arctan2(y, x)), np.degrees(np.arcsin(z))
 
-    def raster(
-        self, step: float, margin: int = 0
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    def raster(self, step: float, side: int) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Return right ascensions and declinations of a raster with one of its points in the middle.
 
         Rows go to the north and columns to the west, so that a picture with the first row at the
@@ -40,17 +38,21 @@ class SquareField:
         ----------
         step
             Distance between two points in arcseconds.
-        margin
-            Points outside of the field on each side.
+        side
+            Points in a row. The one with the number side // 2 is in the middle of the field.
         """
-        side = round(self.size / step) + 2 * margin
-        steps = np.radians((np.arange(side) - side // 2) * step / 3600)
-        north, west = np.meshgrid(steps, steps, indexing="ij")
-        dec = np.radians(self.dec)
-        forward = np.cos(dec) - north * np.sin(dec)
-        up = np.sin(dec) + north * np.cos(dec)
-        ra = self.ra - np.degrees(np.arctan2(west, forward))
-        return ra % 360, np.degrees(np.arctan2(up, np.hypot(west, forward)))
+        steps = step * (np.arange(side, dtype=float) - side // 2)
+        return self.places(np.repeat(steps[:, None], side, 1), np.repeat(steps[None], side, 0))
+
+    def places(
+        self, north: NDArray[np.float64], west: NDArray[np.float64]
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Return right ascensions and declinations. The reverse of `offsets`."""
+        up, side, dec = np.radians(north / 3600), np.radians(west / 3600), np.radians(self.dec)
+        forward = np.cos(dec) - up * np.sin(dec)
+        high = np.sin(dec) + up * np.cos(dec)
+        ra = self.ra - np.degrees(np.arctan2(side, forward))
+        return ra % 360, np.degrees(np.arctan2(high, np.hypot(side, forward)))
 
     def offsets(
         self, ra: NDArray[np.float64], dec: NDArray[np.float64]

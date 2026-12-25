@@ -144,6 +144,7 @@ source_modules = [
     "faintpath.marks",
     "faintpath.measurement",
     "faintpath.motion",
+    "faintpath.noise",
     "faintpath.options",
     "faintpath.orbits",
     "faintpath.pictures",

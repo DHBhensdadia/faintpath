@@ -44,8 +44,15 @@ class Block(Protocol):
 
 def squares(matrix: csc_matrix, weights: Values, images: int) -> Values:
     """Return the sum of weight times share² for every image and point."""
-    power = csc_matrix((matrix.data**2, matrix.indices, matrix.indptr), shape=matrix.shape)
-    return (power.T @ weights.astype(np.float32)).reshape(images, -1)
+    weights = weights.astype(np.float32)
+    points = matrix.shape[1] // images
+    found = np.empty((images, points), np.float32)
+    for k in range(images):  # one after the other, so that no second large matrix is needed
+        limits = matrix.indptr[k * points : (k + 1) * points + 1]
+        own = slice(limits[0], limits[-1])
+        parts = matrix.data[own] ** 2, matrix.indices[own], limits - limits[0]
+        found[k] = csc_matrix(parts, shape=(matrix.shape[0], points)).T @ weights
+    return found
 
 
 class Spectra:

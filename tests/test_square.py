@@ -33,7 +33,7 @@ def test_a_point_is_a_field_without_size():
 def test_the_raster_and_the_offsets_belong_together(dec: float):
     field = SquareField(12, dec, 600)
 
-    north, west = field.offsets(*field.raster(5, margin=3))
+    north, west = field.offsets(*field.raster(5, 126))
 
     steps = (np.arange(126) - 63) * 5.0
     np.testing.assert_allclose(north, np.repeat(steps[:, None], 126, axis=1), atol=1e-6)

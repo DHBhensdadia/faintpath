@@ -55,7 +55,7 @@ def test_stars_disappear(archive, tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "Visit 1 of 2: 2023-02-21 to 2023-02-28, 8 of 22 images" in text
     row = text.splitlines()[2].split()
     assert row[:3] == ["1", "22", "48"]  # two stars are too far outside
-    assert float(row[5]) == pytest.approx(1, abs=0.05)
+    assert 0.93 < float(row[5]) < 1.01
     assert row[7] == "0.00"
     assert 1 < float(row[9]) < 20  # the surroundings of the brightest stars
     assert "A faint planet loses" in text
@@ -87,7 +87,7 @@ def test_the_light_of_a_point_has_the_right_size():
     (picture,) = fixed.pictures()
 
     expected = 0.5 * PIXEL**2 * 23.504  # 1 MJy/sr is 23.504 µJy on a square arcsecond
-    assert picture.before[22, 23] == pytest.approx(expected, rel=0.05)
+    assert picture.before[44, 46] == pytest.approx(expected, rel=0.05)
 
 
 def picture(noise: np.ndarray, quiet: float) -> SkyPicture:
