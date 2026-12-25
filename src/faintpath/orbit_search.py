@@ -57,6 +57,8 @@ OWN = 18.0
 """Light this close to a candidate belongs to it, in arcseconds."""
 SAMPLES = 100
 """Orbits on which the noise is measured."""
+FEWEST = 100
+"""Places that an orbit needs for a measurement of the noise."""
 STRONG = 7.0
 """Signal in σ that chance never reaches."""
 LONG = 3000
@@ -121,7 +123,10 @@ class Ground:
             higher = light > own
             own[higher], number[higher] = light[higher], orbit
             if orbit % every == 0:
-                noise.append(1.4826 * float(np.median(np.abs(light[::2, ::2]))))
+                # Where a path leaves the field there is little light, and that is not calm sky.
+                shown = light[::2, ::2][weight[::2, ::2] > 1.001 * np.sqrt(self.least)]
+                if shown.size > FEWEST:
+                    noise.append(1.4826 * float(np.median(np.abs(shown))))
         return best, which, noise
 
     def measure(self, bodies: Table) -> tuple[Table, Table]:
@@ -363,7 +368,8 @@ class OrbitSearch:
         for own, (other, number, _) in zip(parts[1:], each[1:], strict=True):
             higher = other > best
             best[higher], which[higher] = other[higher], own[number[higher]]
-        return best, which, float(np.median(np.concatenate([noise for _, _, noise in each])))
+        noise = [width for _, _, own in each for width in own]
+        return best, which, float(np.median(noise)) if noise else 1.0
 
 
 def _mixed(job: tuple[OrbitSearch, Maps, Maps, Viewpoints, int]) -> float:

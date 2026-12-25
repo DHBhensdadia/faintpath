@@ -192,9 +192,9 @@ The four best known dwarf planets, each in a field of 8 to 10 arcminutes, search
 
 | World | Signal | Off by | Distance, 68 % range | True distance |
 |---|---|---|---|---|
-| Pluto | 28.6 σ | 0.9″ | 36.1 AU (35.6 to 36.7) | 35.0 AU |
-| Haumea | 30.4 σ | 0.4″ | 49.9 AU (47.5 to 52.6) | 49.4 AU |
-| Makemake | 31.1 σ | 0.3″ | 52.0 AU (50.6 to 53.5) | 52.3 AU |
+| Pluto | 28.5 σ | 0.9″ | 36.1 AU (35.6 to 36.7) | 35.0 AU |
+| Haumea | 29.1 σ | 0.4″ | 49.9 AU (47.5 to 52.6) | 49.4 AU |
+| Makemake | 31.0 σ | 0.3″ | 52.0 AU (50.6 to 53.5) | 52.3 AU |
 | Eris | 19.3 σ | 0.3″ | 96 AU (90 to 102) | 95.5 AU |
 
 In the field of Pluto, which has more than 1,200 stars, two badly subtracted stars were also stronger than chance (7.4 σ and 6.7 σ, level 6.6 σ).

@@ -3,11 +3,12 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from conftest import DEC, RA
+from conftest import VISIT as VISITED
 from scipy.ndimage import gaussian_filter
 from test_tracks import views
 
 from faintpath import orbit_search as module
-from faintpath.motion import Viewpoints
+from faintpath.motion import Viewpoints, earth
 from faintpath.orbit_search import OWN, WIDTH, OrbitSearch, limit, together
 from faintpath.square import SquareField
 from faintpath.tracks import Visit
@@ -29,6 +30,8 @@ def moments() -> Viewpoints:
 
 
 VIEWS = moments()
+DAYS_OF_EARTH = (earth(VISITED + 12) - earth(VISITED - 12)) / 2
+"""Way of the Earth in twelve days."""
 WEIGHT = np.random.default_rng(0).uniform(0.5, 2, IMAGES)[:, None, None] * np.ones((SIDE, SIDE))
 VISIT = Visit(FIELD, VIEWS, WEIGHT.sum(axis=(1, 2)))
 
@@ -40,10 +43,10 @@ def noise(seed: int = 1) -> np.ndarray:
     return smooth / smooth.std()
 
 
-def add(images: np.ndarray, body: np.ndarray, strength: float) -> np.ndarray:
+def add(images: np.ndarray, body: np.ndarray, strength: float, visit: Visit = VISIT) -> np.ndarray:
     """Return the images with a body that has this many σ in each of them."""
     steps = STEP * (np.arange(SIDE) - SIDE // 2)
-    north, west = np.moveaxis(VISIT.paths(body[None])[0], -1, 0)
+    north, west = np.moveaxis(visit.paths(body[None])[0], -1, 0)
     away = (north[:, None, None] - steps[:, None]) ** 2 + (west[:, None, None] - steps) ** 2
     return images + strength * np.exp(-away / (4 * WIDTH**2))
 
@@ -73,6 +76,21 @@ def test_a_faint_body_is_found_on_its_path():
     assert near[0] < 1 / found.bodies[0, 4] < far[0]
     assert 1 / far[0] - 0.001 < BODY[4] < 1 / near[0] + 0.001
     assert found.light[0] == pytest.approx(1.8 * np.mean(WEIGHT**0.5) / np.mean(WEIGHT), rel=0.2)
+
+
+def test_paths_that_leave_the_field_do_not_make_the_noise_smaller():
+    """All images are from the first and the last days. In between, near bodies cross the field."""
+    first = views(IMAGES // 2, days=2)
+    ends = Viewpoints(
+        np.concatenate([first.mjd - 12, first.mjd + 12]),
+        np.concatenate([first.place - DAYS_OF_EARTH, first.place + DAYS_OF_EARTH]),
+    )
+    visit = Visit(FIELD, ends, WEIGHT.sum(axis=(1, 2)))
+    images = light(add(EMPTY, BODY, 1.8, visit))
+
+    for nearest in (80, 30):
+        found = replace(SEARCH, nearest=nearest)(images, WEIGHT, ends)
+        assert found.signal[0] == pytest.approx(1.8 * np.sqrt(IMAGES), abs=1.5)
 
 
 def test_distances_are_as_exact_as_stated():
