@@ -11,7 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from faintpath.archive import ArchiveError
-from faintpath.chance import ALARM, LEAST, Chance, false_signals
+from faintpath.chance import ALARM, LEAST, Chance, enough_searches, false_signals
 from faintpath.engine import Candidate
 from faintpath.motion import Viewpoints
 from faintpath.options import add_place, between, say
@@ -26,8 +26,6 @@ from faintpath.worlds import Seen, far_worlds
 
 NEAREST, FARTHEST = 30.0, 500.0
 """Usual distances in AU."""
-SEARCHES = 10
-"""Searches with the visit in another order. They have about a hundred weak false signals together."""
 SAME = 15.0
 """A known world closer than this many arcseconds is the candidate."""
 AROUND = 60.0
@@ -120,13 +118,13 @@ def execute(options: argparse.Namespace) -> int:
     detectors = np.array([exposure.detector for exposure in searched])
     found = search(light, weight, views, detectors)
     say(f"searched in {time.monotonic() - started:.0f} s")
-    false = []
-    for signals in false_signals(search, light, weight, views, detectors, found, SEARCHES):
+    false, count = [], enough_searches(search.area)
+    for signals in false_signals(search, light, weight, views, detectors, found, count):
         false.append(signals)
-        say(f"\r{len(false)} of {SEARCHES} searches with the visit in another order", end="")
+        say(f"\r{len(false)} of {count} searches with the visit in another order", end="")
     say(f", {time.monotonic() - started:.0f} s")
 
-    chance = Chance.of(false)
+    chance = Chance.of(false, search.area)
     every = candidates(found, searched)
     strong = [candidate for candidate in every if chance(candidate.signal) < ALARM]
     print(

@@ -1,11 +1,15 @@
 """Tell how often chance alone looks like a moving body.
 
-If the visit is searched with its days in another order, everything that is found is false. A few of
-these searches tell how many weak false signals the place has. How much rarer stronger ones
-are is a law that was measured once, with thousands of false signals from many places in the sky.
+If the visit is searched with its days in another order, everything that is found is false. Some of
+these searches tell how many weak false signals the place has. How much rarer stronger ones are is a
+law that was measured once, with thousands of false signals from many places in the sky.
+
+The law has two parts. Without any crowding, the number of false signals above a strength s falls
+like exp(-STEEP * s). But a strong signal covers all weaker ones around it. Where there are many, the
+weak ones are therefore counted too low, and must not be used without a correction.
 """
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Self
@@ -14,15 +18,21 @@ import numpy as np
 from numpy.typing import NDArray
 
 from faintpath.motion import Viewpoints
-from faintpath.orbit_search import OWN, STRONG, Found, Maps, OrbitSearch
+from faintpath.orbit_search import LOWEST, OWN, STRONG, Found, Maps, OrbitSearch
 from faintpath.reorder import in_other_order
 from faintpath.tracks import Visit
 
-WEAK = 5.0
-"""False signals are counted from this strength in σ on. There are about ten in every search."""
-FALL, BEND, KNEE = 2.8, 1.1, 0.6
-"""How the number of false signals N falls above `WEAK`: ln N = -FALL * x - BEND * x² for x σ more,
-and from the knee on as a straight line. Measured with 14,000 false signals of 102 real visits."""
+STEEP = 4.1
+"""How fast the number of false signals falls with their strength, per σ. Measured with 1,900 searches
+of 102 real visits, from 30 or 80 AU on, in fields of 4 to 10 arcminutes."""
+COVERED = 10_000.0
+"""The area in which a signal covers weaker ones, in arcsec². From the same searches."""
+EACH = 25_000.0
+"""The strongest false signals are counted: one for so much area, in arcsec², in each search."""
+SEARCHES, MOST_SEARCHES = 10, 40
+"""Usual and largest number of searches. Small fields need more, because they have fewer signals."""
+ENOUGH = 25
+"""False signals that are enough for a good count."""
 ALARM = 0.05
 """What chance shows in fewer searches than this is a candidate."""
 LEAST = 0.001
@@ -33,28 +43,36 @@ LEAST = 0.001
 class Chance:
     """How often chance gives a signal in one field."""
 
-    weak: float
-    """False signals above `WEAK` in a search."""
+    start: float
+    """A strength in σ,"""
+    count: float
+    """and how many false signals a search has above it."""
+    covered: float
+    """Share of the field in which a signal covers weaker ones."""
     tops: tuple[float, ...] = ()
     """The strongest signal of each search."""
 
     @classmethod
-    def of(cls, searches: Iterable[NDArray[np.float64]]) -> Self:
-        """Count the false signals of some searches in which no body can be followed."""
-        false = list(searches)
-        count = sum(np.count_nonzero(signals > WEAK) for signals in false)
-        return cls(
-            (count + 1) / len(false), tuple(float(signals.max(initial=0)) for signals in false)
-        )
+    def of(cls, searches: Sequence[NDArray[np.float64]], area: float) -> Self:
+        """Count the false signals of some searches in which no body can be followed.
+
+        Parameters
+        ----------
+        searches
+            The signals of each search.
+        area
+            Of the field in arcsec², without its border.
+        """
+        signals = np.sort(np.concatenate(searches))[::-1]
+        used = min(max(1, round(area / EACH * len(searches))), len(signals))
+        start = float(signals[used - 1]) if used else LOWEST
+        tops = tuple(float(one.max(initial=0)) for one in searches)
+        return cls(start, max(used, 1) / len(searches), COVERED / area, tops)
 
     def expected(self, signal: float) -> float:
         """Return how many false signals of at least this strength a search has on average."""
-        more = signal - WEAK
-        curved = min(more, KNEE)
-        slope = FALL + 2 * BEND * KNEE
-        return self.weak * float(
-            np.exp(-FALL * curved - BEND * curved * abs(curved) - slope * max(more - KNEE, 0))
-        )
+        free = np.expm1(self.covered * self.count) * np.exp(-STEEP * (signal - self.start))
+        return float(np.log1p(free) / self.covered)
 
     def __call__(self, signal: float) -> float:
         """Return the share of searches without any body that show a signal of this strength.
@@ -73,6 +91,11 @@ class Chance:
             middle = (low + high) / 2
             low, high = (middle, high) if self(middle) > share else (low, middle)
         return high
+
+
+def enough_searches(area: float) -> int:
+    """Return how many searches count the false signals of a field well enough."""
+    return min(max(SEARCHES, round(ENOUGH * EACH / area)), MOST_SEARCHES)
 
 
 def false_signals(

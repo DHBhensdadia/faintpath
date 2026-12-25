@@ -301,6 +301,11 @@ class OrbitSearch:
     processes: int = 1
     """How many parts of a long search run at the same time."""
 
+    @property
+    def area(self) -> float:
+        """The part of the field in which bodies are reported, in arcsec²."""
+        return max(self.field.size - 2 * EDGE, self.step) ** 2
+
     def __call__(
         self, light: Maps, weight: Maps, views: Viewpoints, detectors: NDArray[np.intp]
     ) -> Found:

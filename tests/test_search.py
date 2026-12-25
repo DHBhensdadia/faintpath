@@ -149,7 +149,7 @@ def test_every_candidate_gets_a_plain_answer():
     def candidate(signal: float) -> Candidate:
         return Candidate(signal, 60000.0, 10.0, 20.0, 100.0)
 
-    chance = Chance(12)
+    chance = Chance(5.2, 10, 0.04)
     strong = [candidate(9), candidate(chance.level(0.01))]
 
     text = module.answer(strong, chance)
@@ -176,4 +176,4 @@ def test_every_candidate_gets_a_plain_answer():
 )
 def test_places_in_hours_and_degrees(ra: float, dec: float, place: str):
     candidate = Candidate(9, 60000.0, ra, dec, 100.0)
-    assert f" {place} " in module.table([candidate], {}, Chance(12))
+    assert f" {place} " in module.table([candidate], {}, Chance(5.2, 10, 0.04))
