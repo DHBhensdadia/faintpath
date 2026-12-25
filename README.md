@@ -214,7 +214,7 @@ How it works:
 
 The search from 30 AU tries up to 280,000 orbits at every place. With `--distances 80 500` it is much faster. `--save` stores all signals as a table.
 
-Close to the poles of the ecliptic, above about 80° latitude, one visit can have more than 1,000 images. The command then uses 60 of each detector. `--all-images` uses all of them, in groups. In a field at 87.5° latitude with 934 images, the same planets then had 2.5 times the signal, and the level of chance was 7.4 instead of 6.5 σ, so the search went about 0.85 mag deeper. The preparation took 9 minutes instead of one.
+Close to the poles of the ecliptic, above about 80° latitude, one visit can have more than 1,000 images. The command then uses 60 of each detector. `--all-images` uses all of them, in groups. In a field of 5 arcminutes at 87.5° latitude with 934 images, the same planets then had 2.5 times the signal, and the level of chance stayed the same (5.6 and 5.8 σ), so the search went about 1.0 mag deeper. The preparation took 6 minutes instead of one.
 
 ### Stored files
 
