@@ -150,7 +150,7 @@ With all detectors together, a planet must be more than 0.5 mag brighter than in
 
 *Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8, and a small rest of it remains. The map on the right shows where the search is weaker: black is as good as empty sky, white means that a planet must be 3 mag brighter or more. North is up, and the field is 8 arcminutes wide.*
 
-The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: one and a half minutes around the galaxy M 87, and 12 minutes and 8 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
+The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: one and a half minutes around the galaxy M 87, and 8 minutes and 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
 
 Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses 150 images of each detector, spread evenly over time.
 
