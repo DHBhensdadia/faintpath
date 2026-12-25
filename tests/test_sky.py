@@ -1,10 +1,11 @@
 import argparse
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, TIMES, Sky, moving, place
+from artificial_sky import FIELD, PIXEL, TIMES, Sky, moving, offer, place
 from astropy.io import fits
 from astropy.wcs import WCS
 from conftest import DEC, RA
@@ -13,9 +14,7 @@ from faintpath import sky as module
 from faintpath import study
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.cli import main
-from faintpath.field import FieldImages, Piece
 from faintpath.fixedsky import SkyPicture
-from faintpath.square import SquareField
 
 pytestmark = pytest.mark.usefixtures("artificial")
 
@@ -24,25 +23,9 @@ COMMAND = ["sky", str(RA), str(DEC), "--size", str(FIELD.size / 60)]
 
 
 @pytest.fixture
-def archive(monkeypatch: pytest.MonkeyPatch) -> Callable[[list[Piece]], None]:
+def archive(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     """Return a function that decides which images exist."""
-
-    def make(pieces: list[Piece], failed: dict[str, str] | None = None) -> None:
-        entries = [ImageEntry(p.exposure.mjd, 1, p.exposure.name) for p in pieces]
-
-        def load(
-            names: list[str], field: SquareField, report: Callable[[int], None]
-        ) -> FieldImages:
-            report(len(names))
-            shown = [piece for piece in pieces if piece.exposure.name in names]
-            assert [piece.exposure.name for piece in shown] == names
-            return FieldImages(field, shown, failed or {})
-
-        monkeypatch.setattr(study, "find", lambda _: (FIELD, entries))
-        monkeypatch.setattr(study, "load_field", load)
-        monkeypatch.setattr(study, "field_stars", lambda *_: (SKY.stars(), set()))
-
-    return make
+    return partial(offer, monkeypatch, SKY)
 
 
 def test_stars_disappear(archive, tmp_path: Path, capsys: pytest.CaptureFixture[str]):

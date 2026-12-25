@@ -295,6 +295,7 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
         monkeypatch.setattr(f"faintpath.{module}.NASA_SERVER", f"{here.address}/nasa/")
     monkeypatch.setattr("faintpath.worlds.NAMES", f"{here.address}/names")
     monkeypatch.setattr("faintpath.worlds.HORIZONS", f"{here.address}/horizons")
+    monkeypatch.setattr("faintpath.worlds.SMALL_BODIES", f"{here.address}/bodies")
     monkeypatch.setattr("faintpath.reader._tables", {})
     monkeypatch.setattr("urllib3.util.retry.time.sleep", lambda _: None)
     yield here

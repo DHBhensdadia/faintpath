@@ -50,9 +50,9 @@ EDGE = 50.0
 ROUNDS = 12
 """Steps of a climb."""
 BRIGHTER = 4.0
-"""A bright body is studied with a limit for single images that is this many times higher."""
-MORE = 1.5
-"""A body is bright if a higher limit makes its signal grow by this factor."""
+"""A strong candidate is studied with a limit for single images that is this many times higher."""
+MORE = 1.1
+"""The higher limit is used if it makes the signal of a body grow by this factor."""
 OWN = 18.0
 """Light this close to a candidate belongs to it, in arcseconds."""
 SAMPLES = 100
@@ -61,6 +61,8 @@ STRONG = 7.0
 """Signal in σ that chance never reaches."""
 LONG = 3000
 """Orbits that are worth a process of their own."""
+PLACES = 0.2
+"""Error of the places inside NASA's images that is the same in many images, in arcseconds."""
 TOGETHER = 500
 """Places that climb at the same time, to save memory."""
 
@@ -157,6 +159,13 @@ class Ground:
         signal = light.sum(1) / np.sqrt(np.maximum(weight.sum(1), self.least))
         return signal, light, weight, change
 
+    def unsure(self, bodies: Table, signal: Table) -> Table:
+        """Return the uncertainty of 1 / distance of bodies with a certain signal in σ."""
+        paths, ways = self.visit.paths_and_ways(bodies)
+        _, _, weight, _ = self._along(paths)
+        beside = np.hypot(np.sqrt(2) * WIDTH / signal, PLACES)
+        return beside * np.sqrt(inverse_metric(weight, ways)[:, 4, 4])
+
     def climb(self, bodies: Table, limits: tuple[float, float]) -> Table:
         """Return the bodies near the given ones that have the most signal.
 
@@ -173,19 +182,20 @@ class Ground:
         return np.concatenate(parts) if parts else bodies
 
     def _climb(self, bodies: Table, limits: tuple[float, float]) -> Table:
-        # A step of the inverse metric times the slope goes straight to the top of a bell curve.
-        straight = np.linalg.pinv(self.visit.metric / (2 * WIDTH**2))
         best, top = bodies.copy(), np.full(len(bodies), -np.inf)
-        slope, size = np.zeros_like(bodies), np.ones(len(bodies))
+        steps, size = np.zeros_like(bodies), np.ones(len(bodies))
         for _ in range(ROUNDS):
             paths, ways = self.visit.paths_and_ways(bodies)
             signal, _, weight, change = self._along(paths)
-            root = np.sqrt(np.maximum(weight.sum(1), self.least))[:, None]
             higher = signal > top
             best[higher], top[higher] = bodies[higher], signal[higher]
-            slope[higher] = (np.einsum("bma,bmai->bi", change, ways) / root)[higher]
+            slope = np.einsum("bma,bmai->bi", change[higher], ways[higher])
+            slope /= np.sqrt(np.maximum(weight[higher].sum(1), self.least))[:, None]
+            # The inverse metric times the slope goes straight to the top of a bell curve.
+            straight = 2 * WIDTH**2 * inverse_metric(weight[higher], ways[higher])
+            steps[higher] = np.einsum("bij,bj->bi", straight, slope)
             size = np.where(higher, np.minimum(1, 1.5 * size), 0.4 * size)
-            bodies = best + (size / np.maximum(top, 1))[:, None] * (slope @ straight)
+            bodies = best + (size / np.maximum(top, 1))[:, None] * steps
             bodies, _ = self.visit.possible(bodies, *limits)
         return best
 
@@ -238,6 +248,8 @@ class Found:
     """In σ of the noise along the orbits of this search."""
     bodies: Table
     """North, west, motion to the north and to the west, and 1 / distance, as in `tracks`."""
+    unsure: Table
+    """Uncertainty of 1 / distance."""
     light: Table
     """Average light in the images, in their unit."""
     visit: Visit
@@ -249,10 +261,9 @@ class Found:
 
         The farthest one is infinite if the images do not show any swing.
         """
-        unsure = np.sqrt(2 * np.linalg.pinv(self.visit.metric)[4, 4]) * WIDTH / self.signal
         close = self.bodies[:, 4]
         with np.errstate(divide="ignore"):
-            return 1 / (close + unsure), 1 / np.maximum(close - unsure, 0)
+            return 1 / (close + self.unsure), 1 / np.maximum(close - self.unsure, 0)
 
 
 @dataclass(frozen=True)
@@ -291,13 +302,14 @@ class OrbitSearch:
         limits = 1 / self.farthest, 1 / self.nearest
         bodies = ground.climb(bodies, limits)
         signal, average = ground.measure(bodies)
-        most, before, chosen = MOST, signal, np.arange(len(bodies))
+        most, chosen = MOST, np.flatnonzero(signal > STRONG)
+        before = signal[chosen]
         while len(chosen):
             # With the usual limit, the signal of a bright body is the same everywhere around it.
             most *= BRIGHTER
             limited, *_ = together(limit(light, weight, most), weight, views)
             higher = Ground(limited, whole, visit, self.step)
-            more = higher.measure(bodies[chosen])[0] > MORE * np.maximum(before, LOWEST)
+            more = higher.measure(bodies[chosen])[0] > MORE * before
             chosen = chosen[more]
             bodies[chosen] = higher.climb(bodies[chosen], limits)
             before, average[chosen] = higher.measure(bodies[chosen])
@@ -308,7 +320,9 @@ class OrbitSearch:
         signal[order] = ground.apart(bodies[order])
         order = order[signal[order] > LOWEST]
         order = order[np.argsort(-signal[order])]
-        return Found(signal[order] / noise, bodies[order], average[order], visit, len(orbits))
+        signal, bodies = signal[order] / noise, bodies[order]
+        unsure = ground.unsure(bodies, signal)
+        return Found(signal, bodies, unsure, average[order], visit, len(orbits))
 
     def chance(
         self, light: Maps, weight: Maps, views: Viewpoints, found: Found, count: int
@@ -378,6 +392,24 @@ def together(light: Maps, weight: Maps, views: Viewpoints) -> tuple[Maps, Maps, 
     mjd = np.add.reduceat(times, first) / counts
     place = np.add.reduceat(views.place[order], first) / counts[:, None]
     return light, weight, Viewpoints(mjd, place)
+
+
+def inverse_metric(weight: Table, ways: Table) -> Table:
+    """Return the inverse of the metric of each body, only with the images that show it.
+
+    Parameters
+    ----------
+    weight
+        Of each image (last axis) for each body.
+    ways
+        How the paths change with the five numbers, as in `Visit.paths_and_ways`.
+    """
+    share = weight / np.maximum(weight.sum(axis=1, keepdims=True), 1e-300)
+    metric = np.einsum("bm,bmai,bmaj->bij", share, ways, ways)
+    # The five numbers have very different sizes.
+    size = np.sqrt(np.maximum(np.einsum("bii->bi", metric), 1e-300))
+    both = size[:, :, None] * size[:, None, :]
+    return np.linalg.pinv(metric / both, rcond=1e-9, hermitian=True) / both
 
 
 def _overlap(shift: int, side: int, edge: int) -> tuple[slice, slice] | None:
