@@ -5,6 +5,7 @@ import pytest
 from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, halo, place, planted
 from conftest import VISIT
 
+from faintpath import fixedsky
 from faintpath.field import Piece
 from faintpath.fixedsky import INSIDE, MOST, DetectorSky, FixedSky
 from faintpath.flags import Flag
@@ -358,15 +359,16 @@ def width(light: np.ndarray, weight: np.ndarray) -> float:
     return float(np.quantile(np.abs(light[shown]) / np.sqrt(weight[shown]), 0.683))
 
 
-def test_images_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
+def test_images_may_show_only_a_part_of_the_field(sky: Sky, monkeypatch: pytest.MonkeyPatch):
     """The image in the middle of the list, which is an example for the others, too."""
+    # With few images, the usual precision changes the noise by up to 2 %, as much as the limit here.
+    monkeypatch.setattr(fixedsky, "USUAL", fixedsky.EXACT)
     pieces = sky.images()
     pieces[3], pieces[11] = cut(pieces[3], 30), cut(pieces[11], 18)
 
-    part = only_part(fit(pieces, sky))
+    light, weight = only_part(fit(pieces, sky)).remaining({})
 
-    light, weight = part.remaining({})
-    whole = only_part(calm).remaining({})
+    whole = only_part(fit(sky.images(), sky)).remaining({})
     assert width(light, weight) == pytest.approx(width(*whole), rel=0.02)
     assert 0.1 < np.mean(weight[3] > 0) < 0.6
     assert np.median(weight[0] / whole[1][0]) == pytest.approx(1, abs=0.02)
