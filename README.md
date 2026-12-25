@@ -202,7 +202,8 @@ In the field of Pluto, which has more than 1,200 stars, two badly subtracted sta
 How it works:
 
 - **All possible orbits are tried.** During one visit the path of a distant body depends on five numbers: its place, its own motion and its distance. An even grid covers all orbits that are bound to the Sun, so that no body is farther than about 3″ from the nearest one. Around every strong place the software then climbs to the exact path, and nothing of the signal is lost.
-- **The distance comes from the motion of the Earth.** A near body swings more than a far one while SPHEREx moves around the Sun. This works well for a visit of several weeks, and badly for one of a few days.
+- **The distance comes from the motion of the Earth.** A near body swings more than a far one while SPHEREx moves around the Sun. This works well for a visit of several weeks, and badly for one of a few days. The true distance of 207 of 286 artificial planets was inside the stated range, so 72 % instead of 68 %.
+- **The light is a little too low.** Of the same planets 5 to 25 % of the light is missing, most in crowded fields, because the model of the fixed sky explains a part of a slow body as fixed.
 - **A candidate must move.** If something that stands still explains the light almost as well, it is no candidate.
 - **Chance is measured, not assumed.** The same search runs 20 times with mixed-up times, when no real body can be followed. A candidate must be stronger than all of them. Chance alone does this in 1 of 21 searches, so a candidate is not yet a planet. In crowded fields badly subtracted stars can do it too.
 
