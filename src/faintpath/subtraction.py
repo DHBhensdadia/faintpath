@@ -80,7 +80,9 @@ class SubtractionSearch:
     def __call__(self, searched: Sequence[Exposure]) -> list[Candidate]:
         """Search the images."""
         light, weight = self.sky.for_search(searched)
-        return candidates(self.search(light, weight, Viewpoints.of(searched)), searched)
+        detectors = np.array([exposure.detector for exposure in searched])
+        found = self.search(light, weight, Viewpoints.of(searched), detectors)
+        return candidates(found, searched)
 
 
 @dataclass(frozen=True)

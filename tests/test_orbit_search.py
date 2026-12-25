@@ -34,6 +34,8 @@ DAYS_OF_EARTH = (earth(VISITED + 12) - earth(VISITED - 12)) / 2
 """Way of the Earth in twelve days."""
 WEIGHT = np.random.default_rng(0).uniform(0.5, 2, IMAGES)[:, None, None] * np.ones((SIDE, SIDE))
 VISIT = Visit(FIELD, VIEWS, WEIGHT.sum(axis=(1, 2)))
+DETECTORS = np.repeat([1, 2, 3], IMAGES // 3)
+"""They look at the field one after the other, as in most real visits."""
 
 
 def noise(seed: int = 1) -> np.ndarray:
@@ -66,7 +68,7 @@ EMPTY = noise()
 
 
 def test_a_faint_body_is_found_on_its_path():
-    found = SEARCH(light(add(EMPTY, BODY, 1.8)), WEIGHT, VIEWS)
+    found = SEARCH(light(add(EMPTY, BODY, 1.8)), WEIGHT, VIEWS, DETECTORS)
 
     whole = 1.8 * np.sqrt(IMAGES)
     assert found.signal[0] == pytest.approx(whole, abs=1.5)
@@ -89,7 +91,7 @@ def test_paths_that_leave_the_field_do_not_make_the_noise_smaller():
     images = light(add(EMPTY, BODY, 1.8, visit))
 
     for nearest in (80, 30):
-        found = replace(SEARCH, nearest=nearest)(images, WEIGHT, ends)
+        found = replace(SEARCH, nearest=nearest)(images, WEIGHT, ends, DETECTORS)
         assert found.signal[0] == pytest.approx(1.8 * np.sqrt(IMAGES), abs=1.5)
 
 
@@ -101,7 +103,7 @@ def test_distances_are_as_exact_as_stated():
     off = []
     for seed in range(len(bodies)):
         body = bodies[seed]
-        found = SEARCH(light(add(noise(seed), body, 2.5)), WEIGHT, VIEWS)
+        found = SEARCH(light(add(noise(seed), body, 2.5)), WEIGHT, VIEWS, DETECTORS)
         near, far = found.distances()
         unsure = (1 / near[0] - 1 / far[0]) / 2 if np.isfinite(far[0]) else 1 / near[0]
         off.append((found.bodies[0, 4] - body[4]) / unsure)
@@ -111,8 +113,8 @@ def test_distances_are_as_exact_as_stated():
 
 def test_the_climb_ends_at_the_top():
     images = add(EMPTY, BODY, 4)
-    found = SEARCH(light(images), WEIGHT, VIEWS)
-    joined = together(limit(light(images), WEIGHT, module.MOST), WEIGHT, VIEWS)
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
+    joined = together(limit(light(images), WEIGHT, module.MOST), WEIGHT, VIEWS, DETECTORS)
     ground = module.Ground(*joined[:2], found.visit, STEP)
     top = ground.measure(found.bodies[:1])[0][0]
 
@@ -122,12 +124,12 @@ def test_the_climb_ends_at_the_top():
 
 
 def test_noise_alone_gives_no_strong_signal():
-    found = SEARCH(light(EMPTY), WEIGHT, VIEWS)
+    found = SEARCH(light(EMPTY), WEIGHT, VIEWS, DETECTORS)
 
     assert 3 < found.signal[0] < 6
     assert np.all(np.diff(found.signal) <= 0)
     # The noise is measured, so its size does not matter.
-    louder = SEARCH(1.2 * light(EMPTY), WEIGHT, VIEWS)
+    louder = SEARCH(1.2 * light(EMPTY), WEIGHT, VIEWS, DETECTORS)
     assert louder.signal[0] == pytest.approx(found.signal[0], abs=0.2)
 
 
@@ -136,9 +138,31 @@ def test_what_stands_still_is_no_candidate(monkeypatch: pytest.MonkeyPatch):
     images = light(add(EMPTY, still, 1.8))
     far = replace(SEARCH, farthest=1e5)  # so far away that nothing moves
 
-    assert far(images, WEIGHT, VIEWS).signal[0] < 6
+    assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] < 6
     monkeypatch.setattr(module, "MOVES", -np.inf)
-    assert far(images, WEIGHT, VIEWS).signal[0] > 7
+    assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] > 7
+
+
+@pytest.mark.parametrize("strength", [4, 8])
+def test_what_stands_still_in_one_detector_is_no_candidate(
+    monkeypatch: pytest.MonkeyPatch, strength: float
+):
+    """A very red star that is brighter than in other visits looks like this."""
+    images = EMPTY.copy()
+    star = add(EMPTY, np.array([30.0, 20, 0, 0, 1e-9]), strength)
+    images[DETECTORS == 2] = star[DETECTORS == 2]
+    noise_alone = SEARCH(light(EMPTY), WEIGHT, VIEWS, DETECTORS).signal[0]
+
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
+    assert found.signal[0] == pytest.approx(noise_alone, abs=0.1)
+    monkeypatch.setattr(module, "MORE_THAN_ONE", -np.inf)
+    assert SEARCH(light(images), WEIGHT, VIEWS, DETECTORS).signal[0] > noise_alone + 1
+
+
+def test_a_body_may_be_seen_by_a_single_detector():
+    images = light(add(EMPTY, BODY, 1.8))
+    one = np.full(IMAGES, 3)
+    assert away(SEARCH(images, WEIGHT, VIEWS, one), BODY)[0] < 3
 
 
 def test_the_search_loses_nothing_against_a_climb_from_the_truth():
@@ -148,9 +172,9 @@ def test_the_search_loses_nothing_against_a_climb_from_the_truth():
         motion = VISIT.fastest(np.array(close)) * rng.uniform(-0.65, 0.65, 2)
         body = np.array([*rng.uniform(-60, 60, 2), *motion, close])
         images = light(add(noise(seed), body, 2.5))
-        found = SEARCH(images, WEIGHT, VIEWS)
+        found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
 
-        joined = together(limit(images, WEIGHT, module.MOST), WEIGHT, VIEWS)
+        joined = together(limit(images, WEIGHT, module.MOST), WEIGHT, VIEWS, DETECTORS)
         ground = module.Ground(*joined[:2], found.visit, STEP)
         best = ground.climb(body[None], (1 / 500, 1 / 80))
 
@@ -160,7 +184,7 @@ def test_the_search_loses_nothing_against_a_climb_from_the_truth():
 
 @pytest.mark.parametrize("strength", [20, 1000])
 def test_a_bright_body_is_one_candidate(strength: float):
-    found = SEARCH(light(add(EMPTY, BODY, strength)), WEIGHT, VIEWS)
+    found = SEARCH(light(add(EMPTY, BODY, strength)), WEIGHT, VIEWS, DETECTORS)
 
     assert away(found, BODY)[0] < 1
     assert found.signal[0] > 15
@@ -173,7 +197,7 @@ def test_two_bodies_are_two_candidates():
     second = np.array([-50.0, 45, -0.5, 0.5, 1 / 90])
     images = add(add(EMPTY, BODY, 3), second, 2.5)
 
-    found = SEARCH(light(images), WEIGHT, VIEWS)
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
 
     assert away(found, BODY)[0] < 2
     assert away(found, second)[1] < 2
@@ -183,7 +207,7 @@ def test_two_bodies_are_two_candidates():
 def test_a_flash_in_one_image_is_no_candidate():
     images = EMPTY.copy()
     images[7, 55:60, 55:60] += 1000
-    assert SEARCH(light(images), WEIGHT, VIEWS).signal[0] < 6
+    assert SEARCH(light(images), WEIGHT, VIEWS, DETECTORS).signal[0] < 6
 
 
 def test_a_body_that_comes_into_the_field_is_found():
@@ -193,7 +217,7 @@ def test_a_body_that_comes_into_the_field_is_found():
     inside = np.abs(VISIT.paths(fast[None])[0]).max(axis=1) < SIDE / 2 * STEP
     assert 8 < np.count_nonzero(inside) < 25
 
-    found = SEARCH(images, weight, VIEWS)
+    found = SEARCH(images, weight, VIEWS, DETECTORS)
 
     # In the middle of the visit it must be far enough from the border.
     assert away(found, fast).min() < 3 or np.abs(VISIT.paths(fast[None])[0]).max() > 150
@@ -203,21 +227,32 @@ def test_images_of_one_moment_are_added():
     order = np.random.default_rng(1).permutation(IMAGES)
     mixed = Viewpoints(VIEWS.mjd[order], VIEWS.place[order])
 
-    added, weight, times = together(light(EMPTY)[order], WEIGHT[order], mixed)
+    added, weight, times, kinds = together(
+        light(EMPTY)[order], WEIGHT[order], mixed, DETECTORS[order]
+    )
 
     assert len(added) == len(weight) == len(times.mjd) == IMAGES // 2
     np.testing.assert_allclose(added, light(EMPTY)[::2] + light(EMPTY)[1::2], atol=1e-5)
     np.testing.assert_allclose(weight, WEIGHT[::2] + WEIGHT[1::2], rtol=1e-6)
     np.testing.assert_allclose(times.mjd, VIEWS.mjd[::2] + 1 / 1440, atol=1e-9)
     np.testing.assert_allclose(times.place, VIEWS.place[::2])
+    np.testing.assert_array_equal(kinds, DETECTORS[::2])
+
+
+def test_images_of_two_detectors_are_never_added():
+    turns = np.tile([2, 1], IMAGES // 2)
+    added, weight, times, kinds = together(light(EMPTY), WEIGHT, VIEWS, turns)
+
+    assert len(added) == len(weight) == len(times.mjd) == IMAGES
+    np.testing.assert_array_equal(kinds, turns[::-1])
 
 
 def test_several_processes_give_the_same_result(monkeypatch: pytest.MonkeyPatch):
     images = light(add(EMPTY, BODY, 1.8))
-    one = SEARCH(images, WEIGHT, VIEWS)
+    one = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
     monkeypatch.setattr(module, "LONG", 100)
 
-    two = replace(SEARCH, processes=2)(images, WEIGHT, VIEWS)
+    two = replace(SEARCH, processes=2)(images, WEIGHT, VIEWS, DETECTORS)
 
     np.testing.assert_allclose(two.signal, one.signal, rtol=0.01)
     np.testing.assert_allclose(two.bodies[0], one.bodies[0], rtol=1e-6)
@@ -225,12 +260,12 @@ def test_several_processes_give_the_same_result(monkeypatch: pytest.MonkeyPatch)
 
 def test_the_light_of_a_strong_candidate_does_not_count_as_chance():
     images = light(add(EMPTY, BODY, 10))
-    found = SEARCH(images, WEIGHT, VIEWS)
+    found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
 
-    hidden = [*SEARCH.chance(images, WEIGHT, VIEWS, found, 3)]
-    again = [*replace(SEARCH, processes=2).chance(images, WEIGHT, VIEWS, found, 3)]
+    hidden = [*SEARCH.chance(images, WEIGHT, VIEWS, DETECTORS, found, 3)]
+    again = [*replace(SEARCH, processes=2).chance(images, WEIGHT, VIEWS, DETECTORS, found, 3)]
     nothing = replace(found, signal=0 * found.signal)
-    shown = [*SEARCH.chance(images, WEIGHT, VIEWS, nothing, 3)]
+    shown = [*SEARCH.chance(images, WEIGHT, VIEWS, DETECTORS, nothing, 3)]
 
     assert hidden == again
     assert 3 < min(hidden) <= max(hidden) < 6.5
@@ -241,9 +276,9 @@ def test_the_light_of_a_strong_candidate_does_not_count_as_chance():
 def test_a_body_that_is_not_hidden_is_lost_with_mixed_up_times(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(module, "STRONG", 99)
     images = light(add(EMPTY, BODY, 2))
-    found = SEARCH(images, WEIGHT, VIEWS)
+    found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
 
-    mixed = [*SEARCH.chance(images, WEIGHT, VIEWS, found, 4)]
+    mixed = [*SEARCH.chance(images, WEIGHT, VIEWS, DETECTORS, found, 4)]
 
     assert found.signal[0] > 8
     assert max(mixed) < 0.8 * found.signal[0]
@@ -255,7 +290,7 @@ def test_places_without_any_image():
     weight[:, 40:80, :50] = 0
     images = np.where(weight > 0, light(add(EMPTY, BODY, 2.5)), 0)
 
-    found = SEARCH(images, weight, VIEWS)
+    found = SEARCH(images, weight, VIEWS, DETECTORS)
 
     assert np.all(np.isfinite(found.signal))
     assert away(found, BODY)[0] < 3 or found.signal[0] < 6

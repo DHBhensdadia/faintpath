@@ -6,7 +6,8 @@
 3. From each of these places the search climbs to the exact top: the place, the motion and the
    distance with the most signal, without any grid.
 4. What stands still is no candidate. Beside a star or galaxy that is a little brighter than usual,
-   the signal must need the motion.
+   the signal must need the motion. The same holds for something that only one detector shows, for
+   example a very red star that changes.
 5. A bright body also gives signal on wrong orbits beside it. Only what does not share its light with
    a stronger candidate is kept.
 """
@@ -41,6 +42,9 @@ LOWEST = 4.0
 """Signal in σ of the faintest candidate."""
 MOVES = 3.0
 """How many σ of the signal must need the motion, beside something that stands still."""
+MORE_THAN_ONE = 4.75
+"""The same, beside something that shines in one detector only. Each detector sees a place during a
+few days of the visit, so an orbit can pass there at the right time, and noise does the rest."""
 STILL = 3.5
 """Signal in σ of something that stands still."""
 WIDTH = 2.9
@@ -204,27 +208,40 @@ class Ground:
             bodies, _ = self.visit.possible(bodies, *limits)
         return best
 
-    def needs_motion(self, signal: Table, bodies: Table) -> NDArray[np.bool_]:
+    def needs_motion(
+        self, signal: Table, bodies: Table, detectors: NDArray[np.intp]
+    ) -> NDArray[np.bool_]:
         """Return which signals are not explained by something beside the path that stands still.
 
         If a fixed source is fitted together with the body, enough signal must be left for the body.
+        The source may shine in all detectors or only in one.
         """
-        light, weight = self.light.sum(axis=0), self.weight.sum(axis=0)
-        still = light / np.sqrt(np.maximum(weight, self.least))
-        top = np.argwhere((still == maximum_filter(still, 3)) & (still > STILL))
         paths = self.visit.paths(bodies)
         _, _, own, _ = self._along(paths)
+        needed = self._left(signal, paths, own, np.ones(len(detectors), bool)) >= MOVES
+        several = np.unique(detectors)
+        for detector in several if len(several) > 1 else []:
+            left = self._left(signal, paths, own, detectors == detector)
+            needed &= left >= MORE_THAN_ONE
+        return needed
+
+    def _left(self, signal: Table, paths: Table, own: Table, images: NDArray[np.bool_]) -> Table:
+        """Return the signal of each body that is left beside a source that some images show."""
+        light, weight = self.light[images].sum(axis=0), self.weight[images].sum(axis=0)
+        least = ENOUGH * float(np.median(weight))
+        still = light / np.sqrt(np.maximum(weight, max(least, 1e-30)))
+        top = np.argwhere((still == maximum_filter(still, 3)) & (still > STILL))
         left = signal.copy()
         for row, column in top.tolist():
             place = self.step * (np.array([row, column]) - self.middle)
-            away = np.sum((paths - place) ** 2, axis=-1)
-            there = self.weight[:, row, column]
-            both = np.sum(np.sqrt(own * there) * np.exp(-away / (4 * WIDTH**2)), axis=1)
+            away = np.sum((paths[:, images] - place) ** 2, axis=-1)
+            there = self.weight[images, row, column]
+            both = np.sum(np.sqrt(own[:, images] * there) * np.exp(-away / (4 * WIDTH**2)), axis=1)
             shared = both / np.sqrt(np.maximum(own.sum(1), self.least) * there.sum())
             shared = np.where(shared > 0.05, np.minimum(shared, 0.999), 0)
             alone = (signal - shared * still[row, column]) / np.sqrt(1 - shared**2)
             left = np.minimum(left, np.where(shared > 0, alone, signal))
-        return left >= MOVES
+        return left
 
     def apart(self, bodies: Table) -> Table:
         """Return the signal of each body without the light that belongs to stronger ones.
@@ -284,7 +301,9 @@ class OrbitSearch:
     processes: int = 1
     """How many parts of a long search run at the same time."""
 
-    def __call__(self, light: Maps, weight: Maps, views: Viewpoints) -> Found:
+    def __call__(
+        self, light: Maps, weight: Maps, views: Viewpoints, detectors: NDArray[np.intp]
+    ) -> Found:
         """Search the maps of one visit.
 
         Parameters
@@ -294,8 +313,12 @@ class OrbitSearch:
             times its weight, and the weight 1 / variance, for each image.
         views
             When and from where the images were taken.
+        detectors
+            The number of the detector of each image.
         """
-        limited, whole, moments = together(limit(light, weight, MOST), weight, views)
+        limited, whole, moments, kinds = together(
+            limit(light, weight, MOST), weight, views, detectors
+        )
         visit = Visit(self.field, moments, whole.sum(axis=(1, 2)))
         orbits = visit.orbits(STEP_OF_ORBITS, self.nearest, self.farthest)
         ground = Ground(limited, whole, visit, self.step)
@@ -312,7 +335,7 @@ class OrbitSearch:
         while len(chosen):
             # With the usual limit, the signal of a bright body is the same everywhere around it.
             most *= BRIGHTER
-            limited, *_ = together(limit(light, weight, most), weight, views)
+            limited, *_ = together(limit(light, weight, most), weight, views, detectors)
             higher = Ground(limited, whole, visit, self.step)
             more = higher.measure(bodies[chosen])[0] > MORE * before
             chosen = chosen[more]
@@ -321,7 +344,7 @@ class OrbitSearch:
         signal, _ = ground.measure(bodies)
         order = np.argsort(-signal)
         order = order[signal[order] > LOWEST]
-        order = order[ground.needs_motion(signal[order], bodies[order])]
+        order = order[ground.needs_motion(signal[order], bodies[order], kinds)]
         signal[order] = ground.apart(bodies[order])
         order = order[signal[order] > LOWEST]
         order = order[np.argsort(-signal[order])]
@@ -330,7 +353,13 @@ class OrbitSearch:
         return Found(signal, bodies, unsure, average[order], visit, len(orbits))
 
     def chance(
-        self, light: Maps, weight: Maps, views: Viewpoints, found: Found, count: int
+        self,
+        light: Maps,
+        weight: Maps,
+        views: Viewpoints,
+        detectors: NDArray[np.intp],
+        found: Found,
+        count: int,
     ) -> Iterator[float]:
         """Search several times with mixed-up times, and return the strongest signal of each one.
 
@@ -345,7 +374,8 @@ class OrbitSearch:
             north, west = np.moveaxis(path, -1, 0)[..., None] - steps
             weight[north[:, :, None] ** 2 + west[:, None] ** 2 < OWN**2] = 0
         light = np.where(weight > 0, light, 0).astype(np.float32)
-        jobs = [(replace(self, processes=1), light, weight, views, seed) for seed in range(count)]
+        alone = replace(self, processes=1)
+        jobs = [(alone, light, weight, views, detectors, seed) for seed in range(count)]
         if self.processes == 1:
             yield from map(_mixed, jobs)
         else:
@@ -372,11 +402,12 @@ class OrbitSearch:
         return best, which, float(np.median(noise)) if noise else 1.0
 
 
-def _mixed(job: tuple[OrbitSearch, Maps, Maps, Viewpoints, int]) -> float:
+def _mixed(job: tuple[OrbitSearch, Maps, Maps, Viewpoints, NDArray[np.intp], int]) -> float:
     """Return the strongest signal of a search with mixed-up times."""
-    search, light, weight, views, seed = job
+    search, light, weight, views, detectors, seed = job
     order = np.random.default_rng(seed).permutation(len(views.mjd))
-    signal = search(light, weight, Viewpoints(views.mjd[order], views.place[order])).signal
+    other = Viewpoints(views.mjd[order], views.place[order])
+    signal = search(light, weight, other, detectors).signal
     return float(signal[0]) if len(signal) else 0.0
 
 
@@ -386,18 +417,23 @@ def limit(light: Maps, weight: Maps, most: float) -> Maps:
     return np.clip(light, -root, root)
 
 
-def together(light: Maps, weight: Maps, views: Viewpoints) -> tuple[Maps, Maps, Viewpoints]:
-    """Add images that were taken at the same moment."""
+def together(
+    light: Maps, weight: Maps, views: Viewpoints, detectors: NDArray[np.intp]
+) -> tuple[Maps, Maps, Viewpoints, NDArray[np.intp]]:
+    """Add images of the same detector that were taken at the same moment."""
     order = np.argsort(views.mjd, kind="stable")
-    times = views.mjd[order]
-    first = np.flatnonzero(np.diff(times, prepend=-np.inf) > SAME_MOMENT)
+    moment = np.empty(len(order), np.intp)
+    moment[order] = np.cumsum(np.diff(views.mjd[order], prepend=-np.inf) > SAME_MOMENT)
+    order = np.lexsort((detectors, moment))
+    changes = (np.diff(one[order], prepend=-1) != 0 for one in (moment, detectors))
+    first = np.flatnonzero(np.logical_or(*changes))
     light, weight = (
         np.add.reduceat(one[order].astype(np.float32), first) for one in (light, weight)
     )
-    counts = np.diff(np.append(first, len(times)))
-    mjd = np.add.reduceat(times, first) / counts
+    counts = np.diff(np.append(first, len(order)))
+    mjd = np.add.reduceat(views.mjd[order], first) / counts
     place = np.add.reduceat(views.place[order], first) / counts[:, None]
-    return light, weight, Viewpoints(mjd, place)
+    return light, weight, Viewpoints(mjd, place), detectors[order][first]
 
 
 def inverse_metric(weight: Table, ways: Table) -> Table:
