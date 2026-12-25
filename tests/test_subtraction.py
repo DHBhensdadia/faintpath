@@ -50,9 +50,11 @@ def test_a_moving_world_is_found_where_it_is():
     (near, far), distance = first.distances, np.linalg.norm(WORLD.position[0] - earth(first.mjd))
     assert near < first.distance < far
     assert 0.6 * near < distance < 1.7 * far
-    east, north = first.motion
-    circular = 3548 / distance**1.5  # arcseconds per day of a circular orbit around the Sun
-    assert np.hypot(east, north) < 1.6 * circular
+    ra, dec = np.radians([first.ra, first.dec])
+    to_east = np.array([-np.sin(ra), np.cos(ra), 0])
+    to_north = np.array([-np.sin(dec) * np.cos(ra), -np.sin(dec) * np.sin(ra), np.cos(dec)])
+    true = np.array([WORLD.velocity[0] @ to_east, WORLD.velocity[0] @ to_north]) / distance * 206265
+    assert np.hypot(*(np.array(first.motion) - true)) < 0.4 * np.hypot(*true)
 
 
 def test_a_world_is_also_found_if_it_is_planted_later():
