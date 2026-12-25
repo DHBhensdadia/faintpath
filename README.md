@@ -177,28 +177,30 @@ Around very bright stars and in bright nebulae the search is much weaker. In a f
 $ faintpath search 27.35 -0.157 --size 8 --visit 1 --picture eris.png
 Visit 1 of 3: 2025-07-10 to 2025-07-25, 63 of 204 images
 6,205 orbits from 30 to 500 AU were tried at every place of the field.
-    signal  place (J2000)          distance          68 %       motion      light
- 1  19.3 σ  01:49:30.6 -00:07:06      96 AU     90 to 102  2.81 ″/day     80 µJy  136199 Eris (2003 UB313)
+    signal  place (J2000)          distance          68 %       motion      light           chance
+ 1  19.3 σ  01:49:30.6 -00:07:06      97 AU     91 to 104  2.75 ″/day     80 µJy below 1 in 1,000  136199 Eris (2003 UB313)
+Could it be chance?
+ 1  Too strong for chance: below 1 in 1,000 searches.
+In this place, chance alone reaches 6.9 σ in 1 of 20 searches. Whoever searches 20 places must expect one false candidate.
 …
-Chance: 20 searches with mixed-up times reached 6.3 σ in the middle and 6.6 σ at most. If nothing moves here, the real search is stronger than all of them in 1 of 21 cases.
 ```
 
 ![A bright point on the left, and on the right only a faint smear at the same place](docs/eris.png)
 
 *Eris, 96 AU away, in 63 images from two weeks. Left: all images added along its path. Right: added without any motion. Each picture is 2 arcminutes wide, with north up and east on the left.*
 
-Without `--visit` the command takes the visit with the most images. If nothing is stronger than chance, it says so, together with the strongest signal it found.
+Without `--visit` the command takes the visit with the most images. If nothing is a candidate, it says so, together with the strongest signal and how often chance reaches it.
 
 The four best known dwarf planets, each in a field of 8 to 10 arcminutes, searched from 30 to 500 AU:
 
 | World | Signal | Off by | Distance, 68 % range | True distance |
 |---|---|---|---|---|
-| Pluto | 28.5 σ | 0.9″ | 36.1 AU (35.6 to 36.7) | 35.0 AU |
-| Haumea | 29.1 σ | 0.4″ | 49.9 AU (47.5 to 52.6) | 49.4 AU |
-| Makemake | 31.0 σ | 0.3″ | 52.0 AU (50.6 to 53.5) | 52.3 AU |
-| Eris | 19.3 σ | 0.3″ | 96 AU (90 to 102) | 95.5 AU |
+| Pluto | 28.9 σ | 1.1″ | 36.4 AU (35.9 to 37.0) | 35.0 AU |
+| Haumea | 29.4 σ | 0.5″ | 49.7 AU (47.3 to 52.4) | 49.4 AU |
+| Makemake | 31.1 σ | 0.3″ | 51.9 AU (50.6 to 53.4) | 52.3 AU |
+| Eris | 19.3 σ | 0.3″ | 97 AU (91 to 104) | 95.5 AU |
 
-In the field of Pluto, which has more than 1,200 stars, two badly subtracted stars were also stronger than chance (7.4 σ and 6.7 σ, level 6.6 σ).
+All four are below 1 in 1,000. In the field of Pluto, which has more than 1,200 stars, two badly subtracted stars reach 7.4 σ and 6.7 σ. They are no candidates: in this field, chance does the same in 30 and 70 of 100 searches.
 
 How it works:
 

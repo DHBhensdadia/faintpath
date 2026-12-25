@@ -80,28 +80,28 @@ What the scores say:
 
 ### Baseline engine
 
-The simple engine that everything is compared with. Measured on 23 December 2026.
+The simple engine that everything is compared with. Measured on 25 December 2026.
 
 | Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|
-| few-stars-near | 19.51 ± 0.03 | 19.71 ± 0.02 | 65 % | none |
-| few-stars-far | 19.43 ± 0.05 | 19.89 (+0.02 −0.04) | 52 % | 1 (5.9σ, level 5.9σ) |
-| medium-stars-near | 18.23 ± 0.04 | 18.42 ± 0.02 | 41 % | 1 (12.0σ, level 11.0σ) |
-| medium-stars-far | 19.35 ± 0.04 | 19.78 (+0.03 −0.02) | 57 % | none |
-| many-stars-near | 18.56 ± 0.03 | 18.75 ± 0.02 | 53 % | none |
-| many-stars-far | 16.77 (+0.10 −0.08) | 17.45 (+0.07 −0.04) | 20 % | none |
+| few-stars-near | 19.42 (+0.04 −0.01) | 19.65 ± 0.02 | 63 % | none |
+| few-stars-far | 19.35 (+0.05 −0.04) | 19.79 ± 0.03 | 51 % | none |
+| medium-stars-near | 18.14 (+0.07 −0.05) | 18.33 ± 0.02 | 38 % | 1 (12.0σ, level 11.9σ) |
+| medium-stars-far | 19.32 (+0.05 −0.04) | 19.75 (+0.03 −0.04) | 56 % | none |
+| many-stars-near | 18.63 (+0.03 −0.02) | 18.81 ± 0.02 | 54 % | none |
+| many-stars-far | never | 17.04 (+0.07 −0.02) | 8 % | none |
 
 The dwarf planet Eris crosses *few-stars-near*. The engine finds it with 11.7σ, 2.3″ from its true place.
 
 What the scores say about this engine:
 
-- The sky matters more than anything else. Between a quiet field and a dense part of the Milky Way there are almost three magnitudes.
-- Far from the ecliptic one visit lasts 40 to 45 days, and the 66 trial orbits are too few for it. 17 to 40 % of the planets with any orbit are lost there, however bright they are.
+- The sky matters more than anything else. In *many-stars-far*, a dense part of the Milky Way, false signals reach 11.8σ, and never half of the planets are found, however bright they are.
+- Far from the ecliptic one visit lasts 40 to 45 days, and the 66 trial orbits are too few for it. In *few-stars-far* and *medium-stars-far* 27 and 17 % of the planets brighter than magnitude 17.5 are lost.
 - Very bright planets are found a little less often than fainter ones in some fields, probably because the engine rejects outlying pixels.
 
 ### Can the bench see a small change?
 
-The baseline engine was changed so that it loses 10 % of the light of every planet. In theory that costs 0.11 mag.
+The baseline engine was changed so that it loses 10 % of the light of every planet. In theory that costs 0.11 mag. Measured on 23 December 2026, when the empty searches still mixed the times of all images.
 
 | Field | Change, any orbit | Change, near-circular orbit |
 |---|---|---|
