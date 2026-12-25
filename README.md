@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
 
-Four things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in a quiet field, one visit of the telescope is enough to find half of the planets of magnitude 19.8. In a dense part of the Milky Way it is 18.7. The simple engine we started with reached 19.5 and 16.8.
+Four things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in a quiet field, one visit of the telescope is enough to find half of the planets of magnitude 19.9. In a dense part of the Milky Way it is 18.9. The simple engine we started with reached 19.5 and 16.8.
 
 ## Install
 
@@ -150,7 +150,7 @@ With all detectors together, a planet must be more than 0.5 mag brighter than in
 
 *Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8, and a small rest of it remains. The map on the right shows where the search is weaker: black is as good as empty sky, white means that a planet must be 3 mag brighter or more. North is up, and the field is 8 arcminutes wide.*
 
-The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: two and a half minutes around the galaxy M 87, and 8 minutes and 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
+The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: one and a half minutes around the galaxy M 87, and 12 minutes and 8 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
 
 Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses 150 images of each detector, spread evenly over time.
 
@@ -166,7 +166,7 @@ How it works:
 
 Some light of a slow planet is still taken for fixed light. The command measures this share with artificial planets, and every brightness of a planet has to be corrected for it.
 
-Around very bright stars and in bright nebulae the search is much weaker. In a field of 8 arcminutes around Polaris a planet must typically be 3.6 mag brighter than in empty sky, and in the middle of the Orion Nebula 3.2 mag. The map is reliable up to a loss of 2 mag. In the six test fields 68 % of the places are then within 0.8 to 1.0 of the stated noise. Closer to bright stars, and in such extreme fields, the true noise can be more than twice as high as stated. The command also says when more than 1 % of the places are beyond 5σ.
+Around very bright stars and in bright nebulae the search is much weaker. In a field of 8 arcminutes around Polaris a planet must typically be 3.6 mag brighter than in empty sky, and in the middle of the Orion Nebula 3.0 mag. The map is reliable up to a loss of 2 mag. In the six test fields 68 % of the places are then within 0.8 to 1.0 of the stated noise. Closer to bright stars the true noise can be more than twice as high as stated. The command also says when more than 1 % of the places are beyond 5σ.
 
 ### Stored files
 
