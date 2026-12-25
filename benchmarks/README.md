@@ -7,7 +7,7 @@ How faint a planet does a search engine of faintpath find? These benchmarks answ
 Each test field is a square of 10.35′ with all SPHEREx images of bands 1 to 3 that show it. For one visit of the telescope the bench
 
 1. gives the images to the engine. The engine knows nothing about the test;
-2. mixes up the times of the images and searches, 200 times. No real object can be followed then, so everything found is false. The signal that only 5 % of these empty searches reach is the **alarm level**;
+2. cuts the visit into four blocks of time, gives them another order and searches, 200 times. No real object can be followed then, so everything found is false. Inside a block nothing changes, because errors that stay for days must stay together. The signal that only 5 % of these empty searches reach is the **alarm level**;
 3. searches the real images. A candidate above the alarm level is a **false candidate**, because no unknown object is expected in these fields;
 4. adds 2,000 synthetic planets to the original pixels, five at a time, and searches again. A planet counts as found if a candidate above the alarm level lies within 15.4″ (2.5 pixels) of its true place;
 5. fits the share of planets found as a function of their brightness. The score is the V magnitude at which **half of the planets are found**.

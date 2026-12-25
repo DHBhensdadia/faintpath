@@ -17,7 +17,7 @@ from test_orbit_search import (
 )
 
 from faintpath import chance as module
-from faintpath.chance import ALARM, COVERED, STEEP, Chance, enough_searches, false_signals
+from faintpath.chance import ALARM, COVERED, EACH, STEEP, Chance, enough_searches, false_signals
 from faintpath.motion import Viewpoints
 
 
@@ -80,6 +80,18 @@ def test_what_several_searches_show_is_never_called_rare():
     assert unusual(7.4) == 0.2
     assert unusual.level() == pytest.approx(7.5, abs=0.001)
     assert unusual(7.6) == usual(7.6)
+
+
+def test_covered_signals_count_too():
+    """Two signals in a small field have covered some others. Strong ones come from all of them."""
+    chance = Chance.of([np.array([5.5, 5.0, 4.5, 4.2])] * 10, 2 * EACH)
+
+    assert chance.start == 5
+    assert chance.expected(5) == pytest.approx(2)
+    share = COVERED / (2 * EACH)
+    every = np.expm1(2 * share) / share
+    assert every == pytest.approx(2.46, abs=0.01)
+    assert chance.expected(7) == pytest.approx(every * np.exp(-2 * STEEP), rel=0.01)
 
 
 def test_searches_that_find_nothing_at_all():
