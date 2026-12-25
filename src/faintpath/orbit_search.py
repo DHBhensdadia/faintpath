@@ -206,20 +206,21 @@ class Ground:
         return best
 
     def needs_motion(
-        self, signal: Table, bodies: Table, detectors: NDArray[np.intp]
+        self, signal: Table, bodies: Table, detectors: NDArray[np.intp], noise: float
     ) -> NDArray[np.bool_]:
         """Return which signals are not explained by something beside the path that stands still.
 
         If a fixed source is fitted together with the body, enough signal must be left for the body.
-        The source may shine in all detectors or only in one.
+        The source may shine in all detectors or only in one. What is enough counts in σ of the real
+        noise along the orbits, which is lower than stated where the model is careful.
         """
         paths = self.visit.paths(bodies)
         _, _, own, _ = self._along(paths)
-        needed = self._left(signal, paths, own, np.ones(len(detectors), bool)) >= MOVES
+        needed = self._left(signal, paths, own, np.ones(len(detectors), bool)) >= MOVES * noise
         several = np.unique(detectors)
         for detector in several if len(several) > 1 else []:
             left = self._left(signal, paths, own, detectors == detector)
-            needed &= left >= MORE_THAN_ONE
+            needed &= left >= MORE_THAN_ONE * noise
         return needed
 
     def _left(self, signal: Table, paths: Table, own: Table, images: NDArray[np.bool_]) -> Table:
@@ -349,7 +350,7 @@ class OrbitSearch:
         signal, _ = ground.measure(bodies)
         order = np.argsort(-signal)
         order = order[signal[order] > LOWEST]
-        order = order[ground.needs_motion(signal[order], bodies[order], kinds)]
+        order = order[ground.needs_motion(signal[order], bodies[order], kinds, noise)]
         signal[order] = ground.apart(bodies[order])
         order = order[signal[order] > LOWEST]
         order = order[np.argsort(-signal[order])]

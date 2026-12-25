@@ -162,6 +162,18 @@ def test_what_stands_still_in_one_detector_is_no_candidate(
     assert SEARCH(light(images), WEIGHT, VIEWS, DETECTORS).signal[0] > noise_alone + 1
 
 
+def test_the_rules_count_in_units_of_the_measured_noise():
+    """Where the model states too much noise, a body must not need more signal than elsewhere."""
+    slow = np.array([20.0, -30, 0.3, 0.2, 1 / 400])
+    found = 0
+    for seed in range(20):
+        images = add(noise(seed), slow, 7 / np.sqrt(IMAGES))
+        result = SEARCH(0.75 * light(images), WEIGHT, VIEWS, DETECTORS)
+        found += bool(np.any((away(result, slow) < 8) & (result.signal > 5)))
+
+    assert found >= 19
+
+
 def test_a_body_may_be_seen_by_a_single_detector():
     images = light(add(EMPTY, BODY, 1.8))
     one = np.full(IMAGES, 3)
