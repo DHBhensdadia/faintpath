@@ -58,7 +58,7 @@ WELL = 2.0
 """A model explains the images well if 68 % of the pixels are within this many σ."""
 USUAL = 1e-3
 """Error of the solver, as a share of all light."""
-EXACT = 3e-4
+EXACT = 1e-4
 """The same if stars alone do not explain the images. There is so much other light that the usual
 share of it would be more than the noise."""
 OTHERS = 3
