@@ -134,7 +134,7 @@ def test_only_as_many_images_as_fit_into_memory(
 
     told = capsys.readouterr()
     assert "8 of 22 images" in told.out
-    assert "15 are used" in told.err
+    assert "5 of this visit and 10 others are used" in told.err
     assert told.out.splitlines()[2].split()[1] == "15"
 
 
@@ -146,6 +146,21 @@ def test_images_are_taken_evenly(monkeypatch: pytest.MonkeyPatch):
 
     assert used == [0, 1, 10, 11, 14, 15, 18, 19, 20, 21, 28, 29, 38, 39]
     assert study.spread(entries[:6], np.arange(3)) == [0, 1, 2, 3, 4, 5]
+
+
+def test_groups_have_every_image_once_and_cover_the_whole_visit(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(study, "MOST_IMAGES", (3, 4))
+    entries = [ImageEntry(60000 + k, 1 + (k % 4 == 0), str(k)) for k in range(24)]
+    visit = np.arange(4, 24)
+
+    groups = study.in_groups(entries, visit)
+
+    assert len(groups) == 5  # 15 images of detector 1, at most 3 in each group
+    assert sorted(np.concatenate(groups)) == visit.tolist()
+    for group in groups:
+        assert [entries[k].detector for k in group].count(1) == 3
+        assert np.ptp(group) > 10
+    assert len(study.in_groups(entries, visit[:4])) == 1
 
 
 def test_a_place_that_cannot_be_explained_is_named(

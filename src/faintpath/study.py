@@ -2,7 +2,7 @@
 
 import argparse
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -54,48 +54,85 @@ def add_visit(command: argparse.ArgumentParser, what: str) -> None:
     )
 
 
+class NoStudyError(Exception):
+    """The place cannot be studied. The reason was already printed."""
+
+    def __init__(self, code: int) -> None:
+        """Remember the exit code of the command."""
+        super().__init__(code)
+        self.code = code
+
+
 def study(options: argparse.Namespace) -> Study | int:
     """Study the place that was asked for. Return the exit code if this is not possible."""
+    try:
+        return next(studies(options))
+    except NoStudyError as reason:
+        return reason.code
+
+
+def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Study]:
+    """Study the place that was asked for.
+
+    Parameters
+    ----------
+    options
+        From the command line.
+    every
+        Whether to use all images of the visit. If they are too many for one study, there are
+        several, and each has a part of the images from the whole time of the visit.
+    """
     try:
         field, entries = find(options)
         if not entries:
             print("No image shows this place.")
-            return 0
+            raise NoStudyError(0)
         times = np.array([entry.mjd for entry in entries])
         parts = visits(times)
         if len(parts) < 2:
             say("All images are from one visit. What moves is only known after a second one.")
-            return 1
+            raise NoStudyError(1)
         number = options.visit or int(np.argmax([len(part) for part in parts])) + 1
         if not 1 <= number <= len(parts):
             say(f"There are {len(parts)} visits.")
-            return 2
+            raise NoStudyError(2)
         chosen = parts[number - 1]
         when = days(*times[chosen[[0, -1]]])
         print(f"Visit {number} of {len(parts)}: {when}, {len(chosen)} of {len(entries)} images")
 
-        used = spread(entries, chosen)
-        if len(used) < len(entries):
-            say(f"Too many images: {len(used)} are used, spread evenly over time.")
-            entries, chosen = [entries[k] for k in used], np.flatnonzero(np.isin(used, chosen))
+        used = np.array(spread(entries, chosen))
+        inside = np.isin(used, chosen)
+        others = {entries[k].name for k in used[~inside]}
+        groups = in_groups(entries, chosen) if every else [used[inside]]
+        count = sum(len(group) for group in groups)
+        if count + len(others) < len(entries):
+            say(
+                f"Too many images: {count} of this visit and {len(others)} others are used, spread "
+                f"evenly over time."
+            )
+        if len(groups) > 1:
+            say(f"The images of this visit are studied in {len(groups)} groups.")
 
         # Stars outside also shine into the field.
         wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 6) * STEP)
-        names = [entry.name for entry in entries]
+        own = [{entries[k].name for k in group} for group in groups]
+        names = [entry.name for entry in entries if entry.name in others.union(*own)]
         images = load_field(names, wide, lambda n: say(f"\r{n} of {len(names)}", end=""))
         say("")
         for name, reason in images.failed.items():
             say(f"not loaded: {name}: {reason}")
         started = time.monotonic()
-        searched = {entries[k].name for k in chosen}
-        sky = FixedSky.fit(field, images.pieces, searched, field_stars(wide, FAINTEST)[0], say)
+        stars = field_stars(wide, FAINTEST)[0]
+        for searched in own:
+            pieces = [p for p in images.pieces if p.exposure.name in searched | others]
+            sky = FixedSky.fit(field, pieces, searched, stars, say)
+            for detector, reason in sky.skipped.items():
+                say(f"detector {detector} is left out: {reason}")
+            exposures = [piece.exposure for piece in pieces if piece.exposure.name in searched]
+            yield Study(field, sky, exposures, when, not images.failed, started)
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
-        return 1
-    for detector, reason in sky.skipped.items():
-        say(f"detector {detector} is left out: {reason}")
-    exposures = [piece.exposure for piece in images.pieces if piece.exposure.name in searched]
-    return Study(field, sky, exposures, when, not images.failed, started)
+        raise NoStudyError(1) from problem
 
 
 def spread(entries: Sequence[ImageEntry], chosen: NDArray[np.intp]) -> list[int]:
@@ -109,3 +146,14 @@ def spread(entries: Sequence[ImageEntry], chosen: NDArray[np.intp]) -> list[int]
             steps = np.linspace(0, len(numbers) - 1, min(most, len(numbers)))
             used.extend(numbers[np.rint(steps).astype(int)].tolist())
     return sorted(used)
+
+
+def in_groups(entries: Sequence[ImageEntry], chosen: NDArray[np.intp]) -> list[NDArray[np.intp]]:
+    """Return the numbers of all images of a visit, in groups that one study can hold.
+
+    Each group covers the whole visit, so that a planet moves away from its place in all of them.
+    """
+    detectors = np.array([entries[k].detector for k in chosen])
+    own = [chosen[detectors == detector] for detector in np.unique(detectors)]
+    count = -(-max(len(numbers) for numbers in own) // MOST_IMAGES[0])
+    return [np.sort(np.concatenate([part[k::count] for part in own])) for k in range(count)]

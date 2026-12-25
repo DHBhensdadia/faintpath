@@ -19,7 +19,7 @@ from faintpath.orbit_search import MOST, Found, OrbitSearch, limit
 from faintpath.pictures import BORDER, write_png
 from faintpath.square import SquareField
 from faintpath.stack import STEP
-from faintpath.study import LARGEST, add_visit, study
+from faintpath.study import LARGEST, NoStudyError, add_visit, studies
 from faintpath.subtraction import candidates
 from faintpath.tracks import Visit
 from faintpath.worlds import Seen, far_worlds
@@ -77,6 +77,13 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         help=f"in AU (default: {NEAREST:.0f} {FARTHEST:.0f}). A search from 80 AU is much faster",
     )
     search.add_argument(
+        "--all-images",
+        action="store_true",
+        help="use all images of the visit. Usually this is the case, but close to the poles of the "
+        "ecliptic there are hundreds, and only 60 of each detector are used. All of them show "
+        "bodies that are up to 1 mag fainter, and take several times longer",
+    )
+    search.add_argument(
         "--picture",
         type=Path,
         metavar="FILE",
@@ -94,13 +101,18 @@ def execute(options: argparse.Namespace) -> int:
     if nearest >= farthest:
         say("The first distance must be smaller than the second one.")
         return 2
-    place = study(options)
-    if isinstance(place, int):
-        return place
-    light, weight = place.sky.remaining(place.searched, most=None)
-    light, weight = light.astype(np.float32), weight.astype(np.float32)
-    views = Viewpoints.of(place.searched)
-    say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
+    searched, remains = [], []
+    try:
+        for place in studies(options, every=options.all_images):
+            remains.append(
+                [m.astype(np.float32) for m in place.sky.remaining(place.searched, None)]
+            )
+            searched += place.searched
+            say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
+    except NoStudyError as reason:
+        return reason.code
+    light, weight = (np.concatenate(maps) for maps in zip(*remains, strict=True))
+    views = Viewpoints.of(searched)
     started = time.monotonic()
     search = OrbitSearch(
         place.field, STEP, nearest, farthest, min(PROCESSES, os.process_cpu_count() or 1)
@@ -114,7 +126,7 @@ def execute(options: argparse.Namespace) -> int:
     say(f", {time.monotonic() - started:.0f} s")
 
     level = max(chance)
-    every = candidates(found, place.searched)
+    every = candidates(found, searched)
     strong = [candidate for candidate in every if candidate.signal > level]
     print(
         f"{found.orbits:,} orbits from {nearest:g} to {farthest:g} AU were tried at every place of "

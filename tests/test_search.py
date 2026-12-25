@@ -64,6 +64,24 @@ def test_a_world_is_found_and_named(archive, tmp_path: Path, capsys: pytest.Capt
     assert {o["candidate"] for o in others} <= {"no"}
 
 
+def test_all_images_in_groups_find_what_a_part_of_them_misses(
+    archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr("faintpath.study.MOST_IMAGES", (4, 90))
+    archive(moving(SKY.images(), path, 0.09))
+
+    main(SEARCH)
+    told = capsys.readouterr()
+    assert "4 of this visit and" in told.err
+    assert "No candidate." in told.out
+
+    main([*SEARCH, "--all-images"])
+    told = capsys.readouterr()
+    assert "studied in 2 groups" in told.err
+    assert told.err.count("fixed sky explained") == 2
+    assert "the right one" in told.out
+
+
 def test_no_candidate_is_also_a_result(archive, capsys: pytest.CaptureFixture[str], tmp_path: Path):
     archive(SKY.images())
     file = tmp_path / "found.csv"
