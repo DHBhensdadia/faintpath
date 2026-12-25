@@ -52,6 +52,13 @@ CONDITION = np.array([0.03, 0.1, 0.1, 0.1, 0.1, 0.1, 0.01])
 its fourth moment along the columns."""
 OUTLIER = 5.0
 """Pixels that are this many σ away do not count in the fit. In the search they do."""
+WELL = 2.0
+"""A model explains the images well if 68 % of the pixels are within this many σ."""
+USUAL = 1e-3
+"""Error of the solver, as a share of all light."""
+EXACT = 3e-4
+"""The same if stars alone do not explain the images. There is so much other light that the usual
+share of it would be more than the noise."""
 OTHERS = 3
 """Images of other visits that a detector needs."""
 
@@ -129,15 +136,16 @@ class DetectorSky:
         self._star_shares = self._sharp
         self._typical = self._first_guess()
         self.numbers = np.zeros(0)
-        for _ in range(2):
-            self._smear_stars()
-            self._fit()
-            self._measure_condition()
         self._smear_stars()
         self._fit()
+        clear = self._explains_well()
+        for _ in range(2 if clear else 0):
+            self._measure_condition()
+            self._smear_stars()
+            self._fit()
         self.cells = self._raster_of_cells()
         """The unknown light."""
-        self._fit(self.cells)
+        self._fit(self.cells, USUAL if clear else EXACT)
         self._learn_noise()
         # They fill much memory, and the search does not need them.
         del self._sharp, self._star_changes, self._halos, self._glow
@@ -237,7 +245,7 @@ class DetectorSky:
         numbers = np.arange(side**2).reshape(side, side)
         return numbers[MARGIN : side - MARGIN, MARGIN : side - MARGIN].ravel()
 
-    def _fit(self, cells: Spectra | None = None) -> None:
+    def _fit(self, cells: Spectra | None = None, precision: float = USUAL) -> None:
         """Explain all images together. Pixels that nothing explains are left out."""
         stack = self.stack
         amounts = np.tile(self._typical, (len(stack), 1))
@@ -268,7 +276,7 @@ class DetectorSky:
             right_side = self.model.back(self.weights * stack.light)
             # Begin with the last fit. The unknown light is new in the last one.
             numbers = np.pad(numbers, (0, self.model.size - len(numbers)))
-            self.numbers = numbers = self.model.solve(right_side, numbers)
+            self.numbers = numbers = self.model.solve(right_side, numbers, precision=precision)
             light = self.model.light(numbers)
             amounts = self.star_light.amounts(numbers[self.model.parts[0]])
             self.rest = stack.light - light
@@ -279,6 +287,16 @@ class DetectorSky:
     def _explained(self, rest: NDArray[np.float64]) -> NDArray[np.bool_]:
         """Return which pixels are not far away from the model."""
         return self.stack.good & (np.abs(rest) < OUTLIER * np.sqrt(self.variance))
+
+    def _explains_well(self) -> bool:
+        """Return whether most pixels are explained, so that the stars show how sharp an image is.
+
+        In a nebula, a large galaxy or beside a very bright star, known stars alone do not explain
+        an image. The other light would be taken for brighter or smeared stars, by impossible
+        amounts. The usual condition is better there.
+        """
+        size = np.abs(self.rest) / np.sqrt(self.variance)
+        return float(np.quantile(size[self.stack.good], 0.683)) < WELL
 
     def _measure_condition(self) -> None:
         """Measure shift, smear and extra light of every image with all of its stars."""

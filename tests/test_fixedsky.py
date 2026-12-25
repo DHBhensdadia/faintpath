@@ -161,6 +161,13 @@ def test_a_very_bright_galaxy_does_not_disturb_the_whole_field(sky: Sky):
     assert np.mean(part.factor[:, part._inner()]) < 1.3
 
 
+def test_the_light_of_a_galaxy_is_not_taken_for_smeared_stars(sky: Sky):
+    part = only_part(fit(with_galaxy(sky, 5).images(), sky))
+
+    assert np.abs(part.condition).max() < 0.02
+    assert np.abs(signal(*part.remaining({}))).max() < 3.5
+
+
 def test_a_flash_in_one_image_is_no_fixed_light(sky: Sky, calm: FixedSky):
     pieces = sky.images()
     exposure = pieces[14].exposure
