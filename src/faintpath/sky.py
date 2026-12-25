@@ -11,25 +11,15 @@ from astropy.io import fits
 from astropy.wcs import WCS
 from numpy.typing import NDArray
 
-from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.bench.planets import draw, observer, star_image
 from faintpath.exposure import Exposure
-from faintpath.field import load_field
 from faintpath.fixedsky import FixedSky, SkyPicture
-from faintpath.options import add_place, find, say
+from faintpath.options import add_place, say
 from faintpath.pictures import shades, write_png
 from faintpath.square import SquareField
-from faintpath.stack import MARGIN, STEP
-from faintpath.stars import field_stars
-from faintpath.visits import days, visits
+from faintpath.stack import STEP
+from faintpath.study import LARGEST, add_visit, study
 
-LARGEST = 15.0
-"""Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
-MOST_IMAGES = 60, 90
-"""Images of one detector that are used, from the visit and from all others. Close to the poles of the
-ecliptic there are thousands, and no computer can hold them all."""
-FAINTEST = 20.0
-"""G magnitude of the faintest stars that are taken from Gaia."""
 BADLY_EXPLAINED = 1.0
 """If more than this share of the places (in percent) is beyond 5 σ, the model does not work."""
 WEAKER, MUCH_WEAKER = 0.5, 2.0
@@ -54,13 +44,7 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         "it from the images of one visit, and show how well only noise remains.",
     )
     add_place(sky, detectors=(1, 2, 3), largest=LARGEST)
-    sky.add_argument(
-        "--visit",
-        type=int,
-        metavar="NUMBER",
-        help="the visit from which the fixed sky is subtracted (default: the one with the most "
-        "images). The first one has the number 1",
-    )
+    add_visit(sky, "from which the fixed sky is subtracted")
     sky.add_argument(
         "--picture",
         type=Path,
@@ -78,47 +62,12 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
 
 def execute(options: argparse.Namespace) -> int:
     """Do what the command line asks for and return the exit code."""
-    try:
-        field, entries = find(options)
-        if not entries:
-            print("No image shows this place.")
-            return 0
-        times = np.array([entry.mjd for entry in entries])
-        parts = visits(times)
-        if len(parts) < 2:
-            say("All images are from one visit. What moves is only known after a second one.")
-            return 1
-        number = options.visit or int(np.argmax([len(part) for part in parts])) + 1
-        if not 1 <= number <= len(parts):
-            say(f"There are {len(parts)} visits.")
-            return 2
-        chosen = parts[number - 1]
-        when = days(*times[chosen[[0, -1]]])
-        print(f"Visit {number} of {len(parts)}: {when}, {len(chosen)} of {len(entries)} images")
-
-        used = spread(entries, chosen)
-        if len(used) < len(entries):
-            say(f"Too many images: {len(used)} are used, spread evenly over time.")
-            entries, chosen = [entries[k] for k in used], np.flatnonzero(np.isin(used, chosen))
-
-        # Stars outside also shine into the field.
-        wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 6) * STEP)
-        names = [entry.name for entry in entries]
-        images = load_field(names, wide, lambda n: say(f"\r{n} of {len(names)}", end=""))
-        say("")
-        for name, reason in images.failed.items():
-            say(f"not loaded: {name}: {reason}")
-        started = time.monotonic()
-        searched = {entries[k].name for k in chosen}
-        sky = FixedSky.fit(field, images.pieces, searched, field_stars(wide, FAINTEST)[0], say)
-    except (ArchiveError, ValueError) as problem:
-        say(str(problem))
-        return 1
-    for detector, reason in sky.skipped.items():
-        say(f"detector {detector} is left out: {reason}")
-    exposures = [piece.exposure for piece in images.pieces if piece.exposure.name in searched]
-    kept = kept_light(sky, field, exposures)
-    say(f"calculated in {time.monotonic() - started:.0f} s")
+    place = study(options)
+    if isinstance(place, int):
+        return place
+    field, sky, when = place.field, place.sky, place.when
+    kept = kept_light(sky, field, place.searched)
+    say(f"calculated in {time.monotonic() - place.started:.0f} s")
     pictures = sky.pictures()
     print(table(sky, pictures))
     bad = [picture.detector for picture in pictures if beyond(picture) > BADLY_EXPLAINED]
@@ -148,20 +97,7 @@ def execute(options: argparse.Namespace) -> int:
     if options.save:
         to_fits(field, pictures, when).writeto(options.save, overwrite=True)
         print(f"{options.save}: before, after and noise in µJy, and the weaker places in mag")
-    return 1 if images.failed else 0
-
-
-def spread(entries: Sequence[ImageEntry], chosen: NDArray[np.intp]) -> list[int]:
-    """Return the numbers of the images to use. If there are too many, take them evenly."""
-    inside = np.isin(np.arange(len(entries)), chosen)
-    detectors = np.array([entry.detector for entry in entries])
-    used = []
-    for detector in np.unique(detectors):
-        for own, most in zip((inside, ~inside), MOST_IMAGES, strict=True):
-            numbers = np.flatnonzero(own & (detectors == detector))
-            steps = np.linspace(0, len(numbers) - 1, min(most, len(numbers)))
-            used.extend(numbers[np.rint(steps).astype(int)].tolist())
-    return sorted(used)
+    return 0 if place.complete else 1
 
 
 def kept_light(sky: FixedSky, field: SquareField, searched: Sequence[Exposure]) -> list[float]:

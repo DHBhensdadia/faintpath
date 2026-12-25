@@ -146,6 +146,7 @@ source_modules = [
     "faintpath.motion",
     "faintpath.noise",
     "faintpath.options",
+    "faintpath.orbit_search",
     "faintpath.orbits",
     "faintpath.pictures",
     "faintpath.reader",
@@ -155,6 +156,7 @@ source_modules = [
     "faintpath.stack",
     "faintpath.stars",
     "faintpath.subtraction",
+    "faintpath.tracks",
     "faintpath.visits",
     "faintpath.worlds",
 ]

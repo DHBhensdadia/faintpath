@@ -10,6 +10,7 @@ from astropy.wcs import WCS
 from conftest import DEC, RA
 
 from faintpath import sky as module
+from faintpath import study
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.cli import main
 from faintpath.field import FieldImages, Piece
@@ -37,9 +38,9 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Callable[[list[Piece]], None]:
             assert [piece.exposure.name for piece in shown] == names
             return FieldImages(field, shown, failed or {})
 
-        monkeypatch.setattr(module, "find", lambda _: (FIELD, entries))
-        monkeypatch.setattr(module, "load_field", load)
-        monkeypatch.setattr(module, "field_stars", lambda *_: (SKY.stars(), set()))
+        monkeypatch.setattr(study, "find", lambda _: (FIELD, entries))
+        monkeypatch.setattr(study, "load_field", load)
+        monkeypatch.setattr(study, "field_stars", lambda *_: (SKY.stars(), set()))
 
     return make
 
@@ -144,7 +145,7 @@ def test_only_as_many_images_as_fit_into_memory(
     archive, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ):
     archive(SKY.images())
-    monkeypatch.setattr(module, "MOST_IMAGES", (5, 10))
+    monkeypatch.setattr(study, "MOST_IMAGES", (5, 10))
 
     assert main([*COMMAND, "--visit", "1"]) == 0
 
@@ -156,12 +157,12 @@ def test_only_as_many_images_as_fit_into_memory(
 
 def test_images_are_taken_evenly(monkeypatch: pytest.MonkeyPatch):
     entries = [ImageEntry(float(k), 1 + k % 2, str(k)) for k in range(40)]
-    monkeypatch.setattr(module, "MOST_IMAGES", (3, 4))
+    monkeypatch.setattr(study, "MOST_IMAGES", (3, 4))
 
-    used = module.spread(entries, np.arange(10, 20))
+    used = study.spread(entries, np.arange(10, 20))
 
     assert used == [0, 1, 10, 11, 14, 15, 18, 19, 20, 21, 28, 29, 38, 39]
-    assert module.spread(entries[:6], np.arange(3)) == [0, 1, 2, 3, 4, 5]
+    assert study.spread(entries[:6], np.arange(3)) == [0, 1, 2, 3, 4, 5]
 
 
 def test_a_place_that_cannot_be_explained_is_named(
@@ -198,7 +199,7 @@ def test_problems_are_explained(archive, capsys: pytest.CaptureFixture[str], mon
     def broken(_: argparse.Namespace) -> None:
         raise ArchiveError("the server does not answer")
 
-    monkeypatch.setattr(module, "find", broken)
+    monkeypatch.setattr(study, "find", broken)
     assert main(COMMAND) == 1
     assert "the server does not answer" in capsys.readouterr().err
 

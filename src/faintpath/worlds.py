@@ -11,14 +11,17 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import numpy as np
+from astropy.time import Time
 from numpy.typing import NDArray
 from scipy.interpolate import CubicHermiteSpline
 
 from faintpath.archive import ArchiveError, ask, data_folder
-from faintpath.motion import LIGHT, Viewpoints, sky, sun
+from faintpath.motion import LIGHT, Viewpoints, dynamical_time, earth, sky, sun
+from faintpath.square import SquareField
 
 HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"
 NAMES = "https://ssd.jpl.nasa.gov/api/horizons_lookup.api"
+SMALL_BODIES = "https://ssd-api.jpl.nasa.gov/sb_ident.api"
 
 BEFORE, AFTER = 10, 2
 """Days that a path reaches beyond the images. Light from 1000 AU travels for six days."""
@@ -28,6 +31,10 @@ FRESH = 30.0
 
 KINDS = "planet", "asteroid (", "comet"
 """What we can place, in the words of JPL."""
+FAR_PLANETS = "Neptune", "Pluto"
+"""Far worlds that are missing in JPL's list of small bodies."""
+FAR_CLASSES = "TNO,CEN"
+"""Bodies beyond Neptune, and those between the giant planets."""
 
 
 class UnknownWorldError(ValueError):
@@ -85,6 +92,77 @@ def known_world(name: str, mjd: NDArray[np.float64]) -> World:
     if stored:  # one path for all images so far
         first, last = min(first, stored.mjd[0]), max(last, stored.mjd[-1])
     return _fetch(name, first, last, path)
+
+
+@dataclass(frozen=True)
+class Seen:
+    """Where a known world is on the sky at one moment, seen from the centre of the Earth."""
+
+    name: str
+    ra: float
+    """In degrees."""
+    dec: float
+    magnitude: float | None
+    """Visual magnitude, if JPL knows it."""
+
+
+def far_worlds(field: SquareField, mjd: float) -> list[Seen]:
+    """Return the known worlds beyond about 25 AU that are in a field.
+
+    Parameters
+    ----------
+    field
+        The area of the sky.
+    mjd
+        The moment, in UTC.
+    """
+    hour, degree = _sexagesimal(field.ra / 15), _sexagesimal(abs(field.dec))
+    half = field.size / 2 / 3600
+    question = {
+        "sb-class": FAR_CLASSES,
+        "obs-time": Time(mjd, format="mjd").strftime("%Y-%m-%d_%H:%M:%S"),
+        "mpc-code": "500",  # the centre of the Earth
+        "fov-ra-center": hour,
+        "fov-dec-center": f"{'M' if field.dec < 0 else ''}{degree}",
+        "fov-ra-hwidth": f"{min(half / np.cos(np.radians(field.dec)), 90):.4f}",
+        "fov-dec-hwidth": f"{half:.4f}",
+        "two-pass": "true",  # with the exact path
+        "suppress-first-pass": "true",
+        "mag-required": "false",
+    }
+    status, _, data = ask(SMALL_BODIES, fields=question, patience=90)
+    try:
+        answer = json.loads(data) if status == 200 else {}
+    except ValueError:
+        answer = {}
+    if "observer" not in answer:
+        raise ArchiveError(f"JPL's list of small bodies failed with status {status}")
+    found = []
+    for name, ra, dec, *_, magnitude, _, _ in answer.get("data_second_pass", []):
+        known = re.fullmatch(r"\d+\.?\d*", magnitude)
+        place = 15 * _degrees(ra), _degrees(dec)
+        found.append(Seen(name, *place, float(magnitude) if known else None))
+
+    time_there = dynamical_time(np.array([mjd]))
+    for name in FAR_PLANETS:
+        world = known_world(name, time_there)
+        ra, dec, _ = world.seen_from(Viewpoints(time_there, earth(time_there)))
+        if max(map(abs, field.offsets(ra, dec)))[0] <= field.size / 2:
+            found.append(Seen(world.name, float(ra[0]), float(dec[0]), None))
+    return found
+
+
+def _sexagesimal(value: float) -> str:
+    """Return hours or degrees with minutes and seconds, as JPL wants them."""
+    tenths = round(value * 36000)
+    return f"{tenths // 36000:02d}-{tenths // 600 % 60:02d}-{tenths % 600 / 10:04.1f}"
+
+
+def _degrees(text: str) -> float:
+    """Return the value of 13:22:51.51 or -00 09'27.9"."""
+    whole, minutes, seconds = map(float, re.findall(r"\d+\.?\d*", text))
+    value = whole + minutes / 60 + seconds / 3600
+    return -value if text.startswith("-") else value
 
 
 def _load(path: Path) -> World | None:

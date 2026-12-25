@@ -1,5 +1,6 @@
+import numpy as np
 import pytest
-from artificial_sky import FIELD, SEARCHED, Sky, moving
+from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, moving
 from conftest import DEC, RA, VISIT
 
 from faintpath.bench.planets import draw, earth
@@ -43,7 +44,20 @@ def test_a_moving_world_is_found_where_it_is():
     first = Subtraction().prepare(FIELD, searched, others)(searched)[0]
 
     assert first.signal > 7
-    assert separation(first, *path(first.mjd)) < 6
+    assert separation(first, *path(first.mjd)) < 3
+    assert first.light
+    assert first.distances
+    assert first.motion
+    # The model explains a part of a slow world as fixed light.
+    assert 0.7 < first.light / (0.15 * PIXEL**2 * 23.504) < 1.05
+    (near, far), distance = first.distances, np.linalg.norm(WORLD.position[0] - earth(first.mjd))
+    assert near < first.distance < far
+    assert 0.6 * near < distance < 1.7 * far
+    ra, dec = np.radians([first.ra, first.dec])
+    to_east = np.array([-np.sin(ra), np.cos(ra), 0])
+    to_north = np.array([-np.sin(dec) * np.cos(ra), -np.sin(dec) * np.sin(ra), np.cos(dec)])
+    true = np.array([WORLD.velocity[0] @ to_east, WORLD.velocity[0] @ to_north]) / distance * 206265
+    assert np.hypot(*(np.array(first.motion) - true)) < 0.4 * np.hypot(*true)
 
 
 def test_a_world_is_also_found_if_it_is_planted_later():

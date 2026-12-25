@@ -1,0 +1,244 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from conftest import DEC, RA
+from scipy.ndimage import gaussian_filter
+from test_tracks import views
+
+from faintpath import orbit_search as module
+from faintpath.motion import Viewpoints
+from faintpath.orbit_search import OWN, WIDTH, OrbitSearch, limit, together
+from faintpath.square import SquareField
+from faintpath.tracks import Visit
+
+STEP = 3.0
+SIDE = 121
+FIELD = SquareField(RA, DEC, SIDE * STEP)
+IMAGES = 30
+SEARCH = OrbitSearch(FIELD, STEP)
+BODY = np.array([40.0, -25.0, 1.2, -0.7, 1 / 120])
+"""North, west, motion and 1 / distance of a body in the middle of the visit."""
+
+
+def moments() -> Viewpoints:
+    """Return 15 pairs of images. Two minutes are between the images of a pair."""
+    single = views(IMAGES // 2)
+    mjd = np.repeat(single.mjd, 2) + np.tile([0, 2 / 1440], IMAGES // 2)
+    return Viewpoints(mjd, np.repeat(single.place, 2, axis=0))
+
+
+VIEWS = moments()
+WEIGHT = np.random.default_rng(0).uniform(0.5, 2, IMAGES)[:, None, None] * np.ones((SIDE, SIDE))
+VISIT = Visit(FIELD, VIEWS, WEIGHT.sum(axis=(1, 2)))
+
+
+def noise(seed: int = 1) -> np.ndarray:
+    """Return images without anything, in σ. Close places see the same noise."""
+    white = np.random.default_rng(seed).normal(size=(IMAGES, SIDE + 40, SIDE + 40))
+    smooth = np.array([gaussian_filter(one, WIDTH / STEP) for one in white])[:, 20:-20, 20:-20]
+    return smooth / smooth.std()
+
+
+def add(images: np.ndarray, body: np.ndarray, strength: float) -> np.ndarray:
+    """Return the images with a body that has this many σ in each of them."""
+    steps = STEP * (np.arange(SIDE) - SIDE // 2)
+    north, west = np.moveaxis(VISIT.paths(body[None])[0], -1, 0)
+    away = (north[:, None, None] - steps[:, None]) ** 2 + (west[:, None, None] - steps) ** 2
+    return images + strength * np.exp(-away / (4 * WIDTH**2))
+
+
+def light(images: np.ndarray) -> np.ndarray:
+    """Return light times weight, as the model of the fixed sky gives it."""
+    return images * np.sqrt(WEIGHT)
+
+
+def away(found: module.Found, body: np.ndarray) -> np.ndarray:
+    """Return the usual distance of each path from the path of a body in arcseconds."""
+    steps = found.visit.paths(found.bodies) - found.visit.paths(body[None])
+    return np.sqrt((steps**2).sum(axis=-1).mean(axis=1))
+
+
+EMPTY = noise()
+
+
+def test_a_faint_body_is_found_on_its_path():
+    found = SEARCH(light(add(EMPTY, BODY, 1.8)), WEIGHT, VIEWS)
+
+    whole = 1.8 * np.sqrt(IMAGES)
+    assert found.signal[0] == pytest.approx(whole, abs=1.5)
+    assert found.signal[0] > found.signal[1] + 2
+    assert away(found, BODY)[0] < 3
+    near, far = found.distances()
+    assert near[0] < 1 / found.bodies[0, 4] < far[0]
+    assert 1 / far[0] - 0.001 < BODY[4] < 1 / near[0] + 0.001
+    assert found.light[0] == pytest.approx(1.8 * np.mean(WEIGHT**0.5) / np.mean(WEIGHT), rel=0.2)
+
+
+def test_distances_are_as_exact_as_stated():
+    rng = np.random.default_rng(5)
+    close = 1 / rng.uniform(90, 300, 12)
+    motion = VISIT.fastest(close)[:, None] * rng.uniform(-0.6, 0.6, (12, 2))
+    bodies = np.column_stack([rng.uniform(-60, 60, (12, 2)), motion, close])
+    off = []
+    for seed in range(len(bodies)):
+        body = bodies[seed]
+        found = SEARCH(light(add(noise(seed), body, 2.5)), WEIGHT, VIEWS)
+        near, far = found.distances()
+        unsure = (1 / near[0] - 1 / far[0]) / 2 if np.isfinite(far[0]) else 1 / near[0]
+        off.append((found.bodies[0, 4] - body[4]) / unsure)
+
+    assert 0.4 < np.sqrt(np.mean(np.square(off))) < 1.5
+
+
+def test_the_climb_ends_at_the_top():
+    images = add(EMPTY, BODY, 4)
+    found = SEARCH(light(images), WEIGHT, VIEWS)
+    joined = together(limit(light(images), WEIGHT, module.MOST), WEIGHT, VIEWS)
+    ground = module.Ground(*joined[:2], found.visit, STEP)
+    top = ground.measure(found.bodies[:1])[0][0]
+
+    steps = np.random.default_rng(2).normal(size=(2000, 5)) * [0.5, 0.5, 0.1, 0.1, 5e-5]
+
+    assert ground.measure(found.bodies[0] + steps)[0].max() < top + 0.01
+
+
+def test_noise_alone_gives_no_strong_signal():
+    found = SEARCH(light(EMPTY), WEIGHT, VIEWS)
+
+    assert 3 < found.signal[0] < 6
+    assert np.all(np.diff(found.signal) <= 0)
+    # The noise is measured, so its size does not matter.
+    louder = SEARCH(1.2 * light(EMPTY), WEIGHT, VIEWS)
+    assert louder.signal[0] == pytest.approx(found.signal[0], abs=0.2)
+
+
+def test_what_stands_still_is_no_candidate(monkeypatch: pytest.MonkeyPatch):
+    still = np.array([30.0, 20, 0, 0, 1e-9])
+    images = light(add(EMPTY, still, 1.8))
+    far = replace(SEARCH, farthest=1e5)  # so far away that nothing moves
+
+    assert far(images, WEIGHT, VIEWS).signal[0] < 6
+    monkeypatch.setattr(module, "MOVES", -np.inf)
+    assert far(images, WEIGHT, VIEWS).signal[0] > 7
+
+
+def test_the_search_loses_nothing_against_a_climb_from_the_truth():
+    rng = np.random.default_rng(6)
+    for seed in range(8):
+        close = 1 / rng.uniform(85, 400)
+        motion = VISIT.fastest(np.array(close)) * rng.uniform(-0.65, 0.65, 2)
+        body = np.array([*rng.uniform(-60, 60, 2), *motion, close])
+        images = light(add(noise(seed), body, 2.5))
+        found = SEARCH(images, WEIGHT, VIEWS)
+
+        joined = together(limit(images, WEIGHT, module.MOST), WEIGHT, VIEWS)
+        ground = module.Ground(*joined[:2], found.visit, STEP)
+        best = ground.climb(body[None], (1 / 500, 1 / 80))
+
+        signals, _ = ground.measure(np.concatenate([found.bodies[:1], best]))
+        assert signals[0] > signals[1] - 0.05
+
+
+@pytest.mark.parametrize("strength", [20, 1000])
+def test_a_bright_body_is_one_candidate(strength: float):
+    found = SEARCH(light(add(EMPTY, BODY, strength)), WEIGHT, VIEWS)
+
+    assert away(found, BODY)[0] < 1
+    assert found.signal[0] > 15
+    assert np.all(found.signal[1:] < 6)
+    expected = strength * np.mean(WEIGHT**0.5) / np.mean(WEIGHT)
+    assert found.light[0] == pytest.approx(expected, rel=0.2)
+
+
+def test_two_bodies_are_two_candidates():
+    second = np.array([-50.0, 45, -0.5, 0.5, 1 / 90])
+    images = add(add(EMPTY, BODY, 3), second, 2.5)
+
+    found = SEARCH(light(images), WEIGHT, VIEWS)
+
+    assert away(found, BODY)[0] < 2
+    assert away(found, second)[1] < 2
+    assert found.signal[2] < 6
+
+
+def test_a_flash_in_one_image_is_no_candidate():
+    images = EMPTY.copy()
+    images[7, 55:60, 55:60] += 1000
+    assert SEARCH(light(images), WEIGHT, VIEWS).signal[0] < 6
+
+
+def test_a_body_that_comes_into_the_field_is_found():
+    fast = np.array([-150.0, 0, 9, 0, 1 / 90])
+    weight = WEIGHT.copy()
+    images = light(add(EMPTY, fast, 3))
+    inside = np.abs(VISIT.paths(fast[None])[0]).max(axis=1) < SIDE / 2 * STEP
+    assert 8 < np.count_nonzero(inside) < 25
+
+    found = SEARCH(images, weight, VIEWS)
+
+    # In the middle of the visit it must be far enough from the border.
+    assert away(found, fast).min() < 3 or np.abs(VISIT.paths(fast[None])[0]).max() > 150
+
+
+def test_images_of_one_moment_are_added():
+    order = np.random.default_rng(1).permutation(IMAGES)
+    mixed = Viewpoints(VIEWS.mjd[order], VIEWS.place[order])
+
+    added, weight, times = together(light(EMPTY)[order], WEIGHT[order], mixed)
+
+    assert len(added) == len(weight) == len(times.mjd) == IMAGES // 2
+    np.testing.assert_allclose(added, light(EMPTY)[::2] + light(EMPTY)[1::2], atol=1e-5)
+    np.testing.assert_allclose(weight, WEIGHT[::2] + WEIGHT[1::2], rtol=1e-6)
+    np.testing.assert_allclose(times.mjd, VIEWS.mjd[::2] + 1 / 1440, atol=1e-9)
+    np.testing.assert_allclose(times.place, VIEWS.place[::2])
+
+
+def test_several_processes_give_the_same_result(monkeypatch: pytest.MonkeyPatch):
+    images = light(add(EMPTY, BODY, 1.8))
+    one = SEARCH(images, WEIGHT, VIEWS)
+    monkeypatch.setattr(module, "LONG", 100)
+
+    two = replace(SEARCH, processes=2)(images, WEIGHT, VIEWS)
+
+    np.testing.assert_allclose(two.signal, one.signal, rtol=0.01)
+    np.testing.assert_allclose(two.bodies[0], one.bodies[0], rtol=1e-6)
+
+
+def test_the_light_of_a_strong_candidate_does_not_count_as_chance():
+    images = light(add(EMPTY, BODY, 10))
+    found = SEARCH(images, WEIGHT, VIEWS)
+
+    hidden = [*SEARCH.chance(images, WEIGHT, VIEWS, found, 3)]
+    again = [*replace(SEARCH, processes=2).chance(images, WEIGHT, VIEWS, found, 3)]
+    nothing = replace(found, signal=0 * found.signal)
+    shown = [*SEARCH.chance(images, WEIGHT, VIEWS, nothing, 3)]
+
+    assert hidden == again
+    assert 3 < min(hidden) <= max(hidden) < 6.5
+    assert max(shown) > max(hidden)
+    assert found.signal[0] > 2 * max(hidden)
+
+
+def test_a_body_that_is_not_hidden_is_lost_with_mixed_up_times(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(module, "STRONG", 99)
+    images = light(add(EMPTY, BODY, 2))
+    found = SEARCH(images, WEIGHT, VIEWS)
+
+    mixed = [*SEARCH.chance(images, WEIGHT, VIEWS, found, 4)]
+
+    assert found.signal[0] > 8
+    assert max(mixed) < 0.8 * found.signal[0]
+    assert len(set(mixed)) == 4
+
+
+def test_places_without_any_image():
+    weight = WEIGHT.copy()
+    weight[:, 40:80, :50] = 0
+    images = np.where(weight > 0, light(add(EMPTY, BODY, 2.5)), 0)
+
+    found = SEARCH(images, weight, VIEWS)
+
+    assert np.all(np.isfinite(found.signal))
+    assert away(found, BODY)[0] < 3 or found.signal[0] < 6
+    assert OWN > 2 * WIDTH
