@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Early development. The search works, and it finds Pluto, Eris, Makemake and Haumea without any hint. The detection limit of a single search is not calculated yet. The first release will be a science engine for the command line. A web application follows later.
 
-Five things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in a quiet field, one visit of the telescope is enough to find half of the planets of magnitude 19.9. In a dense part of the Milky Way it is 18.9. The simple engine we started with reached 19.5 and 16.8.
+Five things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.6. The simple engine we started with reached 19.4 to 19.5 and 16.8.
 
 ## Install
 
@@ -134,15 +134,15 @@ A planet we look for is fainter than most stars and galaxies in the same images.
 $ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
 Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
 Detector  images  stars       noise     rest      > 5σ    weaker
-       1      69    134    6.43 µJy   0.97 σ    0.00 %     1.6 %
-       2      60    134    6.04 µJy   0.96 σ    0.00 %     1.9 %
-       3      94    134    4.65 µJy   0.96 σ    0.05 %     2.3 %
+       1      69    134    6.43 µJy   0.97 σ    0.00 %     1.3 %
+       2      60    134    6.04 µJy   0.96 σ    0.00 %     1.6 %
+       3      94    134    4.65 µJy   0.96 σ    0.00 %     1.8 %
 noise:  uncertainty of the light of a point in the whole visit
 rest:   68 % of all places in single images are below this value. 1.00 σ means pure noise
 > 5σ:   places in the whole visit where more than noise remains
 weaker: places where a planet must be more than 0.5 mag brighter than in empty sky
-A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 17 % (20 planets tested).
-With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.9 % of the field, and more than 2 mag in 0.1 %.
+A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 15 % (20 planets tested).
+With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.6 % of the field, and more than 2 mag in 0.1 %.
 …
 ```
 

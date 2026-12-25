@@ -27,7 +27,7 @@ faintpath bench run --engine fixed-sky --out new.json
 faintpath bench compare benchmarks/results/fixed-sky.json new.json
 ```
 
-There are two engines, `baseline` and `fixed-sky`. All six fields take about 10 minutes with the baseline and 30 minutes with `fixed-sky`, with six processes and 16 GB of memory.
+There are two engines, `baseline` and `fixed-sky`. All six fields take about 10 minutes with the baseline and up to two hours with `fixed-sky`, with seven processes and 16 GB of memory.
 
 `--quick` gives a first impression with fewer planets. Two engines are compared on identical planets, so a change of a few hundredths of a magnitude is visible. A change counts as *better* or *worse* if it exceeds twice its uncertainty. A verdict can still be wrong by chance, so a single *better* among twelve comparisons proves little. Look at all fields together.
 
@@ -43,39 +43,40 @@ V magnitudes, bigger is better, with 2,000 planets for each population and field
 
 ### Fixed-sky engine
 
-This engine explains all images of a field with a sky in which nothing moves, and searches what remains. Measured on 24 December 2026.
+This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 25 December 2026.
 
 | Field | Half found, any orbit | Better than the baseline by | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|---|
-| few-stars-near | 19.88 (+0.03 −0.02) | 0.37 ± 0.04 | 20.13 (+0.02 −0.03) | 71 % | none |
-| few-stars-far | 19.79 (+0.08 −0.05) | 0.37 (+0.08 −0.05) | 20.44 ± 0.03 | 57 % | none |
-| medium-stars-near | 19.66 ± 0.03 | 1.43 ± 0.05 | 19.87 (+0.02 −0.03) | 68 % | 1 (5.9σ, level 5.1σ) |
-| medium-stars-far | 19.81 (+0.06 −0.07) | 0.46 (+0.05 −0.06) | 20.32 ± 0.04 | 62 % | none |
-| many-stars-near | 19.45 (+0.05 −0.04) | 0.88 (+0.06 −0.04) | 19.68 ± 0.03 | 67 % | none |
-| many-stars-far | 18.90 (+0.06 −0.05) | 2.13 (+0.08 −0.12) | 19.36 (+0.05 −0.03) | 55 % | none |
+| few-stars-near | 20.24 (+0.04 −0.03) | 0.73 (+0.05 −0.04) | 20.24 (+0.02 −0.03) | 81 % | none |
+| few-stars-far | 20.52 ± 0.03 | 1.09 (+0.06 −0.05) | 20.55 (+0.03 −0.02) | 85 % | none |
+| medium-stars-near | 20.02 (+0.01 −0.03) | 1.80 (+0.04 −0.06) | 19.95 (+0.02 −0.03) | 77 % | 1 (6.2σ, level 6.2σ) |
+| medium-stars-far | 20.47 (+0.02 −0.03) | 1.11 ± 0.05 | 20.49 ± 0.02 | 84 % | none |
+| many-stars-near | 19.92 (+0.02 −0.03) | 1.36 (+0.03 −0.04) | 19.89 (+0.02 −0.03) | 76 % | none |
+| many-stars-far | 19.61 (+0.03 −0.02) | 2.83 (+0.08 −0.10) | 19.61 (+0.04 −0.03) | 71 % | 1 (6.7σ, level 6.5σ) |
 
-The dwarf planet Eris is found with 14.4σ, 2.3″ from its true place.
+The dwarf planet Eris is found with 18.8σ, 0.3″ from its true place.
 
 How well the fixed sky is explained, in the searched visit of each field:
 
 | Field | 68 % of all places are within, detectors 1 / 2 / 3 | Light a planet loses, typical | Light lost by one in ten, more than |
 |---|---|---|---|
-| few-stars-near | 0.98 / 0.97 / 0.97 σ | 15 % | 25 % |
-| few-stars-far | 0.98 / 0.98 / 0.97 σ | 8 % | 11 % |
-| medium-stars-near | 0.97 / 0.97 / 0.98 σ | 23 % | 28 % |
-| medium-stars-far | 0.97 / 0.98 / 0.98 σ | 10 % | 12 % |
-| many-stars-near | 0.96 / 0.97 / 0.98 σ | 29 % | 34 % |
-| many-stars-far | 0.96 / 0.99 / 0.97 σ | 23 % | 28 % |
+| few-stars-near | 0.97 / 0.96 / 0.96 σ | 14 % | 22 % |
+| few-stars-far | 0.97 / 0.97 / 0.96 σ | 7 % | 10 % |
+| medium-stars-near | 0.96 / 0.96 / 0.96 σ | 21 % | 26 % |
+| medium-stars-far | 0.96 / 0.97 / 0.97 σ | 11 % | 12 % |
+| many-stars-near | 0.95 / 0.94 / 0.95 σ | 27 % | 34 % |
+| many-stars-far | 0.96 / 0.96 / 0.94 σ | 23 % | 28 % |
 
 The first column would be 1.00 σ for pure noise. It is measured in single images, at least 49″ away from stars brighter than magnitude 13. The other two come from 80 planets of magnitude 19, whose light the model partly takes for fixed light. The scores above contain this loss already.
 
 What the scores say:
 
-- Few or many stars matter much less than for the baseline. Between the best and the worst field there is now one magnitude instead of almost three.
-- **The false candidate in *medium-stars-near* is most likely chance.** The level is made so that 5 % of empty searches exceed it, so at least one false candidate in six fields is expected in about a quarter of all cases. In the same field, paths that no planet can have reached 5.9σ in 2 of 60 searches. No known object is at its place. And 20 images of the Zwicky Transient Facility from the same days, added along its path, show nothing: at about 31 µJy it would stand out clearly from their noise of 1.0 µJy.
-- **Single images still contain events that are not noise**, many of them probably cosmic rays: 0.1 to 21 of 10,000 places are beyond 5σ. At least 88 % of them appear in one image only. Because one image adds at most 4σ, only 4 of about 181,000 places remain beyond 5σ when the visit is added up.
-- The surroundings of bright stars stay the weakest point. The 181,000 places above leave out 30″ around stars brighter than magnitude 12. Of 2,211 such places 6 are beyond 5σ, all of them beside two stars of magnitude 9.4 and 9.7. The strongest is 8.0σ, 7″ from its star.
-- Both engines try the same 66 orbits, and that is not enough. Of the bright planets (magnitude 15 to 17) with any orbit, 1 to 25 % are lost, most of them far from the ecliptic. With near-circular orbits it is one of 3,780. If every planet were followed along its true orbit, half of them would be found about 0.3 to 0.7 mag deeper with the same alarm level (estimated from 80 planets in each field).
+- **All possible orbits are searched.** The version of 24 December tried 66 orbits, and found half of the planets at 19.88, 19.79, 19.66, 19.81, 19.45 and 18.90 (fields in the order of the table). The new search is 0.36 to 0.73 mag deeper, most of all far from the ecliptic, where one visit lasts 40 to 45 days. Any orbit and near-circular orbits now give the same depth.
+- **Bright planets are not lost any more.** Of 9,204 planets brighter than magnitude 17.5, 9,197 are found, before 8,717. Five of the seven others leave the field during the visit.
+- **Both false candidates are only just above their level, and both are no planets.** The level is made so that 5 % of empty searches exceed it. Two or more in six fields are then expected in 3 % of all cases, so the real images may have slightly more strong signals than the mixed-up ones. No known object is at either place. The Zwicky Transient Facility has 23 and 8 images from the same days. Along the two paths they show nothing, with a noise of 1.3 to 1.9 µJy, where 32 and 50 µJy would be expected from a body in sunlight.
+- Trying many more orbits gives chance more opportunities. The level rose from 5.1 to 5.7σ to 6.0 to 6.6σ. The scores contain this.
+- **Single images still contain events that are not noise**, many of them probably cosmic rays: 0.1 to 21 of 10,000 places are beyond 5σ. At least 88 % of them appear in one image only. Because one image adds at most 4σ, only 1 of about 181,000 places remains beyond 5σ when the visit is added up.
+- The surroundings of bright stars stay the weakest point. The 181,000 places above leave out 30″ around stars brighter than magnitude 12. Of 2,211 such places 2 are beyond 5σ, both in *medium-stars-near*. The strongest is 8.3σ.
 
 ### Baseline engine
 
