@@ -25,6 +25,9 @@ EDGE = 5
 """Samples without light around a shape."""
 TOGETHER = 2000
 """Places calculated in one go, to save memory."""
+PHASES = 32
+"""Steps inside a pixel for which the shares of one shape are stored. Between them, the error is less
+than 0.1 % of the star's light."""
 FOURTH = 3
 """Place of the fourth derivative in the list of weights, after the light and two derivatives."""
 type Kinds = tuple[tuple[int, int, float], ...]
@@ -41,6 +44,26 @@ CHANGES: Kinds = (
 )
 EQUAL = np.zeros(7)
 """A pixel that is equally sensitive everywhere."""
+
+
+class OneShape:
+    """One star shape, prepared for many stars."""
+
+    def __init__(self, table: NDArray[np.float32]) -> None:
+        """Take the shares for stars at even steps inside a pixel, along its rows and columns."""
+        self._table = table
+
+    def shares(self, places: NDArray[np.float64]) -> NDArray[np.float32]:
+        """Return the shares of the light in the 7 x 7 pixels around the pixel of each star."""
+        steps = (places - np.rint(places) + 0.5) * PHASES
+        first = np.minimum(steps.astype(np.intp), PHASES - 1)
+        down, right = (steps - first).astype(np.float32).T[:, :, None, None]
+        row, column = first.T
+        left, other = (
+            (1 - down) * self._table[row, side] + down * self._table[row + 1, side]
+            for side in (column, column + 1)
+        )
+        return (1 - right) * left + right * other
 
 
 class StarShapes:
@@ -79,20 +102,22 @@ class StarShapes:
         """Return the shapes for the detector of an image."""
         return cls(star_shape_table(exposure), *corrections()[exposure.detector])
 
-    def shares(
-        self, places: NDArray[np.float64], shape_at: NDArray[np.float64] | None = None
-    ) -> NDArray[np.float64]:
+    def shares(self, places: NDArray[np.float64]) -> NDArray[np.float64]:
         """Return the shares of the light in the 7 x 7 pixels around the pixel of each star.
 
         Parameters
         ----------
         places
             Rows and columns on the detector, counted from 0, one pair for each star.
-        shape_at
-            Use the star shape of this place for all stars. In a small field nothing is lost, and
-            it is four times faster.
         """
-        return self._in_parts(places, SHARES, shape_at)[0]
+        return self._in_parts(places, SHARES)[0]
+
+    def at(self, place: NDArray[np.float64]) -> OneShape:
+        """Return the shape at a place on the detector. In a small field it fits all stars."""
+        steps = np.linspace(-0.5, 0.5, PHASES + 1) * (1 - 1e-9)  # the edges belong to this pixel
+        inside = np.stack(np.meshgrid(steps, steps, indexing="ij"), axis=-1).reshape(-1, 2)
+        size = PHASES + 1, PHASES + 1, len(WINDOW), len(WINDOW)
+        return OneShape(self._light(inside, SHARES, place)[0].astype(np.float32).reshape(size))
 
     def changes(self, places: NDArray[np.float64]) -> NDArray[np.float64]:
         """Return the shares of the light, and how they change if the star moves or gets smeared.
@@ -107,19 +132,20 @@ class StarShapes:
             one makes a stronger smear along the columns exact. It belongs to the fourth moment of
             the smear: 3 times the variance squared, if it is a normal distribution.
         """
-        return self._in_parts(places, CHANGES, None)
+        return self._in_parts(places, CHANGES)
 
-    def _in_parts(
-        self, places: NDArray[np.float64], kinds: Kinds, shape_at: NDArray[np.float64] | None
-    ) -> NDArray[np.float64]:
+    def _in_parts(self, places: NDArray[np.float64], kinds: Kinds) -> NDArray[np.float64]:
         found = np.empty((len(kinds), len(places), len(WINDOW), len(WINDOW)))
         for start in range(0, len(places), TOGETHER):
             part = slice(start, start + TOGETHER)
-            found[:, part] = self._light(places[part], kinds, shape_at)
+            found[:, part] = self._light(places[part], kinds)
         return found
 
     def _light(
-        self, places: NDArray[np.float64], kinds: Kinds, shape_at: NDArray[np.float64] | None
+        self,
+        places: NDArray[np.float64],
+        kinds: Kinds,
+        shape_at: NDArray[np.float64] | None = None,
     ) -> NDArray[np.float64]:
         # The pixels are a whole number of samples apart, so all of them have the same weights.
         rows, down = _samples(places[:, 0])

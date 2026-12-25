@@ -85,14 +85,17 @@ def test_many_places_and_none_at_all():
 
 
 def test_one_shape_for_a_small_field():
-    shapes = StarShapes(table(0.6, 0.9), NONE, 0.98)
-    places = np.random.default_rng(5).uniform(98, 102, (50, 2))
-    middle = np.array([100.0, 100.0])
+    shapes = StarShapes(table(0.6, 0.9), NONE, 0.98, np.array([0.02, 0, 0.01, 0, 0, 0, 0]))
+    edges = np.array([[99.5, 100.5], [100.5, 98.5], [99.5 + 1e-12, 100], [100, 100]])
+    places = np.concatenate([edges, np.random.default_rng(5).uniform(98, 102, (3000, 2))])
 
-    alike = shapes.shares(places, shape_at=middle)
+    alike = shapes.at(np.array([100.0, 100.0])).shares(places)
 
-    np.testing.assert_allclose(alike, shapes.shares(places), atol=4e-3)
-    np.testing.assert_array_equal(alike[:1], shapes.shares(places[:1], shape_at=middle))
+    # The width changes a little from place to place, which the one shape does not know.
+    alone = np.array([shapes.at(place).shares(place[None])[0] for place in places[:200]])
+    np.testing.assert_allclose(alike, shapes.shares(places), atol=5e-3)
+    np.testing.assert_allclose(alone, shapes.shares(places[:200]), atol=1e-3)
+    assert shapes.at(places[0]).shares(places[:0]).shape == (0, 7, 7)
 
 
 def test_changes_for_a_shift():
