@@ -54,9 +54,11 @@ OUTLIER = 5.0
 """Pixels that are this many σ away do not count in the fit. In the search they do."""
 WELL = 2.0
 """A model explains the images well if 68 % of the pixels are within this many σ."""
+USUAL = 1e-3
+"""Error of the solver, as a share of all light."""
 EXACT = 3e-4
-"""Error of the solver if stars alone do not explain the images, as a share of all light. There is
-so much light that the usual share would be more than the noise."""
+"""The same if stars alone do not explain the images. There is so much other light that the usual
+share of it would be more than the noise."""
 OTHERS = 3
 """Images of other visits that a detector needs."""
 
@@ -143,10 +145,7 @@ class DetectorSky:
             self._fit()
         self.cells = self._raster_of_cells()
         """The unknown light."""
-        self._fit(self.cells)
-        if not clear:
-            self._smear_stars()
-            self._fit(self.cells, EXACT)
+        self._fit(self.cells, USUAL if clear else EXACT)
         self._learn_noise()
         # They fill much memory, and the search does not need them.
         del self._sharp, self._star_changes, self._halos, self._glow
@@ -246,7 +245,7 @@ class DetectorSky:
         numbers = np.arange(side**2).reshape(side, side)
         return numbers[MARGIN : side - MARGIN, MARGIN : side - MARGIN].ravel()
 
-    def _fit(self, cells: Spectra | None = None, precision: float = 1e-3) -> None:
+    def _fit(self, cells: Spectra | None = None, precision: float = USUAL) -> None:
         """Explain all images together. Pixels that nothing explains are left out."""
         stack = self.stack
         amounts = np.tile(self._typical, (len(stack), 1))
