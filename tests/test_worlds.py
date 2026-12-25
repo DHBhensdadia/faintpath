@@ -10,8 +10,9 @@ from test_motion import ARCSECOND, JPL, path_from_jpl, seen_by_jpl
 
 from faintpath import worlds
 from faintpath.archive import ArchiveError
-from faintpath.motion import Viewpoints
-from faintpath.worlds import UnknownWorldError, known_world
+from faintpath.motion import Viewpoints, earth
+from faintpath.square import SquareField
+from faintpath.worlds import UnknownWorldError, far_worlds, known_world
 
 
 @pytest.fixture
@@ -176,6 +177,66 @@ def test_unclear_names_are_refused(
         worlds._identify(name)
 
 
+def bodies(*rows: list[str]) -> bytes:
+    """Return an answer of JPL's list of small bodies."""
+    found = {"data_second_pass": rows} if rows else {"warning": "no matching records"}
+    return json.dumps({"observer": {"location": "Geocentric"}, **found}).encode()
+
+
+ERIS = ["136199 Eris (2003 UB313)", "01:49:24.88", "-00 09'27.9\"", *4 * ["1."], "18.7", "1", "2"]
+SMALL = ["(2016 NS214)", "01:49:30.00", "+00 10'00.0\"", *4 * ["1."], "n.a.", "1", "2"]
+
+
+@pytest.fixture
+def far_planets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put Eris in the place of Neptune, because the tests know its path."""
+    monkeypatch.setattr(worlds, "FAR_PLANETS", ("Eris",))
+    monkeypatch.setattr(worlds, "known_world", lambda name, _: path_from_jpl(name))
+
+
+@pytest.mark.usefixtures("far_planets")
+def test_far_worlds_in_a_field(archive: Archive):
+    archive.files["/bodies"] = bodies(ERIS, SMALL)
+
+    first, second = far_worlds(SquareField(200, -80.5, 600), 61230.25)
+
+    assert (first.name, first.magnitude) == ("136199 Eris (2003 UB313)", 18.7)
+    assert first.ra == pytest.approx(27.353667, abs=1e-6)
+    assert first.dec == pytest.approx(-0.15775)
+    assert (second.magnitude, second.dec) == (None, pytest.approx(1 / 6))
+    question = archive.requests[-1]
+    for part in (
+        "fov-ra-center=13-20-00.0",
+        "fov-dec-center=M80-30-00.0",
+        "fov-ra-hwidth=0.5049",
+        "fov-dec-hwidth=0.0833",
+        "obs-time=2026-07-09_06%3A00%3A00",
+        "sb-class=TNO%2CCEN",
+    ):
+        assert part in question
+
+
+@pytest.mark.usefixtures("far_planets")
+def test_far_planets_are_found_by_their_own_path(archive: Archive):
+    archive.files["/bodies"] = bodies()
+    views, truth = seen_by_jpl()
+    ra, dec = truth["Eris"][0][0], truth["Eris"][1][0]
+    mjd = float(views.mjd[0]) - 69.2 / 86400
+
+    (world,) = far_worlds(SquareField(ra, dec, 100), mjd)
+
+    assert world.name == path_from_jpl("Eris").name
+    assert np.hypot(world.ra - ra, world.dec - dec) < 0.5 * ARCSECOND
+    assert far_worlds(SquareField(ra + 0.1, dec, 100), mjd) == []
+
+
+@pytest.mark.parametrize("answer", [b"<html>busy</html>", b'{"code": 400}'])
+def test_a_broken_list_of_small_bodies_is_an_error(archive: Archive, answer: bytes):
+    archive.files["/bodies"] = answer
+    with pytest.raises(ArchiveError, match="small bodies"):
+        far_worlds(SquareField(10, 10, 600), 60900)
+
+
 @pytest.mark.network
 def test_jpl_still_answers_in_the_same_way(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("FAINTPATH_DATA", str(tmp_path))
@@ -184,3 +245,12 @@ def test_jpl_still_answers_in_the_same_way(tmp_path: Path, monkeypatch: pytest.M
         ra, dec, _ = known_world(name, views.mjd).seen_from(views)
         np.testing.assert_allclose(ra, truth[name][0], atol=0.05 * ARCSECOND)
         np.testing.assert_allclose(dec, truth[name][1], atol=0.05 * ARCSECOND)
+    ra, dec, _ = (
+        float(one[0])
+        for one in known_world("Haumea", np.array([61221.0])).seen_from(
+            Viewpoints(np.array([61221.0]), earth(np.array([61221.0])))
+        )
+    )
+    (haumea,) = far_worlds(SquareField(ra, dec, 60), 61221.0)
+    assert haumea.name.startswith("136108 Haumea")
+    assert np.hypot(haumea.ra - ra, haumea.dec - dec) < ARCSECOND

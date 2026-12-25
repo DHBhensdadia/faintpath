@@ -13,9 +13,9 @@ Every search ends with a measured result:
 
 ## Status
 
-Early development. The search described above is being built and cannot be used yet. The first release will be a science engine for the command line. A web application follows later.
+Early development. The search works, and it finds Pluto, Eris, Makemake and Haumea without any hint. The detection limit of a single search is not calculated yet. The first release will be a science engine for the command line. A web application follows later.
 
-Four things work today. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in a quiet field, one visit of the telescope is enough to find half of the planets of magnitude 19.9. In a dense part of the Milky Way it is 18.9. The simple engine we started with reached 19.5 and 16.8.
+Five things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.6. The simple engine we started with reached 19.4 to 19.5 and 16.8.
 
 ## Install
 
@@ -134,15 +134,15 @@ A planet we look for is fainter than most stars and galaxies in the same images.
 $ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
 Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
 Detector  images  stars       noise     rest      > 5σ    weaker
-       1      69    134    6.43 µJy   0.97 σ    0.00 %     1.6 %
-       2      60    134    6.04 µJy   0.96 σ    0.00 %     1.9 %
-       3      94    134    4.65 µJy   0.96 σ    0.05 %     2.3 %
+       1      69    134    6.43 µJy   0.97 σ    0.00 %     1.3 %
+       2      60    134    6.04 µJy   0.96 σ    0.00 %     1.6 %
+       3      94    134    4.65 µJy   0.96 σ    0.00 %     1.8 %
 noise:  uncertainty of the light of a point in the whole visit
 rest:   68 % of all places in single images are below this value. 1.00 σ means pure noise
 > 5σ:   places in the whole visit where more than noise remains
 weaker: places where a planet must be more than 0.5 mag brighter than in empty sky
-A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 17 % (20 planets tested).
-With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.9 % of the field, and more than 2 mag in 0.1 %.
+A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 15 % (20 planets tested).
+With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.6 % of the field, and more than 2 mag in 0.1 %.
 …
 ```
 
@@ -152,7 +152,7 @@ With all detectors together, a planet must be more than 0.5 mag brighter than in
 
 The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: one and a half minutes around the galaxy M 87, and 8 minutes and 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
 
-Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses 150 images of each detector, spread evenly over time.
+Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses at most 60 images of each detector from the visit and 90 from all others, spread evenly over time.
 
 How it works:
 
@@ -167,6 +167,49 @@ How it works:
 Some light of a slow planet is still taken for fixed light. The command measures this share with artificial planets, and every brightness of a planet has to be corrected for it.
 
 Around very bright stars and in bright nebulae the search is much weaker. In a field of 8 arcminutes around Polaris a planet must typically be 3.6 mag brighter than in empty sky, and in the middle of the Orion Nebula 3.0 mag. The map is reliable up to a loss of 2 mag. In the six test fields 68 % of the places are then within 0.8 to 1.0 of the stated noise. Closer to bright stars the true noise can be more than twice as high as stated. The command also says when more than 1 % of the places are beyond 5σ.
+
+## Search for moving bodies
+
+`faintpath search` subtracts the fixed sky from one visit of the telescope, and then adds up what remains along all orbits that a body can have. Nothing tells it what to expect. The names come from JPL, after the search:
+
+```console
+$ faintpath search 27.35 -0.157 --size 8 --visit 1 --picture eris.png
+Visit 1 of 3: 2025-07-10 to 2025-07-25, 63 of 204 images
+6,205 orbits from 30 to 500 AU were tried at every place of the field.
+    signal  place (J2000)          distance          68 %       motion      light
+ 1  19.3 σ  01:49:30.6 -00:07:06      96 AU     90 to 102  2.81 ″/day     80 µJy  136199 Eris (2003 UB313)
+…
+Chance: 20 searches with mixed-up times reached 6.3 σ in the middle and 6.6 σ at most. If nothing moves here, the real search is stronger than all of them in 1 of 21 cases.
+```
+
+![A bright point on the left, and on the right only a faint smear at the same place](docs/eris.png)
+
+*Eris, 96 AU away, in 63 images from two weeks. Left: all images added along its path. Right: added without any motion. Each picture is 2 arcminutes wide, with north up and east on the left.*
+
+Without `--visit` the command takes the visit with the most images. If nothing is stronger than chance, it says so, together with the strongest signal it found.
+
+The four best known dwarf planets, each in a field of 8 to 10 arcminutes, searched from 30 to 500 AU:
+
+| World | Signal | Off by | Distance, 68 % range | True distance |
+|---|---|---|---|---|
+| Pluto | 28.6 σ | 0.9″ | 36.1 AU (35.6 to 36.7) | 35.0 AU |
+| Haumea | 30.4 σ | 0.4″ | 49.9 AU (47.5 to 52.6) | 49.4 AU |
+| Makemake | 31.1 σ | 0.3″ | 52.0 AU (50.6 to 53.5) | 52.3 AU |
+| Eris | 19.3 σ | 0.3″ | 96 AU (90 to 102) | 95.5 AU |
+
+In the field of Pluto, which has more than 1,200 stars, two badly subtracted stars were also stronger than chance (7.4 σ and 6.7 σ, level 6.6 σ).
+
+How it works:
+
+- **All possible orbits are tried.** During one visit the path of a distant body depends on five numbers: its place, its own motion and its distance. An even grid covers all orbits that are bound to the Sun, so that no body is farther than about 3″ from the nearest one. Around every strong place the software then climbs to the exact path, and nothing of the signal is lost.
+- **The distance comes from the motion of the Earth.** A near body swings more than a far one while SPHEREx moves around the Sun. This works well for a visit of several weeks, and badly for one of a few days. The true distance of 207 of 286 artificial planets was inside the stated range, so 72 % instead of 68 %.
+- **The light is a little too low.** Of the same planets 5 to 25 % of the light is missing, most in crowded fields, because the model of the fixed sky explains a part of a slow body as fixed.
+- **A candidate must move.** If something that stands still explains the light almost as well, it is no candidate.
+- **Chance is measured, not assumed.** The same search runs 20 times with mixed-up times, when no real body can be followed. A candidate must be stronger than all of them. Chance alone does this in 1 of 21 searches, so a candidate is not yet a planet. In crowded fields badly subtracted stars can do it too.
+
+The search from 30 AU tries up to 280,000 orbits at every place. With `--distances 80 500` it is much faster. `--save` stores all signals as a table.
+
+Close to the poles of the ecliptic, above about 80° latitude, one visit can have more than 1,000 images. The command then uses 60 of each detector. `--all-images` uses all of them, in groups. In a field at 87.5° latitude with 934 images, the same planets then had 2.5 times the signal, and the level of chance was 7.4 instead of 6.5 σ, so the search went about 0.85 mag deeper. The preparation took 9 minutes instead of one.
 
 ### Stored files
 
@@ -184,7 +227,7 @@ SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Sci
 
 The brightness scale rests on the [CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/) standard stars of the Hubble telescope. `faintpath stars` compares with [2MASS](https://irsa.ipac.caltech.edu/Missions/2mass.html), [WISE](https://irsa.ipac.caltech.edu/Missions/wise.html) and [Gaia DR3](https://www.cosmos.esa.int/web/gaia/data-release-3), with filter curves from the [SVO Filter Profile Service](http://svo2.cab.inta-csic.es/theory/fps/). These pages say how to cite them.
 
-The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory.
+The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory, and the list of known bodies in a field from its [Small-Body Identification](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) service.
 
 Please also cite the DOI of the data release you used, and faintpath itself ([CITATION.cff](CITATION.cff)). faintpath is an independent project and is not affiliated with NASA or the SPHEREx team.
 

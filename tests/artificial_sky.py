@@ -4,12 +4,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import pytest
 from astropy.wcs import WCS
 from conftest import DEC, RA, VISIT, round_star
 from test_shapes import NONE, table
 
+from faintpath.archive import ImageEntry
 from faintpath.exposure import Exposure
-from faintpath.field import Piece
+from faintpath.field import FieldImages, Piece
 from faintpath.halo import Halo
 from faintpath.light import GROWTH, NOISE_FACTOR
 from faintpath.shapes import WINDOW, StarShapes
@@ -195,3 +197,23 @@ def moving(
             )
         result.append(replace(piece, exposure=exposure))
     return result
+
+
+def offer(
+    monkeypatch: pytest.MonkeyPatch,
+    sky: Sky,
+    pieces: list[Piece],
+    failed: dict[str, str] | None = None,
+) -> None:
+    """Let the commands find these images and the stars of this sky."""
+    entries = [ImageEntry(p.exposure.mjd, 1, p.exposure.name) for p in pieces]
+
+    def load(names: list[str], field: SquareField, report: Callable[[int], None]) -> FieldImages:
+        report(len(names))
+        shown = [piece for piece in pieces if piece.exposure.name in names]
+        assert [piece.exposure.name for piece in shown] == names
+        return FieldImages(field, shown, failed or {})
+
+    monkeypatch.setattr("faintpath.study.find", lambda _: (FIELD, entries))
+    monkeypatch.setattr("faintpath.study.load_field", load)
+    monkeypatch.setattr("faintpath.study.field_stars", lambda *_: (sky.stars(), set()))
