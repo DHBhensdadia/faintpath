@@ -207,7 +207,7 @@ How it works:
 - **A candidate must move.** If something that stands still explains the light almost as well, it is no candidate.
 - **Chance is measured, not assumed.** The same search runs 20 times with mixed-up times, when no real body can be followed. A candidate must be stronger than all of them. Chance alone does this in 1 of 21 searches, so a candidate is not yet a planet. In crowded fields badly subtracted stars can do it too.
 
-The search from 30 AU tries up to 250,000 orbits at every place. With `--distances 80 500` it is much faster. `--save` stores all signals as a table.
+The search from 30 AU tries up to 280,000 orbits at every place. With `--distances 80 500` it is much faster. `--save` stores all signals as a table.
 
 Close to the poles of the ecliptic, above about 80° latitude, one visit can have more than 1,000 images. The command then uses 60 of each detector. `--all-images` uses all of them, in groups. In a field at 87.5° latitude with 934 images, the same planets then had 2.5 times the signal, and the level of chance was 7.4 instead of 6.5 σ, so the search went about 0.85 mag deeper. The preparation took 9 minutes instead of one.
 
