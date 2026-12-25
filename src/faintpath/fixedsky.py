@@ -190,7 +190,7 @@ class DetectorSky:
         ra, dec = (np.repeat(part.reshape(-1, 1), len(stack), axis=1) for part in stack.sky)
         places = stack.places(ra, dec)
         shares = (
-            stack.shapes.shares(p + f.corner, shape_at=p.mean(0) + f.corner)[None]
+            stack.shapes.at(p.mean(0) + f.corner).shares(p + f.corner)[None]
             for f, p in zip(stack.frames, places, strict=True)
         )
         matrix = stack.spread(places, shares)[0]
