@@ -352,6 +352,12 @@ def cut(piece: Piece, rows: int) -> Piece:
     )
 
 
+def width(light: np.ndarray, weight: np.ndarray) -> float:
+    """Return within how many σ 68 % of the places are."""
+    shown = weight > 0
+    return float(np.quantile(np.abs(light[shown]) / np.sqrt(weight[shown]), 0.683))
+
+
 def test_images_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
     """The image in the middle of the list, which is an example for the others, too."""
     pieces = sky.images()
@@ -360,11 +366,10 @@ def test_images_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
     part = only_part(fit(pieces, sky))
 
     light, weight = part.remaining({})
-    signal = np.abs(light[weight > 0]) / np.sqrt(weight[weight > 0])
-    assert np.quantile(signal, 0.683) == pytest.approx(1, abs=0.06)
+    whole = only_part(calm).remaining({})
+    assert width(light, weight) == pytest.approx(width(*whole), rel=0.02)
     assert 0.1 < np.mean(weight[3] > 0) < 0.6
-    whole = only_part(calm).remaining({})[1]
-    assert np.median(weight[0] / whole[0]) == pytest.approx(1, abs=0.02)
+    assert np.median(weight[0] / whole[1][0]) == pytest.approx(1, abs=0.02)
 
 
 def test_a_visit_may_show_only_a_part_of_the_field(sky: Sky, calm: FixedSky):
