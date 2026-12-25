@@ -45,6 +45,9 @@ def test_a_moving_world_is_found_where_it_is():
 
     assert first.signal > 7
     assert separation(first, *path(first.mjd)) < 3
+    assert first.light
+    assert first.distances
+    assert first.motion
     # The model explains a part of a slow world as fixed light.
     assert 0.7 < first.light / (0.15 * PIXEL**2 * 23.504) < 1.05
     (near, far), distance = first.distances, np.linalg.norm(WORLD.position[0] - earth(first.mjd))

@@ -81,7 +81,8 @@ def test_distances_are_as_exact_as_stated():
     motion = VISIT.fastest(close)[:, None] * rng.uniform(-0.6, 0.6, (12, 2))
     bodies = np.column_stack([rng.uniform(-60, 60, (12, 2)), motion, close])
     off = []
-    for seed, body in enumerate(bodies):
+    for seed in range(len(bodies)):
+        body = bodies[seed]
         found = SEARCH(light(add(noise(seed), body, 2.5)), WEIGHT, VIEWS)
         near, far = found.distances()
         unsure = (1 / near[0] - 1 / far[0]) / 2 if np.isfinite(far[0]) else 1 / near[0]

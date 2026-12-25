@@ -60,7 +60,8 @@ def drawn(population: str, count: int, nearest: float = 80) -> Planets:
 def test_paths_agree_with_the_test_bench(nearest: float):
     planets = drawn("any-orbit", 50, nearest)
     utc = VISIT + (VIEWS.mjd - dynamical_time(VISIT))
-    truth = [FIELD.offsets(*planets.seen_from(p, m)) for p, m in zip(VIEWS.place, utc, strict=True)]
+    seen = [planets.seen_from(VIEWS.place[k], mjd) for k, mjd in enumerate(utc.tolist())]
+    truth = [FIELD.offsets(*one) for one in seen]
 
     paths = VISITED.paths(bodies(planets))
 
