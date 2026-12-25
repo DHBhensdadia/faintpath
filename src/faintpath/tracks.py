@@ -23,6 +23,8 @@ type Table = NDArray[np.float64]
 
 ARCSECONDS = np.degrees(1) * 3600
 """In one radian."""
+TRIED = np.linspace(-1, 1, 65)
+"""Changes of 1 / distance that are tried for a body that is too fast."""
 
 
 class Visit:
@@ -108,7 +110,7 @@ class Visit:
         return np.sqrt(2 * GRAVITY / distance) * close * ARCSECONDS
 
     def orbits(self, step: float, nearest: float, farthest: float) -> Table:
-        """Return an even grid of all orbits around the Sun, for a body in the middle of the field.
+        """Return an even grid of all orbits that are bound to the Sun, in the middle of the field.
 
         Parameters
         ----------
@@ -122,16 +124,43 @@ class Visit:
         thick, wide = (high - low) / layers, step / max(self._long, 1e-3)
         found = []
         for close in low + (np.arange(layers) + 0.5) * thick:
+            # Bodies on the border of the layer can have a higher speed than those in its middle.
             most = float(self.fastest(np.array(close + thick / 2)))
-            count = int(np.ceil(most / wide)) + 1
-            speeds = wide * np.arange(-count, count + 1.0)
-            north, west = np.meshgrid(speeds, speeds, indexing="ij")
-            bound = np.hypot(north, west) <= most + wide / 2
-            place = np.zeros((np.count_nonzero(bound), 2))
-            found.append(
-                np.column_stack([place, north[bound], west[bound], np.full(len(place), close)])
-            )
+            most += float(np.linalg.norm(self._drift)) * thick / 2
+            steps = wide * np.arange(-np.ceil(most / wide) - 1, np.ceil(most / wide) + 2)
+            north, west = (one.ravel() for one in np.meshgrid(steps, steps, indexing="ij"))
+            nothing = np.zeros_like(north)
+            grid = np.column_stack([nothing, nothing, north, west, nothing + close])
+            bodies, away = self.possible(grid, low, high)
+            found.append(bodies[away <= step * np.sqrt(0.75)])
         return np.concatenate(found)
+
+    def possible(self, bodies: Table, low: float, high: float) -> tuple[Table, Table]:
+        """Return the nearest bodies that are bound to the Sun, and how far their paths are away.
+
+        Parameters
+        ----------
+        bodies
+            Places, motions and 1 / distance.
+        low, high
+            Limits of 1 / distance.
+        """
+        bodies = bodies.copy()
+        away = self._bend * np.abs(bodies[:, 4] - np.clip(bodies[:, 4], low, high))
+        bodies[:, 4] = np.clip(bodies[:, 4], low, high)
+        fast = np.hypot(*bodies[:, 2:4].T) > self.fastest(bodies[:, 4])
+        motion, close = bodies[fast, None, 2:4], bodies[fast, 4:]
+        # A bit closer or farther away, the same path belongs to another motion.
+        other = np.clip(close + (high - low) * TRIED * np.abs(TRIED), low, high)
+        motion = motion - (other - close)[..., None] * self._drift
+        speed = np.linalg.norm(motion, axis=-1)
+        slower = np.minimum(1, self.fastest(other) / np.maximum(speed, 1e-12))
+        steps = np.hypot(self._bend * (other - close), self._long * speed * (1 - slower))
+        best = np.arange(len(steps)), np.argmin(steps, axis=1)
+        bodies[fast, 2:4] = motion[best] * slower[best][:, None]
+        bodies[fast, 4] = other[best]
+        away[fast] = np.hypot(away[fast], steps[best])
+        return bodies, away
 
 
 def _across(field: SquareField) -> tuple[Table, Table]:

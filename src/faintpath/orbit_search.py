@@ -186,10 +186,7 @@ class Ground:
             slope[higher] = (np.einsum("bma,bmai->bi", change, ways) / root)[higher]
             size = np.where(higher, np.minimum(1, 1.5 * size), 0.4 * size)
             bodies = best + (size / np.maximum(top, 1))[:, None] * (slope @ straight)
-            bodies[:, 4] = np.clip(bodies[:, 4], *limits)
-            speed = np.hypot(bodies[:, 2], bodies[:, 3])
-            most = self.visit.fastest(bodies[:, 4])
-            bodies[:, 2:4] *= np.minimum(1, most / np.maximum(speed, 1e-12))[:, None]
+            bodies, _ = self.visit.possible(bodies, *limits)
         return best
 
     def needs_motion(self, signal: Table, bodies: Table) -> NDArray[np.bool_]:
@@ -214,8 +211,8 @@ class Ground:
             left = np.minimum(left, np.where(shared > 0, alone, signal))
         return left >= MOVES
 
-    def apart(self, bodies: Table) -> list[int]:
-        """Return the numbers of bodies that have a signal of their own.
+    def apart(self, bodies: Table) -> Table:
+        """Return the signal of each body without the light that belongs to stronger ones.
 
         Parameters
         ----------
@@ -224,14 +221,13 @@ class Ground:
         """
         paths = self.visit.paths(bodies)
         _, light, weight, _ = self._along(paths)
-        kept = []
+        own = np.zeros(len(bodies))
         for k in range(len(bodies)):
-            signal = light[k].sum() / np.sqrt(max(weight[k].sum(), self.least))
-            if signal > LOWEST:
-                kept.append(k)
+            own[k] = light[k].sum() / np.sqrt(max(weight[k].sum(), self.least))
+            if own[k] > LOWEST:
                 near = np.sum((paths[k + 1 :] - paths[k]) ** 2, axis=-1) < OWN**2
                 light[k + 1 :][near] = weight[k + 1 :][near] = 0
-        return kept
+        return own
 
 
 @dataclass(frozen=True)
@@ -301,7 +297,7 @@ class OrbitSearch:
             most *= BRIGHTER
             limited, *_ = together(limit(light, weight, most), weight, views)
             higher = Ground(limited, whole, visit, self.step)
-            more = higher.measure(bodies[chosen])[0] > MORE * before
+            more = higher.measure(bodies[chosen])[0] > MORE * np.maximum(before, LOWEST)
             chosen = chosen[more]
             bodies[chosen] = higher.climb(bodies[chosen], limits)
             before, average[chosen] = higher.measure(bodies[chosen])
@@ -309,7 +305,9 @@ class OrbitSearch:
         order = np.argsort(-signal)
         order = order[signal[order] > LOWEST]
         order = order[ground.needs_motion(signal[order], bodies[order])]
-        order = order[ground.apart(bodies[order])]
+        signal[order] = ground.apart(bodies[order])
+        order = order[signal[order] > LOWEST]
+        order = order[np.argsort(-signal[order])]
         return Found(signal[order] / noise, bodies[order], average[order], visit, len(orbits))
 
     def chance(

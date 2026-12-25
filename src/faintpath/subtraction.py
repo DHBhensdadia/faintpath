@@ -15,6 +15,7 @@ from faintpath.exposure import Exposure
 from faintpath.field import Piece
 from faintpath.fixedsky import FixedSky
 from faintpath.glow import sky_glow
+from faintpath.light import TO_MICROJANSKY
 from faintpath.motion import Viewpoints, civil_time
 from faintpath.orbit_search import Found, OrbitSearch
 from faintpath.square import SquareField
@@ -25,8 +26,9 @@ FAINTEST = 20.0
 """Stars that are fainter in Gaia's G band are left to the unknown light."""
 
 
-def candidates(found: Found) -> list[Candidate]:
-    """Return what was found, as seen from Earth in the middle of the visit."""
+def candidates(found: Found, searched: Sequence[Exposure]) -> list[Candidate]:
+    """Return what was found in some images, as seen from Earth in the middle of the visit."""
+    area = float(np.mean([exposure.pixel_area for exposure in searched]))
     visit = found.visit
     ra, dec = visit.field.places(*visit.from_earth(found.bodies).T)
     near, far = found.distances()
@@ -51,7 +53,7 @@ def candidates(found: Found) -> list[Candidate]:
                 near,
                 far,
                 found.bodies[:, [3, 2]],
-                found.light,
+                area * TO_MICROJANSKY * found.light,
             ]
         ).tolist()
     ]
@@ -76,7 +78,7 @@ class SubtractionSearch:
     def __call__(self, searched: Sequence[Exposure]) -> list[Candidate]:
         """Search the images."""
         light, weight = self.sky.remaining(searched, most=None)
-        return candidates(self.search(light, weight, Viewpoints.of(searched)))
+        return candidates(self.search(light, weight, Viewpoints.of(searched)), searched)
 
 
 @dataclass(frozen=True)
