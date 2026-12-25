@@ -17,7 +17,7 @@ workflows:
 	uv run zizmor --offline --quiet .github
 
 test:
-	uv run pytest --cov
+	uv run pytest --cov --numprocesses auto --dist worksteal
 
 # Installs the finished package alone, without any development tool.
 package:
