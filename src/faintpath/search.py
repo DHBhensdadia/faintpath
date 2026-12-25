@@ -149,6 +149,8 @@ def execute(options: argparse.Namespace) -> int:
         f"In this place, chance alone reaches {chance.level():.1f} σ in 1 of {1 / ALARM:.0f} searches. "
         f"Whoever searches {1 / ALARM:.0f} places must expect one false candidate."
     )
+    if strong:
+        print(LEGEND)
     if options.picture and strong:
         write_png(options.picture, pictures(light, weight, views, found, len(strong)), width=240)
         print(f"{options.picture}: added along the path (left), and without motion (right)")
@@ -219,7 +221,7 @@ def table(strong: Sequence[Candidate], names: dict[int, str], chance: Chance) ->
             f"{candidate.light or np.nan:7.0f} µJy{share(chance(candidate.signal)):>17s}"
             f"  {names.get(k, 'not known')}"
         )
-    return "\n".join([*lines, LEGEND])
+    return "\n".join(lines)
 
 
 def _sexagesimal(ra: float, dec: float) -> str:
