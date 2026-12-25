@@ -79,7 +79,7 @@ class SubtractionSearch:
 
     def __call__(self, searched: Sequence[Exposure]) -> list[Candidate]:
         """Search the images."""
-        light, weight = self.sky.remaining(searched, most=None)
+        light, weight = self.sky.for_search(searched)
         return candidates(self.search(light, weight, Viewpoints.of(searched)), searched)
 
 

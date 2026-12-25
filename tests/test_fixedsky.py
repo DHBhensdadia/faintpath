@@ -9,6 +9,7 @@ from faintpath import fixedsky
 from faintpath.field import Piece
 from faintpath.fixedsky import INSIDE, MOST, DetectorSky, FixedSky
 from faintpath.flags import Flag
+from faintpath.sky import weaker
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
 
@@ -306,6 +307,26 @@ def test_more_noise_than_expected_is_noticed(sky: Sky, calm: FixedSky):
     assert 1.25 < np.median(part.factor[0]) ** 0.5 < 1.45
     assert 3.3 < np.median(part.factor[12]) ** 0.5 < 4.2
     assert np.median(only_part(calm).factor) < 1.05
+
+
+def test_the_search_is_careful_where_much_is_lost(sky: Sky, calm: FixedSky):
+    exposures = [piece.exposure for piece in sky.images() if piece.exposure.name in SEARCHED]
+    lost = np.clip(weaker(calm.pictures()), 0, fixedsky.MOST_LOST)
+    light, weight = calm.remaining(exposures, None)
+    careful, less = calm.for_search(exposures)
+
+    assert np.median(lost) < 0.1
+    assert lost.max() > 1
+    np.testing.assert_allclose(less, weight / (1 + 0.2 * lost) ** 2, rtol=0.01)
+    seen = weight > 0
+    np.testing.assert_allclose((careful / less)[seen], (light / weight)[seen])
+
+
+def test_nothing_is_lost_or_everything():
+    weight = np.array([4.0, 1.0, 0.04, 0.0])
+    np.testing.assert_allclose(
+        fixedsky.magnitudes_lost(weight, 1.0), [-0.753, 0, 1.747, np.inf], atol=0.001
+    )
 
 
 def test_images_without_the_field_do_not_count(sky: Sky, calm: FixedSky):

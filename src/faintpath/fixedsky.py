@@ -80,6 +80,13 @@ MOST = 4.0
 """Most signal in σ that one image shows at one place. Cosmic rays and streaks go far beyond."""
 ENOUGH = 0.02
 """A place needs this share of the usual weight to count as seen."""
+DOUBT = 0.2
+"""How much more noise the search assumes where a planet must be 1 mag brighter than in empty sky, as a
+share. Beside stars and galaxies there are small errors that belong together in many images. With this
+rule, chance looks like a planet equally often everywhere. It was measured in 68 visits with three
+kinds of searches that no planet can follow, and all of them gave the same number."""
+MOST_LOST = 5.0
+"""Magnitudes from which on no more noise is added. Nothing is seen there anyway."""
 
 
 @dataclass(frozen=True)
@@ -354,6 +361,13 @@ class DetectorSky:
         more = noise_of_visits(np.clip(light, -most, most), weight, others)
         self.factor, self.weight = factor * more, weight / more
 
+    def visit_weight(self) -> tuple[NDArray[np.float64], float]:
+        """Return 1 / variance of a point at each place in the whole searched visit.
+
+        The second number is what it would be without any star or disturbance.
+        """
+        return self.weight[self.stack.searched].sum(axis=0)[INSIDE], self._weight_of_empty_sky()
+
     def remaining(
         self, changes: Mapping[int, NDArray[np.floating]], most: float | None = MOST
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
@@ -496,6 +510,9 @@ class FixedSky:
             for part in parts
             for k, frame in enumerate(part.stack.frames)
         }
+        each, empty = zip(*(part.visit_weight() for part in parts), strict=True)
+        lost = magnitudes_lost(np.sum(each, axis=0), sum(empty))
+        self._trust = (1 + DOUBT * np.clip(lost, 0, MOST_LOST)) ** -2.0
 
     @classmethod
     def fit(
@@ -585,6 +602,16 @@ class FixedSky:
         both = [found.get(exposure.name, nothing) for exposure in exposures]
         return np.array([one for one, _ in both]), np.array([sure for _, sure in both])
 
+    def for_search(
+        self, exposures: Sequence[Exposure]
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Return the same as `remaining`, with more noise at difficult places.
+
+        No image is limited here. The search does this itself.
+        """
+        light, weight = self.remaining(exposures, most=None)
+        return self._trust * light, self._trust * weight
+
     def pictures(self) -> list[SkyPicture]:
         """Return the searched visit as one picture for each detector."""
         return [part.picture() for part in self.parts]
@@ -637,6 +664,20 @@ class FixedSky:
                 if not np.array_equal(new, old.image, equal_nan=True):
                     changes.setdefault(old.detector, {})[k] = new - old.image
         return changes
+
+
+def magnitudes_lost(weight: NDArray[np.float64], empty: float) -> NDArray[np.float64]:
+    """Return by how many magnitudes a planet must be brighter at each place than in empty sky.
+
+    Parameters
+    ----------
+    weight
+        1 / variance of the light of a point at each place.
+    empty
+        The same in empty sky.
+    """
+    with np.errstate(divide="ignore"):
+        return 1.25 * np.log10(empty / weight)
 
 
 def near_stars(stars: Stars, field: SquareField) -> Stars:

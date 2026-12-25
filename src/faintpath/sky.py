@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 
 from faintpath.bench.planets import draw, observer, star_image
 from faintpath.exposure import Exposure
-from faintpath.fixedsky import FixedSky, SkyPicture
+from faintpath.fixedsky import FixedSky, SkyPicture, magnitudes_lost
 from faintpath.options import add_place, say
 from faintpath.pictures import shades, write_png
 from faintpath.square import SquareField
@@ -154,9 +154,7 @@ def weaker(pictures: Sequence[SkyPicture]) -> NDArray[np.float64]:
     shows gets infinity.
     """
     weight = np.sum([np.nan_to_num(1 / picture.noise**2) for picture in pictures], axis=0)
-    empty = sum(1 / picture.quiet**2 for picture in pictures)
-    with np.errstate(divide="ignore"):
-        return 1.25 * np.log10(empty / weight)
+    return magnitudes_lost(weight, sum(1 / picture.quiet**2 for picture in pictures))
 
 
 def share(places: NDArray[np.bool_]) -> str:

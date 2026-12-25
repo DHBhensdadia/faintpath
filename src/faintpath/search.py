@@ -105,9 +105,7 @@ def execute(options: argparse.Namespace) -> int:
     searched, remains = [], []
     try:
         for place in studies(options, every=options.all_images):
-            remains.append(
-                [m.astype(np.float32) for m in place.sky.remaining(place.searched, None)]
-            )
+            remains.append([m.astype(np.float32) for m in place.sky.for_search(place.searched)])
             searched += place.searched
             say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
     except NoStudyError as reason:
