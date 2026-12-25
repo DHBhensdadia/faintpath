@@ -205,8 +205,10 @@ How it works:
 - **All possible orbits are tried.** During one visit the path of a distant body depends on five numbers: its place, its own motion and its distance. An even grid covers all orbits that are bound to the Sun, so that no body is farther than about 3″ from the nearest one. Around every strong place the software then climbs to the exact path, and nothing of the signal is lost.
 - **The distance comes from the motion of the Earth.** A near body swings more than a far one while SPHEREx moves around the Sun. This works well for a visit of several weeks, and badly for one of a few days. The true distance of 207 of 286 artificial planets was inside the stated range, so 72 % instead of 68 %.
 - **The light is a little too low.** Of the same planets 5 to 25 % of the light is missing, most in crowded fields, because the model of the fixed sky explains a part of a slow body as fixed.
-- **A candidate must move.** If something that stands still explains the light almost as well, it is no candidate.
-- **Chance is measured, not assumed.** The same search runs 20 times with mixed-up times, when no real body can be followed. A candidate must be stronger than all of them. Chance alone does this in 1 of 21 searches, so a candidate is not yet a planet. In crowded fields badly subtracted stars can do it too.
+- **A candidate must move.** If something that stands still explains the light almost as well, it is no candidate. This is also asked for each detector alone, because a very red star that changes can shine in one of them only.
+- **Difficult places are treated with more care.** Beside stars and galaxies small errors belong together in many images. The search assumes more noise there, so that false signals are equally frequent everywhere.
+- **Chance is measured, not assumed.** The visit is cut into four blocks of time, and the blocks change places. No real body can be followed then, so everything that is found is false. Ten such searches (more in small fields) count the weak false signals of this place, and a law from 1,900 searches of 102 other visits says how many strong ones belong to them. Every candidate gets its own number: how many searches show such a signal although nothing moves.
+- **A candidate is not yet a planet.** Everything that chance shows in fewer than 1 of 20 searches is called a candidate. Whoever searches 20 empty places must expect one.
 
 The search from 30 AU tries up to 280,000 orbits at every place. With `--distances 80 500` it is much faster. `--save` stores all signals as a table.
 

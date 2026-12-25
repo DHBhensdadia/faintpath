@@ -30,6 +30,8 @@ PLANETS = (1047.3486, 3497.898, 22902.98, 19412.24, 328900.56, 408523.7)
 GRAVITY = SUN_GRAVITY * (1 + sum(1 / mass for mass in PLANETS))
 """The same for the whole Solar System. Far outside, only the sum counts."""
 
+SAME_MOMENT = 10 / 1440
+"""Images less than ten minutes apart show a distant body at the same place. In days."""
 ROUNDS = 60
 """Most steps to solve an orbit. Orbits of distant bodies need three."""
 
@@ -191,3 +193,11 @@ def _stumpff(z: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.fl
         c[large] = np.where(ellipse, 1 - np.cos(w), np.cosh(wide) - 1) / w**2
         s[large] = np.where(ellipse, w - np.sin(w), np.sinh(wide) - wide) / w**3
     return c, s
+
+
+def moments(mjd: NDArray[np.float64]) -> NDArray[np.intp]:
+    """Return the number of the moment of each image, counted from 0. Times must not be sorted."""
+    order = np.argsort(mjd, kind="stable")
+    number = np.empty(len(mjd), np.intp)
+    number[order] = np.cumsum(np.diff(mjd[order], prepend=mjd.min()) > SAME_MOMENT)
+    return number

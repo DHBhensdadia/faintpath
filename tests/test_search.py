@@ -1,4 +1,5 @@
 import csv
+import re
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -11,7 +12,9 @@ from test_subtraction import SKY, path
 
 from faintpath import search as module
 from faintpath.archive import ArchiveError
+from faintpath.chance import Chance
 from faintpath.cli import main
+from faintpath.engine import Candidate
 from faintpath.square import SquareField
 from faintpath.worlds import Seen
 
@@ -46,17 +49,22 @@ def test_a_world_is_found_and_named(archive, tmp_path: Path, capsys: pytest.Capt
     text = capsys.readouterr().out
     assert code == 0
     assert "orbits from 80 to 500 AU were tried at every place" in text
-    (line,) = [line for line in text.splitlines() if line.startswith(" 1 ")]
+    (line,) = [line for line in text.splitlines() if re.match(r" 1 .* AU ", line)]
     assert line.endswith("the right one")
-    assert " AU" in line
     assert "Known in this field, but not found: another world (V 23.9)" in text
     assert "Known in this field, but not found: a dark one\n" in text
-    assert "in 1 of 21 cases" in text
+    assert "below 1 in 1,000" in line
+    assert " 1  Too strong for chance: below 1 in 1,000 searches." in text
+    assert "in 1 of 20 searches" in text
     assert picture.read_bytes().startswith(b"\x89PNG")
     with file.open() as lines:
         first, *others = csv.DictReader(lines)
     assert first["known_as"] == "the right one"
     assert first["candidate"] == "yes"
+    assert float(first["chance"]) == 0.001
+    chances = [float(o["chance"]) for o in others]
+    assert chances == sorted(chances)
+    assert all(0.05 <= chance <= 1 for chance in chances)
     ra, dec = path(float(first["mjd_utc"]))
     assert float(first["ra_deg"]) == pytest.approx(ra, abs=3 / 3600)
     assert float(first["dec_deg"]) == pytest.approx(dec, abs=3 / 3600)
@@ -90,7 +98,7 @@ def test_no_candidate_is_also_a_result(archive, capsys: pytest.CaptureFixture[st
 
     text = capsys.readouterr().out
     assert "No candidate." in text
-    assert "searches with mixed-up times reached" in text
+    assert re.search(r"chance alone reaches \d\.\d σ in 1 of 20 searches", text)
     assert not (tmp_path / "found.png").exists()
     assert ",yes," not in file.read_text()
 
@@ -135,3 +143,37 @@ def test_impossible_questions(archive, capsys: pytest.CaptureFixture[str]):
     assert "must be smaller" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         main([*SEARCH[:-2], "10", "80"])
+
+
+def test_every_candidate_gets_a_plain_answer():
+    def candidate(signal: float) -> Candidate:
+        return Candidate(signal, 60000.0, 10.0, 20.0, 100.0)
+
+    chance = Chance(5.2, 10, 0.04)
+    strong = [candidate(9), candidate(chance.level(0.01))]
+
+    text = module.answer(strong, chance)
+    rows = module.table(strong, {}, chance).splitlines()
+
+    assert "Too strong for chance: below 1 in 1,000 searches." in text
+    assert (
+        "This can be chance: 1 in 100 searches show such a signal although nothing moves." in text
+    )
+    assert "below 1 in 1,000" in rows[1]
+    assert "1 in 100 " in rows[2]
+    assert module.strongest([], chance) == ""
+    assert "in 50 of 100 searches" in module.strongest([candidate(chance.level(0.5))], chance)
+
+
+@pytest.mark.parametrize(
+    ("ra", "dec", "place"),
+    [
+        (27.3775, -0.11833, "01:49:30.6 -00:07:06"),
+        (187.70593, 12.39112, "12:30:49.4 +12:23:28"),
+        (359.99999, -89.99999, "00:00:00.0 -90:00:00"),  # nothing like 23:59:60.0
+        (14.99999, 5.9999, "01:00:00.0 +06:00:00"),
+    ],
+)
+def test_places_in_hours_and_degrees(ra: float, dec: float, place: str):
+    candidate = Candidate(9, 60000.0, ra, dec, 100.0)
+    assert f" {place} " in module.table([candidate], {}, Chance(5.2, 10, 0.04))
