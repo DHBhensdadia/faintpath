@@ -12,15 +12,14 @@
    a stronger candidate is kept.
 """
 
-from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.ndimage import maximum_filter, spline_filter
 
-from faintpath.motion import Viewpoints
+from faintpath.motion import Viewpoints, moments
 from faintpath.square import SquareField
 from faintpath.tracks import Visit
 
@@ -30,8 +29,6 @@ type Table = NDArray[np.float64]
 STEP_OF_ORBITS = 4.0
 """Usual distance of neighbouring orbits in arcseconds. A body between them loses at most a third of its
 signal in the second step, and nothing after the third one."""
-SAME_MOMENT = 10 / 1440
-"""Days between images that are added before the search. Within ten minutes nothing moves visibly."""
 MOST = 4.0
 """Most signal in σ that one image may add at one place. Cosmic rays and streaks go far beyond."""
 ENOUGH = 0.3
@@ -226,12 +223,15 @@ class Ground:
         return needed
 
     def _left(self, signal: Table, paths: Table, own: Table, images: NDArray[np.bool_]) -> Table:
-        """Return the signal of each body that is left beside a source that some images show."""
+        """Return the signal of each body that is left beside a source that some images show.
+
+        Without such a source on the path it is infinite.
+        """
         light, weight = self.light[images].sum(axis=0), self.weight[images].sum(axis=0)
         least = ENOUGH * float(np.median(weight))
         still = light / np.sqrt(np.maximum(weight, max(least, 1e-30)))
         top = np.argwhere((still == maximum_filter(still, 3)) & (still > STILL))
-        left = signal.copy()
+        left = np.full(len(signal), np.inf)
         for row, column in top.tolist():
             place = self.step * (np.array([row, column]) - self.middle)
             away = np.sum((paths[:, images] - place) ** 2, axis=-1)
@@ -240,7 +240,7 @@ class Ground:
             shared = both / np.sqrt(np.maximum(own.sum(1), self.least) * there.sum())
             shared = np.where(shared > 0.05, np.minimum(shared, 0.999), 0)
             alone = (signal - shared * still[row, column]) / np.sqrt(1 - shared**2)
-            left = np.minimum(left, np.where(shared > 0, alone, signal))
+            left = np.minimum(left, np.where(shared > 0, alone, np.inf))
         return left
 
     def apart(self, bodies: Table) -> Table:
@@ -352,36 +352,6 @@ class OrbitSearch:
         unsure = ground.unsure(bodies, signal)
         return Found(signal, bodies, unsure, average[order], visit, len(orbits))
 
-    def chance(
-        self,
-        light: Maps,
-        weight: Maps,
-        views: Viewpoints,
-        detectors: NDArray[np.intp],
-        found: Found,
-        count: int,
-    ) -> Iterator[float]:
-        """Search several times with mixed-up times, and return the strongest signal of each one.
-
-        In a wrong order, no body can be followed, so everything is chance. The light of strong
-        candidates is hidden before. It would also shine through on wrong orbits.
-        """
-        strong = found.bodies[found.signal > STRONG]
-        paths = Visit(self.field, views, weight.sum(axis=(1, 2))).paths(strong)
-        steps = self.step * (np.arange(weight.shape[1]) - weight.shape[1] // 2)
-        weight = weight.astype(np.float32)
-        for path in paths:
-            north, west = np.moveaxis(path, -1, 0)[..., None] - steps
-            weight[north[:, :, None] ** 2 + west[:, None] ** 2 < OWN**2] = 0
-        light = np.where(weight > 0, light, 0).astype(np.float32)
-        alone = replace(self, processes=1)
-        jobs = [(alone, light, weight, views, detectors, seed) for seed in range(count)]
-        if self.processes == 1:
-            yield from map(_mixed, jobs)
-        else:
-            with ProcessPoolExecutor(self.processes) as pool:
-                yield from pool.map(_mixed, jobs)
-
     def _first_look(self, ground: Ground, orbits: Table) -> tuple[Maps, NDArray[np.intp], float]:
         """Return the best signal of each place, the number of its orbit or -1, and the noise."""
         edge = round(EDGE / self.step)
@@ -402,15 +372,6 @@ class OrbitSearch:
         return best, which, float(np.median(noise)) if noise else 1.0
 
 
-def _mixed(job: tuple[OrbitSearch, Maps, Maps, Viewpoints, NDArray[np.intp], int]) -> float:
-    """Return the strongest signal of a search with mixed-up times."""
-    search, light, weight, views, detectors, seed = job
-    order = np.random.default_rng(seed).permutation(len(views.mjd))
-    other = Viewpoints(views.mjd[order], views.place[order])
-    signal = search(light, weight, other, detectors).signal
-    return float(signal[0]) if len(signal) else 0.0
-
-
 def limit(light: Maps, weight: Maps, most: float) -> Maps:
     """Let no image show more than some σ at a place."""
     root = most * np.sqrt(weight)
@@ -421,9 +382,7 @@ def together(
     light: Maps, weight: Maps, views: Viewpoints, detectors: NDArray[np.intp]
 ) -> tuple[Maps, Maps, Viewpoints, NDArray[np.intp]]:
     """Add images of the same detector that were taken at the same moment."""
-    order = np.argsort(views.mjd, kind="stable")
-    moment = np.empty(len(order), np.intp)
-    moment[order] = np.cumsum(np.diff(views.mjd[order], prepend=-np.inf) > SAME_MOMENT)
+    moment = moments(views.mjd)
     order = np.lexsort((detectors, moment))
     changes = (np.diff(one[order], prepend=-1) != 0 for one in (moment, detectors))
     first = np.flatnonzero(np.logical_or(*changes))

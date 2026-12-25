@@ -128,6 +128,9 @@ def test_noise_alone_gives_no_strong_signal():
 
     assert 3 < found.signal[0] < 6
     assert np.all(np.diff(found.signal) <= 0)
+    # Weak ones are also in the list, down to the lowest one.
+    assert np.count_nonzero(found.signal < module.MORE_THAN_ONE) > 20
+    assert found.signal[-1] < module.LOWEST + 0.1
     # The noise is measured, so its size does not matter.
     louder = SEARCH(1.2 * light(EMPTY), WEIGHT, VIEWS, DETECTORS)
     assert louder.signal[0] == pytest.approx(found.signal[0], abs=0.2)
@@ -256,33 +259,6 @@ def test_several_processes_give_the_same_result(monkeypatch: pytest.MonkeyPatch)
 
     np.testing.assert_allclose(two.signal, one.signal, rtol=0.01)
     np.testing.assert_allclose(two.bodies[0], one.bodies[0], rtol=1e-6)
-
-
-def test_the_light_of_a_strong_candidate_does_not_count_as_chance():
-    images = light(add(EMPTY, BODY, 10))
-    found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
-
-    hidden = [*SEARCH.chance(images, WEIGHT, VIEWS, DETECTORS, found, 3)]
-    again = [*replace(SEARCH, processes=2).chance(images, WEIGHT, VIEWS, DETECTORS, found, 3)]
-    nothing = replace(found, signal=0 * found.signal)
-    shown = [*SEARCH.chance(images, WEIGHT, VIEWS, DETECTORS, nothing, 3)]
-
-    assert hidden == again
-    assert 3 < min(hidden) <= max(hidden) < 6.5
-    assert max(shown) > max(hidden)
-    assert found.signal[0] > 2 * max(hidden)
-
-
-def test_a_body_that_is_not_hidden_is_lost_with_mixed_up_times(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(module, "STRONG", 99)
-    images = light(add(EMPTY, BODY, 2))
-    found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
-
-    mixed = [*SEARCH.chance(images, WEIGHT, VIEWS, DETECTORS, found, 4)]
-
-    assert found.signal[0] > 8
-    assert max(mixed) < 0.8 * found.signal[0]
-    assert len(set(mixed)) == 4
 
 
 def test_places_without_any_image():

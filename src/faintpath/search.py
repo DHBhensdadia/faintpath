@@ -8,10 +8,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
-from astropy.coordinates import Angle
 from numpy.typing import NDArray
 
 from faintpath.archive import ArchiveError
+from faintpath.chance import ALARM, LEAST, Chance, false_signals
 from faintpath.engine import Candidate
 from faintpath.motion import Viewpoints
 from faintpath.options import add_place, between, say
@@ -26,9 +26,8 @@ from faintpath.worlds import Seen, far_worlds
 
 NEAREST, FARTHEST = 30.0, 500.0
 """Usual distances in AU."""
-EMPTY = 20
-"""Searches with mixed-up times. The chance that a real search without any body reaches a stronger signal
-than all of them is 1 in 21, so 5 %."""
+SEARCHES = 10
+"""Searches with the visit in another order. They have about a hundred weak false signals together."""
 SAME = 15.0
 """A known world closer than this many arcseconds is the candidate."""
 AROUND = 60.0
@@ -46,6 +45,7 @@ COLUMNS = (
     "motion_east_arcsec_per_day",
     "motion_north_arcsec_per_day",
     "light_ujy",
+    "chance",
     "candidate",
     "known_as",
 )
@@ -55,7 +55,8 @@ place:  in the middle of the visit, seen from the centre of the Earth
 68 %:   the true distance is in this range in 68 % of all cases
 motion: its own, without the shift that comes from the motion of the Earth
 light:  average over all images. Usually 5 to 25 % is missing, because the model explains a part
-        of a slow body as fixed light"""
+        of a slow body as fixed light
+chance: how many searches show such a strong signal although nothing moves"""
 
 
 def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -64,8 +65,8 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         "search",
         help="search a place for distant bodies that move",
         description="Subtract everything that does not move at a place, then add the images of one "
-        "visit along all orbits that a distant body can have. Searches with mixed-up times show "
-        "how strong a signal chance alone can give.",
+        "visit along all orbits that a distant body can have. Searches with the visit in another "
+        "order tell for each candidate how often chance alone looks like this.",
     )
     add_place(search, detectors=(1, 2, 3), largest=LARGEST)
     add_visit(search, "that is searched")
@@ -119,15 +120,15 @@ def execute(options: argparse.Namespace) -> int:
     detectors = np.array([exposure.detector for exposure in searched])
     found = search(light, weight, views, detectors)
     say(f"searched in {time.monotonic() - started:.0f} s")
-    chance = []
-    for signal in search.chance(light, weight, views, detectors, found, EMPTY):
-        chance.append(signal)
-        say(f"\r{len(chance)} of {EMPTY} searches with mixed-up times", end="")
+    false = []
+    for signals in false_signals(search, light, weight, views, detectors, found, SEARCHES):
+        false.append(signals)
+        say(f"\r{len(false)} of {SEARCHES} searches with the visit in another order", end="")
     say(f", {time.monotonic() - started:.0f} s")
 
-    level = max(chance)
+    chance = Chance.of(false)
     every = candidates(found, searched)
-    strong = [candidate for candidate in every if candidate.signal > level]
+    strong = [candidate for candidate in every if chance(candidate.signal) < ALARM]
     print(
         f"{found.orbits:,} orbits from {nearest:g} to {farthest:g} AU were tried at every place of "
         f"the field."
@@ -139,23 +140,22 @@ def execute(options: argparse.Namespace) -> int:
         except ArchiveError as problem:
             missed = []
             say(f"no names of known worlds: {problem}")
-        print(table(strong, names))
+        print(table(strong, names, chance))
+        print(answer(strong, chance))
         for world in missed:
             bright = "" if world.magnitude is None else f" (V {world.magnitude:g})"
             print(f"Known in this field, but not found: {world.name}{bright}")
     else:
-        strongest = f" The strongest signal has {every[0].signal:.1f} σ." if every else ""
-        print(f"No candidate.{strongest}")
+        print("No candidate." + strongest(every, chance))
     print(
-        f"Chance: {EMPTY} searches with mixed-up times reached {np.median(chance):.1f} σ in the "
-        f"middle and {level:.1f} σ at most. If nothing moves here, the real search is stronger "
-        f"than all of them in 1 of {EMPTY + 1} cases."
+        f"In this place, chance alone reaches {chance.level():.1f} σ in 1 of {1 / ALARM:.0f} searches. "
+        f"Whoever searches {1 / ALARM:.0f} places must expect one false candidate."
     )
     if options.picture and strong:
         write_png(options.picture, pictures(light, weight, views, found, len(strong)), width=240)
         print(f"{options.picture}: added along the path (left), and without motion (right)")
     if options.save:
-        save(options.save, every, level, names)
+        save(options.save, every, chance, names)
         print(f"{options.save}: {len(every)} signals, {len(strong)} of them candidates")
     return 0 if place.complete else 1
 
@@ -177,10 +177,40 @@ def recognise(strong: Sequence[Candidate], field: SquareField) -> tuple[dict[int
     return names, missed
 
 
-def table(strong: Sequence[Candidate], names: dict[int, str]) -> str:
+def share(chance: float) -> str:
+    """Return a small chance in words."""
+    return f"1 in {1 / chance:,.0f}" if chance >= LEAST else f"below 1 in {1 / LEAST:,.0f}"
+
+
+def answer(strong: Sequence[Candidate], chance: Chance) -> str:
+    """Say in plain words whether the candidates can be chance."""
+    lines = []
+    for k, candidate in enumerate(strong):
+        own = chance(candidate.signal)
+        verdict = (
+            f"This can be chance: {share(own)} searches show such a signal although nothing moves."
+            if own >= LEAST
+            else f"Too strong for chance: {share(own)} searches."
+        )
+        lines.append(f"{k + 1:2d}  {verdict}")
+    return "\n".join(["Could it be chance?", *lines])
+
+
+def strongest(every: Sequence[Candidate], chance: Chance) -> str:
+    """Return a sentence about the strongest signal if it is no candidate."""
+    if not every:
+        return ""
+    signal = every[0].signal
+    return (
+        f" The strongest signal has {signal:.1f} σ. Chance alone reaches this in "
+        f"{100 * chance(signal):.0f} of 100 searches."
+    )
+
+
+def table(strong: Sequence[Candidate], names: dict[int, str], chance: Chance) -> str:
     """Return the candidates as text."""
     head = f"{'signal':>10s}  {'place (J2000)':22s}{'distance':>9s}{'68 %':>14s}"
-    lines = [f"{head}{'motion':>13s}{'light':>11s}"]
+    lines = [f"{head}{'motion':>13s}{'light':>11s}{'chance':>17s}"]
     for k, candidate in enumerate(strong):
         near, far = candidate.distances or (np.nan, np.nan)
         limits = f"{near:.0f} to {far:.0f}" if np.isfinite(far) else f"over {near:.0f}"
@@ -188,15 +218,19 @@ def table(strong: Sequence[Candidate], names: dict[int, str]) -> str:
         lines.append(
             f"{k + 1:2d}{candidate.signal:6.1f} σ  {_sexagesimal(candidate.ra, candidate.dec):22s}"
             f"{candidate.distance:6.0f} AU{limits:>14s}{motion:6.2f} ″/day"
-            f"{candidate.light or np.nan:7.0f} µJy  {names.get(k, 'not known')}"
+            f"{candidate.light or np.nan:7.0f} µJy{share(chance(candidate.signal)):>17s}"
+            f"  {names.get(k, 'not known')}"
         )
     return "\n".join([*lines, LEGEND])
 
 
 def _sexagesimal(ra: float, dec: float) -> str:
-    hours = Angle(ra, "deg").to_string(unit="hourangle", sep=":", precision=1, pad=True)
-    degrees = Angle(dec, "deg").to_string(sep=":", precision=0, pad=True, alwayssign=True)
-    return f"{hours} {degrees}"
+    """Return a place as hours and degrees, with minutes and seconds."""
+    tenths = round(ra * 2400) % (24 * 36000)
+    seconds = round(abs(dec) * 3600)
+    hours = f"{tenths // 36000:02d}:{tenths // 600 % 60:02d}:{tenths % 600 / 10:04.1f}"
+    degrees = f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+    return f"{hours} {'-' if dec < 0 else '+'}{degrees}"
 
 
 def pictures(
@@ -233,7 +267,7 @@ def pictures(
     return rows
 
 
-def save(path: Path, every: Sequence[Candidate], level: float, names: dict[int, str]) -> None:
+def save(path: Path, every: Sequence[Candidate], chance: Chance, names: dict[int, str]) -> None:
     """Write all signals to a CSV file, strongest first."""
     with path.open("w", newline="", encoding="utf-8") as file:
         lines = csv.writer(file)
@@ -253,7 +287,8 @@ def save(path: Path, every: Sequence[Candidate], level: float, names: dict[int, 
                     f"{east:.4f}",
                     f"{north:.4f}",
                     f"{candidate.light or np.nan:.2f}",
-                    "yes" if candidate.signal > level else "no",
+                    f"{max(chance(candidate.signal), LEAST):.3g}",
+                    "yes" if chance(candidate.signal) < ALARM else "no",
                     names.get(k, ""),
                 ]
             )
