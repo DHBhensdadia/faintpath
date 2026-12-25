@@ -128,6 +128,9 @@ def test_noise_alone_gives_no_strong_signal():
 
     assert 3 < found.signal[0] < 6
     assert np.all(np.diff(found.signal) <= 0)
+    # Weak ones are also in the list, down to the lowest one.
+    assert np.count_nonzero(found.signal < module.MORE_THAN_ONE) > 20
+    assert found.signal[-1] < module.LOWEST + 0.1
     # The noise is measured, so its size does not matter.
     louder = SEARCH(1.2 * light(EMPTY), WEIGHT, VIEWS, DETECTORS)
     assert louder.signal[0] == pytest.approx(found.signal[0], abs=0.2)

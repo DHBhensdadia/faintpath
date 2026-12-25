@@ -226,12 +226,15 @@ class Ground:
         return needed
 
     def _left(self, signal: Table, paths: Table, own: Table, images: NDArray[np.bool_]) -> Table:
-        """Return the signal of each body that is left beside a source that some images show."""
+        """Return the signal of each body that is left beside a source that some images show.
+
+        Without such a source on the path it is infinite.
+        """
         light, weight = self.light[images].sum(axis=0), self.weight[images].sum(axis=0)
         least = ENOUGH * float(np.median(weight))
         still = light / np.sqrt(np.maximum(weight, max(least, 1e-30)))
         top = np.argwhere((still == maximum_filter(still, 3)) & (still > STILL))
-        left = signal.copy()
+        left = np.full(len(signal), np.inf)
         for row, column in top.tolist():
             place = self.step * (np.array([row, column]) - self.middle)
             away = np.sum((paths[:, images] - place) ** 2, axis=-1)
@@ -240,7 +243,7 @@ class Ground:
             shared = both / np.sqrt(np.maximum(own.sum(1), self.least) * there.sum())
             shared = np.where(shared > 0.05, np.minimum(shared, 0.999), 0)
             alone = (signal - shared * still[row, column]) / np.sqrt(1 - shared**2)
-            left = np.minimum(left, np.where(shared > 0, alone, signal))
+            left = np.minimum(left, np.where(shared > 0, alone, np.inf))
         return left
 
     def apart(self, bodies: Table) -> Table:
