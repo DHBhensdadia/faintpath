@@ -1,9 +1,8 @@
 """The engine that knows the fixed sky.
 
 1. All images are explained together by a sky in which nothing moves (`faintpath.fixedsky`).
-2. What remains in the images of the searched visit is added along trial orbits.
-
-Its trial orbits are those of the baseline.
+2. What remains in the images of the searched visit is added along all orbits that a distant body can
+   have (`faintpath.orbit_search`).
 """
 
 from collections.abc import Sequence
@@ -16,35 +15,68 @@ from faintpath.exposure import Exposure
 from faintpath.field import Piece
 from faintpath.fixedsky import FixedSky
 from faintpath.glow import sky_glow
-from faintpath.orbits import PIXEL, TrialOrbits, find_candidates, signal_map
+from faintpath.motion import Viewpoints, civil_time
+from faintpath.orbit_search import Found, OrbitSearch
 from faintpath.square import SquareField
+from faintpath.stack import STEP
 from faintpath.stars import field_stars
 
 FAINTEST = 20.0
 """Stars that are fainter in Gaia's G band are left to the unknown light."""
 
 
+def candidates(found: Found) -> list[Candidate]:
+    """Return what was found, as seen from Earth in the middle of the visit."""
+    visit = found.visit
+    ra, dec = visit.field.places(*visit.from_earth(found.bodies).T)
+    near, far = found.distances()
+    mjd = float(civil_time(visit.mjd))
+    return [
+        Candidate(
+            signal,
+            mjd,
+            ra,
+            dec,
+            distance,
+            distances=(near, far),
+            motion=(-west, north),
+            light=light,
+        )
+        for signal, ra, dec, distance, near, far, west, north, light in np.column_stack(
+            [
+                found.signal,
+                ra,
+                dec,
+                1 / found.bodies[:, 4],
+                near,
+                far,
+                found.bodies[:, [3, 2]],
+                found.light,
+            ]
+        ).tolist()
+    ]
+
+
 class SubtractionSearch:
     """The engine, prepared for one field."""
 
     def __init__(
-        self, field: SquareField, searched: Sequence[Exposure], others: Sequence[Exposure]
+        self,
+        field: SquareField,
+        searched: Sequence[Exposure],
+        others: Sequence[Exposure],
+        distances: tuple[float, float],
     ) -> None:
         """Explain the fixed sky."""
-        self.field = field
-        self.places = field.raster(PIXEL, round(field.size / PIXEL))
         pieces = [Piece(e, sky_glow(e), np.nan) for e in (*searched, *others)]
         stars, _ = field_stars(field, FAINTEST)
         self.sky = FixedSky.fit(field, pieces, {e.name for e in searched}, stars)
+        self.search = OrbitSearch(field, STEP, *distances)
 
     def __call__(self, searched: Sequence[Exposure]) -> list[Candidate]:
         """Search the images."""
-        # The trial orbits need only whole pixels, which are every second place.
-        light, weight = (one[:, ::2, ::2] for one in self.sky.remaining(searched))
-        mjd = np.array([e.mjd for e in searched])
-        distances, paths = TrialOrbits(self.field).paths(mjd)
-        maps = np.array([signal_map(light, weight, path) for path in paths])
-        return find_candidates(maps, distances, self.places, float(mjd.mean()))
+        light, weight = self.sky.remaining(searched, most=None)
+        return candidates(self.search(light, weight, Viewpoints.of(searched)))
 
 
 @dataclass(frozen=True)
@@ -52,9 +84,11 @@ class Subtraction:
     """The engine that subtracts a complete model of the fixed sky."""
 
     name: str = "fixed-sky"
+    distances: tuple[float, float] = (80.0, 500.0)
+    """Nearest and farthest orbits in AU."""
 
     def prepare(
         self, field: SquareField, searched: Sequence[Exposure], others: Sequence[Exposure]
     ) -> SubtractionSearch:
         """Study a field."""
-        return SubtractionSearch(field, searched, others)
+        return SubtractionSearch(field, searched, others, self.distances)

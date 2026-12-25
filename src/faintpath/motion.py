@@ -39,6 +39,11 @@ def dynamical_time(utc: ArrayLike) -> NDArray[np.float64]:
     return np.asarray(Time(utc, format="mjd", scale="utc").tdb.mjd)
 
 
+def civil_time(tdb: ArrayLike) -> NDArray[np.float64]:
+    """Return moments in UTC for moments in TDB, both as MJD."""
+    return np.asarray(Time(tdb, format="mjd", scale="tdb").utc.mjd)
+
+
 def earth(mjd: ArrayLike) -> NDArray[np.float64]:
     """Return the place of the centre of the Earth. Seen from the Sun, it is exact to 11 km."""
     return erfa.epv00(2400000.5, mjd)[1]["p"]

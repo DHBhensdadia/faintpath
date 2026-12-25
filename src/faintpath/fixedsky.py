@@ -77,7 +77,7 @@ CLOSE = 2
 INSIDE = np.s_[MARGIN:-MARGIN, MARGIN:-MARGIN]
 """The places of the raster that are inside of the field."""
 MOST = 4.0
-"""Most signal in σ that one image may add at one place. Cosmic rays and streaks go far beyond."""
+"""Most signal in σ that one image shows at one place. Cosmic rays and streaks go far beyond."""
 ENOUGH = 0.02
 """A place needs this share of the usual weight to count as seen."""
 
@@ -355,7 +355,7 @@ class DetectorSky:
         self.factor, self.weight = factor * more, weight / more
 
     def remaining(
-        self, changes: Mapping[int, NDArray[np.floating]]
+        self, changes: Mapping[int, NDArray[np.floating]], most: float | None = MOST
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Return the light of a point at each place of the field that the model did not expect.
 
@@ -364,6 +364,8 @@ class DetectorSky:
         changes
             How much the pixels of some images are brighter now than in the fit, by the number of
             the image.
+        most
+            Most signal in σ that one image may show at one place. None means no limit.
 
         Returns
         -------
@@ -373,12 +375,16 @@ class DetectorSky:
             1 / variance of the light.
         """
         change = self._in_pixels(changes)
-        return self._at_places(self._refit(change)) if change.any() else self._calm
+        light, weight = self._at_places(self._refit(change)) if change.any() else self._calm
+        if most is None:
+            return light, weight
+        limit = most * np.sqrt(weight)
+        return np.clip(light, -limit, limit), weight
 
     def picture(self) -> SkyPicture:
         """Return the images of the searched visit, combined into one before and one after."""
-        before, weight = self._at_places(self.stack.light, most=np.inf)
-        after, _ = self._calm
+        before, weight = self._at_places(self.stack.light)
+        after, _ = self.remaining({})
         total = weight.sum(axis=0)
         total = np.where(total > 0, total, np.nan)
         areas = [frame.exposure.pixel_areas().mean() for frame in self.stack.frames]
@@ -411,9 +417,9 @@ class DetectorSky:
             Row and column of the place in the field where the light was added, for each image.
         """
         change = self._in_pixels(changes)
-        after, _ = self._at_places(self._refit(change), most=np.inf)
-        whole, _ = self._at_places(self.rest + change, most=np.inf)
-        before, _ = self._at_places(self.rest, most=np.inf)
+        after, _ = self._at_places(self._refit(change))
+        whole, _ = self._at_places(self.rest + change)
+        before, _ = self._calm
         numbers = np.flatnonzero(self.stack.searched).tolist()
         path = [(k, *places[number]) for k, number in enumerate(numbers) if number in places]
         return (
@@ -430,20 +436,14 @@ class DetectorSky:
         return change
 
     def _at_places(
-        self, light_of_pixels: NDArray[np.float64], most: float = MOST
+        self, light_of_pixels: NDArray[np.float64]
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Return the light of a point at each place, times its weight, and the weight.
-
-        One image adds at most a signal of `most` σ.
-        """
+        """Return the light of a point at each place, times its weight, and the weight."""
         weighted = (self._sure * light_of_pixels).astype(np.float32)
         light, weight = [], []
         for k, points in self._points.items():
             sure = self.weight[k][INSIDE]
-            found = (points.T @ weighted).reshape(sure.shape) / self.factor[k][INSIDE]
-            if np.isfinite(most):
-                found = np.clip(found, -most * np.sqrt(sure), most * np.sqrt(sure))
-            light.append(found)
+            light.append((points.T @ weighted).reshape(sure.shape) / self.factor[k][INSIDE])
             weight.append(sure)
         return np.array(light), np.array(weight)
 
@@ -553,12 +553,19 @@ class FixedSky:
         return cls(parts, skipped)
 
     def remaining(
-        self, exposures: Sequence[Exposure]
+        self, exposures: Sequence[Exposure], most: float | None = MOST
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Return the unexpected light at each place of the field, for images of the searched visit.
 
         The images may be brighter or darker now than in the fit, for example because a planet was
         planted. Images that do not show the field have the weight 0 everywhere.
+
+        Parameters
+        ----------
+        exposures
+            The images.
+        most
+            Most signal in σ that one image may show at one place. None means no limit.
 
         Returns
         -------
@@ -570,7 +577,7 @@ class FixedSky:
         changes = self._changes(exposures)
         found = {}
         for part in self.parts:
-            light, weight = part.remaining(changes.get(part.stack.detector, {}))
+            light, weight = part.remaining(changes.get(part.stack.detector, {}), most)
             numbers = np.flatnonzero(part.stack.searched).tolist()
             for k, one, sure in zip(numbers, light, weight, strict=True):
                 found[part.stack.frames[k].exposure.name] = one, sure

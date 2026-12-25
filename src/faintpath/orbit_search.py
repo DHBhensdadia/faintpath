@@ -1,0 +1,406 @@
+"""Find moving bodies in what remains when the fixed sky is subtracted.
+
+1. Images of the same moment are added.
+2. All images are added along an even grid of orbits, in whole steps of the raster. This finds the
+   places where something may be.
+3. From each of these places the search climbs to the exact top: the place, the motion and the
+   distance with the most signal, without any grid.
+4. What stands still is no candidate. Beside a star or galaxy that is a little brighter than usual,
+   the signal must need the motion.
+5. A bright body also gives signal on wrong orbits beside it. Only what does not share its light with
+   a stronger candidate is kept.
+"""
+
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, replace
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.ndimage import maximum_filter, spline_filter
+
+from faintpath.motion import Viewpoints
+from faintpath.square import SquareField
+from faintpath.tracks import Visit
+
+type Maps = NDArray[np.floating]
+type Table = NDArray[np.float64]
+
+STEP_OF_ORBITS = 4.0
+"""Usual distance of neighbouring orbits in arcseconds. A body between them loses at most a third of its
+signal in the second step, and nothing after the third one."""
+SAME_MOMENT = 10 / 1440
+"""Days between images that are added before the search. Within ten minutes nothing moves visibly."""
+MOST = 4.0
+"""Most signal in σ that one image may add at one place. Cosmic rays and streaks go far beyond."""
+ENOUGH = 0.3
+"""An orbit needs this share of the usual weight to count."""
+FIRST_LOOK = 3.5
+"""Signal in σ from which a place is studied."""
+LOWEST = 4.0
+"""Signal in σ of the faintest candidate."""
+MOVES = 3.0
+"""How many σ of the signal must need the motion, beside something that stands still."""
+STILL = 3.5
+"""Signal in σ of something that stands still."""
+WIDTH = 2.9
+"""Two places see the same noise as if their signal was a bell curve with this width in arcseconds."""
+EDGE = 50.0
+"""No candidate is reported this close to the border of the field, in arcseconds."""
+ROUNDS = 12
+"""Steps of a climb."""
+BRIGHTER = 4.0
+"""A bright body is studied with a limit for single images that is this many times higher."""
+MORE = 1.5
+"""A body is bright if a higher limit makes its signal grow by this factor."""
+OWN = 18.0
+"""Light this close to a candidate belongs to it, in arcseconds."""
+SAMPLES = 100
+"""Orbits on which the noise is measured."""
+STRONG = 7.0
+"""Signal in σ that chance never reaches."""
+LONG = 3000
+"""Orbits that are worth a process of their own."""
+TOGETHER = 500
+"""Places that climb at the same time, to save memory."""
+
+
+class Ground:
+    """What remains in all images of a visit, ready to be added along orbits."""
+
+    def __init__(self, light: Maps, weight: Maps, visit: Visit, step: float) -> None:
+        """Prepare the maps.
+
+        Parameters
+        ----------
+        light, weight
+            As in `OrbitSearch`.
+        visit
+            Moments and places of the images.
+        step
+            Distance between two places of the raster in arcseconds.
+        """
+        self.light, self.weight = light, weight
+        self.visit, self.step, self.middle = visit, step, weight.shape[1] // 2
+        self.least = ENOUGH * float(np.median(weight.sum(axis=0)))
+        """An orbit needs this weight to count."""
+        self._smooth = np.array([spline_filter(one, 3, output=np.float32) for one in self.light])
+
+    def look(self, orbits: Table, edge: int) -> tuple[Maps, NDArray[np.intp], list[float]]:
+        """Add the images along each orbit in whole steps, for all places at the same time.
+
+        Returns
+        -------
+        best
+            The highest signal of each place, at least `FIRST_LOOK`.
+        which
+            The number of its orbit, or -1.
+        noise
+            Width of the signals of all places on some of the orbits. It is not exactly 1, because
+            the fixed sky explains a part of the noise.
+        """
+        images, side, _ = self.light.shape
+        shifts = np.rint(self.visit.paths(orbits) / self.step).astype(int)
+        best = np.full((side, side), FIRST_LOOK, np.float32)
+        which = np.full((side, side), -1)
+        inner = np.s_[edge : side - edge, edge : side - edge]
+        own, number = best[inner], which[inner]
+        noise, every = [], len(orbits) // SAMPLES + 1
+        for orbit, path in enumerate(shifts.tolist()):
+            light, weight = np.zeros((2, *own.shape), np.float32)
+            for k in range(images):
+                rows, columns = (_overlap(shift, side, edge) for shift in path[k])
+                if rows and columns:
+                    to, there = (rows[0], columns[0]), (rows[1], columns[1])
+                    light[to] += self.light[k][there]
+                    weight[to] += self.weight[k][there]
+            np.maximum(weight, self.least, out=weight)
+            light /= np.sqrt(weight, out=weight)
+            higher = light > own
+            own[higher], number[higher] = light[higher], orbit
+            if orbit % every == 0:
+                noise.append(1.4826 * float(np.median(np.abs(light[::2, ::2]))))
+        return best, which, noise
+
+    def measure(self, bodies: Table) -> tuple[Table, Table]:
+        """Return the signal along the exact paths of bodies in σ, and their average light."""
+        signal, light, weight, _ = self._along(self.visit.paths(bodies))
+        return signal, light.sum(1) / np.maximum(weight.sum(1), self.least)
+
+    def _along(self, paths: Table) -> tuple[Table, Table, Table, Table]:
+        """Return signal, light, weight, and the change of the light per arcsecond along paths."""
+        images, side, _ = self.light.shape
+        places = paths / self.step + self.middle
+        first = np.floor(places).astype(np.intp)
+        shown = ((first >= 1) & (first < side - 2)).all(axis=-1)
+        first = np.where(shown[..., None], first, 1)
+        way = places - first
+        near = first[..., None] + np.arange(-1, 3)
+        rows, columns = near[..., 0, :, None] * side, near[..., 1, None, :]
+        number = (np.arange(images)[:, None, None] * side**2 + rows + columns).astype(np.intp)
+        smooth = self._smooth.ravel()[number]
+        (down, steep), (right, wide) = (_curve(way[..., axis]) for axis in (0, 1))
+        light = np.einsum("bmrc,bmr,bmc->bm", smooth, down, right)
+        change = np.stack(
+            [
+                np.einsum("bmrc,bmr,bmc->bm", smooth, steep, right),
+                np.einsum("bmrc,bmr,bmc->bm", smooth, down, wide),
+            ],
+            axis=-1,
+        )
+        # The weight hardly changes from place to place, so straight lines are enough.
+        around = self.weight.ravel()[number[..., 1:3, 1:3]]
+        lines = [np.stack([1 - way[..., axis], way[..., axis]], axis=-1) for axis in (0, 1)]
+        weight = np.einsum("bmrc,bmr,bmc->bm", around, *lines)
+        light, weight = np.where(shown, light, 0), np.where(shown, weight, 0)
+        change = np.where(shown[..., None], change, 0) / self.step
+        signal = light.sum(1) / np.sqrt(np.maximum(weight.sum(1), self.least))
+        return signal, light, weight, change
+
+    def climb(self, bodies: Table, limits: tuple[float, float]) -> Table:
+        """Return the bodies near the given ones that have the most signal.
+
+        Parameters
+        ----------
+        bodies
+            Where to begin.
+        limits
+            Smallest and largest 1 / distance.
+        """
+        parts = [
+            self._climb(bodies[k : k + TOGETHER], limits) for k in range(0, len(bodies), TOGETHER)
+        ]
+        return np.concatenate(parts) if parts else bodies
+
+    def _climb(self, bodies: Table, limits: tuple[float, float]) -> Table:
+        # A step of the inverse metric times the slope goes straight to the top of a bell curve.
+        straight = np.linalg.pinv(self.visit.metric / (2 * WIDTH**2))
+        best, top = bodies.copy(), np.full(len(bodies), -np.inf)
+        slope, size = np.zeros_like(bodies), np.ones(len(bodies))
+        for _ in range(ROUNDS):
+            paths, ways = self.visit.paths_and_ways(bodies)
+            signal, _, weight, change = self._along(paths)
+            root = np.sqrt(np.maximum(weight.sum(1), self.least))[:, None]
+            higher = signal > top
+            best[higher], top[higher] = bodies[higher], signal[higher]
+            slope[higher] = (np.einsum("bma,bmai->bi", change, ways) / root)[higher]
+            size = np.where(higher, np.minimum(1, 1.5 * size), 0.4 * size)
+            bodies = best + (size / np.maximum(top, 1))[:, None] * (slope @ straight)
+            bodies[:, 4] = np.clip(bodies[:, 4], *limits)
+            speed = np.hypot(bodies[:, 2], bodies[:, 3])
+            most = self.visit.fastest(bodies[:, 4])
+            bodies[:, 2:4] *= np.minimum(1, most / np.maximum(speed, 1e-12))[:, None]
+        return best
+
+    def needs_motion(self, signal: Table, bodies: Table) -> NDArray[np.bool_]:
+        """Return which signals are not explained by something beside the path that stands still.
+
+        If a fixed source is fitted together with the body, enough signal must be left for the body.
+        """
+        light, weight = self.light.sum(axis=0), self.weight.sum(axis=0)
+        still = light / np.sqrt(np.maximum(weight, self.least))
+        top = np.argwhere((still == maximum_filter(still, 3)) & (still > STILL))
+        paths = self.visit.paths(bodies)
+        _, _, own, _ = self._along(paths)
+        left = signal.copy()
+        for row, column in top.tolist():
+            place = self.step * (np.array([row, column]) - self.middle)
+            away = np.sum((paths - place) ** 2, axis=-1)
+            there = self.weight[:, row, column]
+            both = np.sum(np.sqrt(own * there) * np.exp(-away / (4 * WIDTH**2)), axis=1)
+            shared = both / np.sqrt(np.maximum(own.sum(1), self.least) * there.sum())
+            shared = np.where(shared > 0.05, np.minimum(shared, 0.999), 0)
+            alone = (signal - shared * still[row, column]) / np.sqrt(1 - shared**2)
+            left = np.minimum(left, np.where(shared > 0, alone, signal))
+        return left >= MOVES
+
+    def apart(self, bodies: Table) -> list[int]:
+        """Return the numbers of bodies that have a signal of their own.
+
+        Parameters
+        ----------
+        bodies
+            Strongest first. Each one takes away the light around its path from all that follow.
+        """
+        paths = self.visit.paths(bodies)
+        _, light, weight, _ = self._along(paths)
+        kept = []
+        for k in range(len(bodies)):
+            signal = light[k].sum() / np.sqrt(max(weight[k].sum(), self.least))
+            if signal > LOWEST:
+                kept.append(k)
+                near = np.sum((paths[k + 1 :] - paths[k]) ** 2, axis=-1) < OWN**2
+                light[k + 1 :][near] = weight[k + 1 :][near] = 0
+        return kept
+
+
+@dataclass(frozen=True)
+class Found:
+    """All candidates of a search, strongest first."""
+
+    signal: Table
+    """In σ of the noise along the orbits of this search."""
+    bodies: Table
+    """North, west, motion to the north and to the west, and 1 / distance, as in `tracks`."""
+    light: Table
+    """Average light in the images, in their unit."""
+    visit: Visit
+    orbits: int
+    """How many orbits were tried in the first step."""
+
+    def distances(self) -> tuple[Table, Table]:
+        """Return the nearest and the farthest distance in AU, with a certainty of 68 %.
+
+        The farthest one is infinite if the images do not show any swing.
+        """
+        unsure = np.sqrt(2 * np.linalg.pinv(self.visit.metric)[4, 4]) * WIDTH / self.signal
+        close = self.bodies[:, 4]
+        with np.errstate(divide="ignore"):
+            return 1 / (close + unsure), 1 / np.maximum(close - unsure, 0)
+
+
+@dataclass(frozen=True)
+class OrbitSearch:
+    """The search in one field, for bodies between two distances."""
+
+    field: SquareField
+    step: float
+    """Distance between two places of the raster in arcseconds."""
+    nearest: float = 80.0
+    """Distance of the bodies in AU."""
+    farthest: float = 500.0
+    processes: int = 1
+    """How many parts of a long search run at the same time."""
+
+    def __call__(self, light: Maps, weight: Maps, views: Viewpoints) -> Found:
+        """Search the maps of one visit.
+
+        Parameters
+        ----------
+        light, weight
+            Light of a point at each place of the raster (rows to the north, columns to the west),
+            times its weight, and the weight 1 / variance, for each image.
+        views
+            When and from where the images were taken.
+        """
+        limited, whole, moments = together(limit(light, weight, MOST), weight, views)
+        visit = Visit(self.field, moments, whole.sum(axis=(1, 2)))
+        orbits = visit.orbits(STEP_OF_ORBITS, self.nearest, self.farthest)
+        ground = Ground(limited, whole, visit, self.step)
+        best, which, noise = self._first_look(ground, orbits)
+        rows, columns = np.nonzero((which >= 0) & (best == maximum_filter(best, 3)))
+        bodies = orbits[which[rows, columns]]
+        bodies[:, 0] = self.step * (rows - ground.middle)
+        bodies[:, 1] = self.step * (columns - ground.middle)
+        limits = 1 / self.farthest, 1 / self.nearest
+        bodies = ground.climb(bodies, limits)
+        signal, average = ground.measure(bodies)
+        most, before, chosen = MOST, signal, np.arange(len(bodies))
+        while len(chosen):
+            # With the usual limit, the signal of a bright body is the same everywhere around it.
+            most *= BRIGHTER
+            limited, *_ = together(limit(light, weight, most), weight, views)
+            higher = Ground(limited, whole, visit, self.step)
+            more = higher.measure(bodies[chosen])[0] > MORE * before
+            chosen = chosen[more]
+            bodies[chosen] = higher.climb(bodies[chosen], limits)
+            before, average[chosen] = higher.measure(bodies[chosen])
+        signal, _ = ground.measure(bodies)
+        order = np.argsort(-signal)
+        order = order[signal[order] > LOWEST]
+        order = order[ground.needs_motion(signal[order], bodies[order])]
+        order = order[ground.apart(bodies[order])]
+        return Found(signal[order] / noise, bodies[order], average[order], visit, len(orbits))
+
+    def chance(
+        self, light: Maps, weight: Maps, views: Viewpoints, found: Found, count: int
+    ) -> Iterator[float]:
+        """Search several times with mixed-up times, and return the strongest signal of each one.
+
+        In a wrong order, no body can be followed, so everything is chance. The light of strong
+        candidates is hidden before. It would also shine through on wrong orbits.
+        """
+        strong = found.bodies[found.signal > STRONG]
+        paths = Visit(self.field, views, weight.sum(axis=(1, 2))).paths(strong)
+        steps = self.step * (np.arange(weight.shape[1]) - weight.shape[1] // 2)
+        weight = weight.astype(np.float32)
+        for path in paths:
+            north, west = np.moveaxis(path, -1, 0)[..., None] - steps
+            weight[north[:, :, None] ** 2 + west[:, None] ** 2 < OWN**2] = 0
+        light = np.where(weight > 0, light, 0).astype(np.float32)
+        jobs = [(replace(self, processes=1), light, weight, views, seed) for seed in range(count)]
+        if self.processes == 1:
+            yield from map(_mixed, jobs)
+        else:
+            with ProcessPoolExecutor(self.processes) as pool:
+                yield from pool.map(_mixed, jobs)
+
+    def _first_look(self, ground: Ground, orbits: Table) -> tuple[Maps, NDArray[np.intp], float]:
+        """Return the best signal of each place, the number of its orbit or -1, and the noise."""
+        edge = round(EDGE / self.step)
+        processes = min(self.processes, len(orbits) // LONG + 1)
+        parts = np.array_split(np.arange(len(orbits)), processes)
+        if processes == 1:
+            each = [ground.look(orbits, edge)]
+        else:
+            with ProcessPoolExecutor(processes) as pool:
+                each = list(
+                    pool.map(ground.look, [orbits[own] for own in parts], [edge] * len(parts))
+                )
+        best, which, _ = each[0]
+        for own, (other, number, _) in zip(parts[1:], each[1:], strict=True):
+            higher = other > best
+            best[higher], which[higher] = other[higher], own[number[higher]]
+        return best, which, float(np.median(np.concatenate([noise for _, _, noise in each])))
+
+
+def _mixed(job: tuple[OrbitSearch, Maps, Maps, Viewpoints, int]) -> float:
+    """Return the strongest signal of a search with mixed-up times."""
+    search, light, weight, views, seed = job
+    order = np.random.default_rng(seed).permutation(len(views.mjd))
+    signal = search(light, weight, Viewpoints(views.mjd[order], views.place[order])).signal
+    return float(signal[0]) if len(signal) else 0.0
+
+
+def limit(light: Maps, weight: Maps, most: float) -> Maps:
+    """Let no image show more than some σ at a place."""
+    root = most * np.sqrt(weight)
+    return np.clip(light, -root, root)
+
+
+def together(light: Maps, weight: Maps, views: Viewpoints) -> tuple[Maps, Maps, Viewpoints]:
+    """Add images that were taken at the same moment."""
+    order = np.argsort(views.mjd, kind="stable")
+    times = views.mjd[order]
+    first = np.flatnonzero(np.diff(times, prepend=-np.inf) > SAME_MOMENT)
+    light, weight = (
+        np.add.reduceat(one[order].astype(np.float32), first) for one in (light, weight)
+    )
+    counts = np.diff(np.append(first, len(times)))
+    mjd = np.add.reduceat(times, first) / counts
+    place = np.add.reduceat(views.place[order], first) / counts[:, None]
+    return light, weight, Viewpoints(mjd, place)
+
+
+def _overlap(shift: int, side: int, edge: int) -> tuple[slice, slice] | None:
+    """Return where the inner places of a map are after a shift: the places, and where they go."""
+    first, end = max(edge, -shift), min(side - edge, side - shift)
+    return (
+        (slice(first - edge, end - edge), slice(first + shift, end + shift))
+        if first < end
+        else None
+    )
+
+
+def _curve(way: Table) -> tuple[Table, Table]:
+    """Return the weights of four neighbours in a cubic spline, and their slopes.
+
+    Parameters
+    ----------
+    way
+        How far a place is on the way from the second neighbour to the third one.
+    """
+    back = 1 - way
+    value = back**3, 3 * way**3 - 6 * way**2 + 4, 3 * back**3 - 6 * back**2 + 4, way**3
+    slope = -(back**2), 3 * way**2 - 4 * way, 4 * back - 3 * back**2, way**2
+    return np.stack(value, axis=-1) / 6, np.stack(slope, axis=-1) / 2
