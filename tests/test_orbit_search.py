@@ -81,7 +81,8 @@ def test_distances_are_as_exact_as_stated():
     motion = VISIT.fastest(close)[:, None] * rng.uniform(-0.6, 0.6, (12, 2))
     bodies = np.column_stack([rng.uniform(-60, 60, (12, 2)), motion, close])
     off = []
-    for seed, body in enumerate(bodies):
+    for seed in range(len(bodies)):
+        body = bodies[seed]
         found = SEARCH(light(add(noise(seed), body, 2.5)), WEIGHT, VIEWS)
         near, far = found.distances()
         unsure = (1 / near[0] - 1 / far[0]) / 2 if np.isfinite(far[0]) else 1 / near[0]
@@ -217,6 +218,18 @@ def test_the_light_of_a_strong_candidate_does_not_count_as_chance():
     assert 3 < min(hidden) <= max(hidden) < 6.5
     assert max(shown) > max(hidden)
     assert found.signal[0] > 2 * max(hidden)
+
+
+def test_a_body_that_is_not_hidden_is_lost_with_mixed_up_times(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(module, "STRONG", 99)
+    images = light(add(EMPTY, BODY, 2))
+    found = SEARCH(images, WEIGHT, VIEWS)
+
+    mixed = [*SEARCH.chance(images, WEIGHT, VIEWS, found, 4)]
+
+    assert found.signal[0] > 8
+    assert max(mixed) < 0.8 * found.signal[0]
+    assert len(set(mixed)) == 4
 
 
 def test_places_without_any_image():
