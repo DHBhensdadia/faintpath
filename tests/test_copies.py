@@ -1,0 +1,114 @@
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, place
+from test_stars import FIELD as PLACE
+
+from faintpath import copies as module
+from faintpath.copies import COPIES, REACH, bright_stars, infrared, without_copies
+from faintpath.exposure import Exposure
+from faintpath.flags import Flag
+from faintpath.stars import Stars
+from faintpath.subtraction import Subtraction
+
+
+def star(exposure: Exposure, row: float, column: float, magnitude: float) -> Stars:
+    """Return a star of the colour of the Sun at a place of the detector, seen in one image."""
+    ra, dec = exposure.position(np.array([[row - exposure.row, column - exposure.column]]))
+    one = Sky(ra, dec, np.ones(1), np.zeros(1)).stars()
+    visible = np.array([magnitude + 1.1])  # G - J is 1.1 for this colour
+    return replace(one, g=visible, bp=visible + 0.33, rp=visible - 0.49)
+
+
+def marked(magnitude: float, rows: int, strips: int, detector: int = 1) -> np.ndarray:
+    """Return which pixels are marked if a star has a copy in the middle of an image."""
+    exposure = replace(Sky.empty().image(0, 60000).exposure, detector=detector)
+    middle = exposure.row + 40 - rows, exposure.column + 40 - 64 * strips
+    (after,) = without_copies([exposure], star(exposure, *middle, magnitude))
+    np.testing.assert_array_equal(after.image, exposure.image)
+    np.testing.assert_array_equal(after.usable(), (after.flags & Flag.CROSSTALK) == 0)
+    return ~after.usable()
+
+
+@pytest.mark.parametrize(("rows", "strips", "faintest"), COPIES)
+def test_a_copy_is_left_out_if_the_star_is_bright_enough(rows: int, strips: int, faintest: float):
+    shown = marked(faintest - 0.2, rows, strips)
+    np.testing.assert_allclose(np.argwhere(shown).mean(axis=0), 40, atol=0.3)
+    # The star itself and its other copies are outside of the image, or far from the middle.
+    assert not marked(faintest + 0.2, rows, strips)[30:51, 30:51].any()
+
+
+def test_the_copy_of_a_brighter_star_is_larger():
+    sizes = [np.count_nonzero(marked(m, 0, 1)[20:61]) for m in (8.9, 7.0, 5.0, 3.0)]
+    radii = np.sqrt(np.array(sizes) / np.pi)
+    np.testing.assert_allclose(radii, [1.56, 2.7, 3.9, 5.1], atol=0.3)
+
+
+def test_red_stars_are_brighter_in_the_infrared():
+    sun = replace(Sky.empty().add(0, 0, 1).stars(), g=np.array([10.0]))
+    red = replace(sun, bp=np.array([12.0]), rp=np.array([9.0]))
+    sun = replace(sun, bp=np.array([10.33]), rp=np.array([9.51]))
+    # The Sun has G - J = 1.03, G - H = 1.33 and G - K = 1.38 (Gaia's documentation).
+    np.testing.assert_allclose(
+        [infrared(sun, k)[0] for k in (1, 2, 3)], [8.93, 8.64, 8.56], atol=0.05
+    )
+    np.testing.assert_allclose(
+        [infrared(red, k)[0] for k in (1, 2, 3)], [6.55, 5.45, 5.12], atol=0.02
+    )
+    unknown = replace(sun, bp=np.array([np.nan]))
+    assert infrared(unknown, 1)[0] == pytest.approx(8.70, abs=0.02)
+    # The same star needs no care in detector 1, but it does in detector 3.
+    assert not marked(9.2, 0, 1, detector=1).any()
+    assert marked(9.2, 0, 1, detector=3).any()
+
+
+def test_a_star_beside_the_detector_has_no_copy():
+    exposure = replace(Sky.empty().image(0, 60000).exposure, column=0)
+    # The header still tells where the image is, so the strip is moved to the edge of the detector.
+    outside = star(exposure, exposure.row + 40, -24, 5)
+    inside = star(exposure, exposure.row + 40, 104, 5)
+    after = without_copies([exposure, exposure], outside)[1]
+    assert after.usable().all()
+    assert not without_copies([exposure], inside)[0].usable().all()
+    assert without_copies([], outside) == []
+
+
+def test_stars_far_outside_of_the_field_are_known(monkeypatch: pytest.MonkeyPatch):
+    asked = []
+
+    def stars(field: object, faintest: float) -> tuple[Stars, set[str]]:
+        asked.append((field, faintest))
+        return Sky.empty().stars(), set()
+
+    monkeypatch.setattr(module, "field_stars", stars)
+    bright_stars(PLACE)
+    ((field, faintest),) = asked
+    assert (field.ra, field.dec) == (PLACE.ra, PLACE.dec)
+    assert (field.size - PLACE.size) / 2 == pytest.approx(REACH)
+    assert REACH > 4 * 64 * PIXEL
+    assert faintest == 14
+
+
+@pytest.mark.usefixtures("artificial")
+def test_the_engine_does_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
+    sky = Sky.random(30, brightest=5)
+    pieces = sky.images()
+    exposures = [piece.exposure for piece in pieces]
+    searched = [e for e in exposures if e.name in SEARCHED]
+    others = [e for e in exposures if e.name not in SEARCHED]
+    # A star 64 columns beside the place, as the searched visit sees it.
+    column, row = searched[0].wcs.all_world2pix(*place(6, -4), 0)
+    bright = star(searched[0], float(row), float(column) + 64, 7.5)
+    glow = {piece.exposure.name: piece.glow for piece in pieces}
+    monkeypatch.setattr("faintpath.subtraction.sky_glow", lambda e: glow[e.name])
+    monkeypatch.setattr("faintpath.subtraction.field_stars", lambda *_: (sky.stars(), None))
+    monkeypatch.setattr("faintpath.subtraction.bright_stars", lambda _: bright)
+
+    engine = Subtraction().prepare(FIELD, searched, others)
+
+    _, weight = engine.sky.remaining(searched)
+    total, side = weight.sum(axis=0), weight.shape[1]
+    north, west = (side // 2 + round(away * PIXEL / 3) for away in (6, -4))
+    assert total[north, west] < 0.1 * np.median(total)
+    assert total[2 * (side // 2) - north, west] > 0.5 * np.median(total)

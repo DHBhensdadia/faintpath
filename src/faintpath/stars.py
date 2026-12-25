@@ -28,8 +28,10 @@ LEVEL = 8
 """Size of the cells: 786,432 of them, each about 14 arcminutes wide, cover the sky."""
 IDS = 2**35 * 4 ** (12 - LEVEL)
 """Numbers of stars in a cell. The first digits of Gaia's numbers tell the place in the sky."""
-DEPTHS = (18.0, 20.0)
-"""Limits in G magnitude for the stored lists. In the Milky Way, the fainter one takes minutes."""
+DEPTHS = (14.0, 18.0, 20.0)
+"""Limits in G magnitude for the stored lists. In the Milky Way, the faintest one takes minutes."""
+USUAL = 18.0
+"""The usual limit."""
 MARGIN = 150.0
 """Arcseconds around a field in which stars are kept. The fastest star moves 10 in a year."""
 MANY = 40_000
@@ -130,7 +132,7 @@ class Stars:
         return sky(towards)
 
 
-def field_stars(field: SquareField, faintest: float = DEPTHS[0]) -> tuple[Stars, set[str]]:
+def field_stars(field: SquareField, faintest: float = USUAL) -> tuple[Stars, set[str]]:
     """Return the stars in and around a field, and the data releases they come from.
 
     Parameters

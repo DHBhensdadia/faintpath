@@ -1,0 +1,103 @@
+"""Leave out the faint electronic copies of bright stars.
+
+A detector is read in 32 strips at the same time, and each strip is 64 columns wide. A little of the
+signal of a bright star also appears in the other strips, in the same row, and 32 rows away in its
+own strip. NASA marks these places only if the copy can be seen in a single image.
+
+A weaker copy adds up over the images of a visit. The telescope turns slowly, so the copy creeps over
+the sky like a body at 300 to 430 AU, and it can reach 9 σ. This was measured in 79 visits: how far
+away copies are, how large they are, and down to which brightness of the star they matter.
+"""
+
+from collections.abc import Sequence
+from dataclasses import replace
+
+import numpy as np
+from numpy.typing import NDArray
+
+from faintpath.exposure import Exposure
+from faintpath.flags import Flag
+from faintpath.motion import Viewpoints
+from faintpath.square import SquareField
+from faintpath.stars import DEPTHS, Stars, field_stars
+
+STRIP = 64
+"""Columns of a strip."""
+COPIES = (
+    *((0, strips, 9.0) for strips in (-2, -1, 1, 2)),
+    *((0, strips, 8.0) for strips in (-4, -3, 3, 4)),
+    (-32, 0, 8.0),
+    (32, 0, 6.0),
+)
+"""Where copies are, in rows and strips from the star, and the infrared magnitude of the faintest star
+that needs it. The copy in higher rows is negative. It cannot look like a body, and without these
+pixels a real one there would be lost, so only the worst ones are left out."""
+SMALLEST, GROWTH = 1.5, 0.6
+"""Radius in pixels of the copy of a star of magnitude 9, and how much larger it is for each magnitude
+that a star is brighter. The brightest stars flood their surroundings, and so do their copies."""
+INFRARED = {
+    1: (-0.01883, 1.394, -0.07893),
+    2: (-0.1621, 1.968, -0.1328),
+    3: (-0.1885, 2.092, -0.1345),
+}
+"""G - J, G - H and G - K of normal stars, as a curve along BP - RP (Gaia's documentation). The error is
+0.13 magnitudes for 39 stars that were compared. J, H and K are in the middle of the detectors."""
+USUAL_COLOUR = 1.0
+"""BP - RP of stars for which Gaia does not know it."""
+REDDEST = 5.0
+FAINTEST = DEPTHS[0]
+"""G magnitude of the faintest stars that are looked at. Red stars are much brighter in the infrared."""
+REACH = 4 * STRIP * 6.2
+"""How far outside of a field a star can be, in arcseconds."""
+
+
+def bright_stars(field: SquareField) -> Stars:
+    """Return all stars that can have a copy in a field."""
+    return field_stars(replace(field, size=field.size + 2 * REACH), FAINTEST)[0]
+
+
+def infrared(stars: Stars, detector: int) -> NDArray[np.float64]:
+    """Return the magnitudes of stars in the light that one of the first three detectors sees."""
+    colour = stars.bp - stars.rp
+    colour = np.where(np.isfinite(colour), np.minimum(colour, REDDEST), USUAL_COLOUR)
+    return stars.g - np.polynomial.polynomial.polyval(colour, INFRARED[detector])
+
+
+def without_copies(exposures: Sequence[Exposure], stars: Stars) -> list[Exposure]:
+    """Mark the pixels that show a copy of a star, so that they are not used.
+
+    Parameters
+    ----------
+    exposures
+        Images of one field.
+    stars
+        The bright stars in and around it.
+    """
+    if not exposures:
+        return []
+    brightness = {k: infrared(stars, k) for k in {exposure.detector for exposure in exposures}}
+    ra, dec = stars.seen_from(Viewpoints.of(exposures))
+    marked = []
+    for k, exposure in enumerate(exposures):
+        found, places = exposure.on_detector(ra[:, k], dec[:, k])
+        shown = _copies(exposure, places, brightness[exposure.detector][found])
+        flags = np.where(shown, exposure.flags | int(Flag.CROSSTALK), exposure.flags)
+        marked.append(replace(exposure, flags=flags))
+    return marked
+
+
+def _copies(
+    exposure: Exposure, places: NDArray[np.float64], magnitudes: NDArray[np.float64]
+) -> NDArray[np.bool_]:
+    """Return which pixels show a copy of stars at these places of the detector."""
+    height, width = exposure.image.shape
+    rows, columns = np.arange(height)[:, None], np.arange(width)
+    radii = SMALLEST + GROWTH * (COPIES[0][2] - magnitudes)
+    shown = np.zeros((height, width), bool)
+    for away, strips, faintest in COPIES:
+        middles = places + np.array([away - exposure.row, STRIP * strips - exposure.column])
+        beside = np.maximum(-middles, middles - np.array([height, width])).max(axis=-1)
+        for k in np.flatnonzero((magnitudes < faintest) & (beside < radii)).tolist():
+            row, column = middles[k]
+            shown |= (rows - row) ** 2 + (columns - column) ** 2 < radii[k] ** 2
+    return shown
