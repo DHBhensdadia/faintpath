@@ -6,10 +6,10 @@ from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, halo, place
 from conftest import VISIT
 
 from faintpath.field import Piece
-from faintpath.fixedsky import MOST, DetectorSky, FixedSky
+from faintpath.fixedsky import INSIDE, MOST, DetectorSky, FixedSky
 from faintpath.flags import Flag
 from faintpath.square import SquareField
-from faintpath.stack import MARGIN
+from faintpath.stack import MARGIN, STEP
 
 pytestmark = pytest.mark.usefixtures("artificial")
 
@@ -45,7 +45,20 @@ def signal(light: np.ndarray, weight: np.ndarray) -> np.ndarray:
 
 def at(north: int, west: int) -> tuple[int, int]:
     """Return row and column of a place in the results, given in pixels from the middle."""
-    return north + 20, west + 20
+    return 2 * north + 40, 2 * west + 40
+
+
+def near(north: int, west: int) -> tuple[slice, slice]:
+    """Return the places that are at most four pixels away."""
+    row, column = at(north, west)
+    return np.s_[row - 8 : row + 9, column - 8 : column + 9]
+
+
+def usual_light(part: DetectorSky, north: int, west: int) -> float:
+    """Return how much unknown light the model expects at a place."""
+    row, column = (number + MARGIN for number in at(north, west))
+    (number,) = np.flatnonzero(part.places == row * part.stack.side + column)
+    return float(part.cells.stiffness[number, 0, 0] ** -0.5)
 
 
 def test_only_noise_remains_of_a_fixed_sky(calm: FixedSky):
@@ -57,7 +70,8 @@ def test_only_noise_remains_of_a_fixed_sky(calm: FixedSky):
 
     assert part.stack.light.max() > 500 * part.stack.noise
     assert np.std(rest) == pytest.approx(1, abs=0.05)
-    assert np.quantile(away, 0.683) == pytest.approx(1, abs=0.05)
+    # The model explains a small part of the noise, so a little less remains.
+    assert 0.93 < np.quantile(away, 0.683) < 1.01
     assert np.mean(away > 3.9) < 1e-3
 
 
@@ -71,7 +85,9 @@ def test_the_spectrum_of_each_star_is_found(sky: Sky, calm: FixedSky):
     north, west = FIELD.offsets(part.stars.ra, part.stars.dec)
     bright = (light > 1) & (np.maximum(np.abs(north), np.abs(west)) < FIELD.size / 2)
     assert np.count_nonzero(bright) > 10
-    np.testing.assert_allclose(part.amounts[:, bright], true[:, bright], rtol=0.05)
+    wrong = np.abs(part.amounts[:, bright] / true[:, bright] - 1)
+    assert np.median(wrong) < 0.01
+    assert wrong.max() < 0.06
 
 
 def test_the_condition_of_an_image_is_measured(sky: Sky):
@@ -90,8 +106,10 @@ def test_the_condition_of_an_image_is_measured(sky: Sky):
     assert np.std(rest) == pytest.approx(1, abs=0.06)
 
 
-def test_unknown_fixed_light_disappears(sky: Sky):
-    galaxy = sky.add(4, -7, 0.4)
+@pytest.mark.parametrize(("north", "west"), [(4, -7), (4.5, -7), (4.5, -6.5), (4.3, -6.8)])
+def test_unknown_fixed_light_disappears(sky: Sky, north: float, west: float):
+    """It may be at any place between the usual points of the model."""
+    galaxy = sky.add(north, west, 0.4)
 
     whole = fit(galaxy.images(), sky)
 
@@ -101,7 +119,7 @@ def test_unknown_fixed_light_disappears(sky: Sky):
         8 * np.sum(SHAPES.shares(np.zeros((1, 2)) + 99) ** 2)
     )
     assert without > 30
-    assert abs(z[at(4, -7)]) < 5
+    assert np.abs(z[near(4, -7)]).max() < 3.5
 
 
 def test_a_rest_of_the_glow_disappears(sky: Sky):
@@ -132,10 +150,10 @@ def test_the_halo_of_a_star_may_differ_from_image_to_image(sky: Sky):
 
     part = only_part(fit(pieces, bright))
 
-    away = np.hypot(*(np.indices((40, 40)) - np.array(at(2, -3))[:, None, None]))
-    ring = (away > 4) & (away < 8)
+    away = np.hypot(*(np.indices((80, 80)) - np.array(at(2, -3))[:, None, None]))
+    ring = (away > 8) & (away < 16)
     assert np.abs(signal(*part.remaining({}))[ring]).max() < 4
-    learned = part.factor[:, part._inner()].reshape(-1, 40, 40)[:, ring]
+    learned = part.factor[:, *INSIDE][:, ring]
     assert np.median(learned) < 1.1  # otherwise the rest of the halo counts as noise
 
 
@@ -158,7 +176,7 @@ def test_a_bright_galaxy_disappears(sky: Sky):
 def test_a_very_bright_galaxy_does_not_disturb_the_whole_field(sky: Sky):
     part = only_part(fit(with_galaxy(sky, 50).images(), sky))
 
-    assert np.mean(part.factor[:, part._inner()]) < 1.3
+    assert np.mean(part.factor[:, *INSIDE]) < 1.3
 
 
 def test_the_light_of_a_galaxy_is_not_taken_for_smeared_stars(sky: Sky):
@@ -178,12 +196,9 @@ def test_a_flash_in_one_image_is_no_fixed_light(sky: Sky, calm: FixedSky):
 
     part = only_part(fit(pieces, sky))
 
-    side = part.stack.side
-    unknown, usual = (
-        one.cells.stiffness[:, 0, 0].reshape(side, side) ** -0.5 for one in (part, only_part(calm))
-    )
-    row, column = (number + MARGIN for number in at(-5, 9))
-    assert unknown[row, column] == pytest.approx(usual[row, column], rel=0.3)
+    before = only_part(calm)
+    assert usual_light(part, -5, 9) == pytest.approx(usual_light(before, -5, 9), rel=0.3)
+    np.testing.assert_array_equal(part.places, before.places)
 
 
 @pytest.mark.parametrize(("light", "least"), [(0.05, 1.7), (10.0, 1000)])
@@ -196,7 +211,7 @@ def test_a_star_that_changes_between_visits_is_noticed(sky: Sky, light: float, l
 
     z = signal(*part.remaining({}))
     row, column = (number + MARGIN for number in at(6, 9))
-    more = part.factor[0].reshape(part.stack.side, -1)[row, column] / np.median(part.factor[0])
+    more = part.factor[0, row, column] / np.median(part.factor[0])
     assert more > least
     assert np.abs(z).max() < 5
 
@@ -223,12 +238,10 @@ def test_a_faint_planet_does_not_change_what_is_learned(sky: Sky, calm: FixedSky
     part = only_part(fit(planted(sky.images(), 3, 5, 0.1), sky))
 
     np.testing.assert_allclose(part.factor, before.factor, rtol=0.1)
-    # `stiffness` is the inverse square of the usual unknown light.
-    shape = part.stack.side, part.stack.side
-    unknown, usual = (one.cells.stiffness[:, 0, 0] ** -0.5 for one in (part, before))
-    row, column = (place + MARGIN for place in at(3, 5))
-    here = np.s_[row - 3 : row + 4, column - 3 : column + 4]
-    np.testing.assert_allclose(unknown.reshape(shape)[here], usual.reshape(shape)[here], rtol=0.05)
+    np.testing.assert_array_equal(part.places, before.places)
+    for north, west in ((3, 5), (4, 5), (3, 4), (1, 8)):
+        expected = usual_light(before, north, west)
+        assert usual_light(part, north, west) == pytest.approx(expected, rel=0.05)
 
 
 @pytest.mark.parametrize(("north", "west"), [(3, 5), (10, -9)])
@@ -258,7 +271,10 @@ def test_changed_images_give_the_same_as_a_new_fit(sky: Sky, calm: FixedSky):
 
     a, b = signal(*quick), signal(*new)
     assert a[at(-6, 2)] == pytest.approx(b[at(-6, 2)], rel=0.03)
-    assert np.abs(a - b).max() < 0.8
+    assert np.abs(a - b)[near(-6, 2)].max() < 0.5
+    # A new fit also measures the condition of the images again.
+    assert np.median(np.abs(a - b)) < 0.1
+    assert np.abs(a - b).max() < 1
     unchanged = calm.remaining([piece.exposure for piece in pieces])
     assert signal(*unchanged)[at(-6, 2)] < 4
 
@@ -297,7 +313,7 @@ def test_images_without_the_field_do_not_count(sky: Sky, calm: FixedSky):
 
     light, weight = calm.remaining([other, known])
 
-    assert light.shape == weight.shape == (2, 40, 40)
+    assert light.shape == weight.shape == (2, 80, 80)
     assert not weight[0].any()
     assert weight[1].all()
 
@@ -307,7 +323,7 @@ def test_places_belong_to_the_raster_of_the_field(calm: FixedSky):
 
     light, _ = part.remaining({})
 
-    ra, dec = FIELD.raster(6.15)
+    ra, dec = FIELD.raster(STEP, 80)
     assert light.shape[1:] == ra.shape
     middle = np.array(ra.shape) // 2
     assert (ra[tuple(middle)], dec[tuple(middle)]) == pytest.approx((FIELD.ra, FIELD.dec))

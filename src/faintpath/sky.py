@@ -19,7 +19,7 @@ from faintpath.fixedsky import FixedSky, SkyPicture
 from faintpath.options import add_place, find, say
 from faintpath.pictures import shades, write_png
 from faintpath.square import SquareField
-from faintpath.stack import MARGIN, PIXEL
+from faintpath.stack import MARGIN, STEP
 from faintpath.stars import field_stars
 from faintpath.visits import days, visits
 
@@ -102,7 +102,7 @@ def execute(options: argparse.Namespace) -> int:
             entries, chosen = [entries[k] for k in used], np.flatnonzero(np.isin(used, chosen))
 
         # Stars outside also shine into the field.
-        wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 3) * PIXEL)
+        wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 6) * STEP)
         names = [entry.name for entry in entries]
         images = load_field(names, wide, lambda n: say(f"\r{n} of {len(names)}", end=""))
         say("")
@@ -268,7 +268,7 @@ def to_fits(field: SquareField, pictures: Sequence[SkyPicture], when: str) -> fi
     wcs = WCS(naxis=2)
     wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     wcs.wcs.crval = [field.ra, field.dec]
-    wcs.wcs.cdelt = [-PIXEL / 3600, PIXEL / 3600]
+    wcs.wcs.cdelt = [-STEP / 3600, STEP / 3600]
     for picture in pictures:
         middle = len(picture.noise) // 2 + 1
         wcs.wcs.crpix = [middle, middle]

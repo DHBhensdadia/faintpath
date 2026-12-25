@@ -32,14 +32,15 @@ class SubtractionSearch:
     ) -> None:
         """Explain the fixed sky."""
         self.field = field
-        self.places = field.raster(PIXEL)
+        self.places = field.raster(PIXEL, round(field.size / PIXEL))
         pieces = [Piece(e, sky_glow(e), np.nan) for e in (*searched, *others)]
         stars, _ = field_stars(field, FAINTEST)
         self.sky = FixedSky.fit(field, pieces, {e.name for e in searched}, stars)
 
     def __call__(self, searched: Sequence[Exposure]) -> list[Candidate]:
         """Search the images."""
-        light, weight = self.sky.remaining(searched)
+        # The trial orbits need only whole pixels, which are every second place.
+        light, weight = (one[:, ::2, ::2] for one in self.sky.remaining(searched))
         mjd = np.array([e.mjd for e in searched])
         distances, paths = TrialOrbits(self.field).paths(mjd)
         maps = np.array([signal_map(light, weight, path) for path in paths])
