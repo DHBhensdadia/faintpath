@@ -49,7 +49,7 @@ class FieldResult:
     engine: str
     field: str
     empty: NDArray[np.float64]
-    """Strongest signal in each search with mixed-up times."""
+    """Strongest signal in each search with the visit in another order."""
     answers: Mapping[str, Answers]
     """By population."""
     false_candidates: tuple[float, ...]
@@ -207,8 +207,8 @@ def difference(old: FieldResult, new: FieldResult, population: str) -> Measureme
     The result is the change of the depth in magnitudes. If one of the engines never finds half of
     the planets, it is the change of the share of all planets found, in percent.
 
-    Both engines were tested on the same planets and the same mixed-up times. The same random
-    selections are used for both, so whatever they share cancels out.
+    Both engines were tested on the same planets, and their empty searches had the same orders. The
+    same random selections are used for both, so whatever they share cancels out.
     """
     planets = old.answers[population].magnitude, new.answers[population].magnitude
     if old.field != new.field or not np.array_equal(*planets) or len(old.empty) != len(new.empty):

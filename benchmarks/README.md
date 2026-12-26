@@ -7,7 +7,7 @@ How faint a planet does a search engine of faintpath find? These benchmarks answ
 Each test field is a square of 10.35′ with all SPHEREx images of bands 1 to 3 that show it. For one visit of the telescope the bench
 
 1. gives the images to the engine. The engine knows nothing about the test;
-2. mixes up the times of the images and searches, 200 times. No real object can be followed then, so everything found is false. The signal that only 5 % of these empty searches reach is the **alarm level**;
+2. cuts the visit into four blocks of time, gives them another order and searches, 200 times. No real object can be followed then, so everything found is false. Inside a block nothing changes, because errors that stay for days must stay together. The signal that only 5 % of these empty searches reach is the **alarm level**;
 3. searches the real images. A candidate above the alarm level is a **false candidate**, because no unknown object is expected in these fields;
 4. adds 2,000 synthetic planets to the original pixels, five at a time, and searches again. A planet counts as found if a candidate above the alarm level lies within 15.4″ (2.5 pixels) of its true place;
 5. fits the share of planets found as a function of their brightness. The score is the V magnitude at which **half of the planets are found**.
@@ -43,16 +43,16 @@ V magnitudes, bigger is better, with 2,000 planets for each population and field
 
 ### Fixed-sky engine
 
-This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 25 December 2026.
+This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 26 December 2026.
 
 | Field | Half found, any orbit | Better than the baseline by | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|---|
-| few-stars-near | 20.24 (+0.04 −0.03) | 0.73 (+0.05 −0.04) | 20.24 (+0.02 −0.03) | 81 % | none |
-| few-stars-far | 20.52 ± 0.03 | 1.09 (+0.06 −0.05) | 20.55 (+0.03 −0.02) | 85 % | none |
-| medium-stars-near | 20.02 (+0.01 −0.03) | 1.80 (+0.04 −0.06) | 19.95 (+0.02 −0.03) | 77 % | 1 (6.2σ, level 6.2σ) |
-| medium-stars-far | 20.47 (+0.02 −0.03) | 1.11 ± 0.05 | 20.49 ± 0.02 | 84 % | none |
-| many-stars-near | 19.92 (+0.02 −0.03) | 1.36 (+0.03 −0.04) | 19.89 (+0.02 −0.03) | 76 % | none |
-| many-stars-far | 19.61 (+0.03 −0.02) | 2.83 (+0.08 −0.10) | 19.61 (+0.04 −0.03) | 71 % | 1 (6.7σ, level 6.5σ) |
+| few-stars-near | 20.23 (+0.02 −0.03) | 0.81 (+0.02 −0.05) | 20.22 (+0.02 −0.03) | 81 % | none |
+| few-stars-far | 20.51 (+0.04 −0.02) | 1.17 ± 0.06 | 20.55 (+0.03 −0.02) | 85 % | none |
+| medium-stars-near | 19.97 ± 0.02 | 1.84 (+0.05 −0.08) | 19.92 (+0.02 −0.03) | 76 % | none |
+| medium-stars-far | 20.43 ± 0.02 | 1.11 ± 0.05 | 20.43 ± 0.02 | 83 % | none |
+| many-stars-near | 19.88 (+0.03 −0.02) | 1.24 (+0.04 −0.03) | 19.86 (+0.03 −0.02) | 75 % | none |
+| many-stars-far | 19.53 (+0.02 −0.03) | the baseline never finds half | 19.54 ± 0.03 | 69 % | none |
 
 The dwarf planet Eris is found with 18.8σ, 0.3″ from its true place.
 
@@ -71,37 +71,37 @@ The first column would be 1.00 σ for pure noise. It is measured in single image
 
 What the scores say:
 
-- **All possible orbits are searched.** The version of 24 December tried 66 orbits, and found half of the planets at 19.88, 19.79, 19.66, 19.81, 19.45 and 18.90 (fields in the order of the table). The new search is 0.36 to 0.73 mag deeper, most of all far from the ecliptic, where one visit lasts 40 to 45 days. Any orbit and near-circular orbits now give the same depth.
-- **Bright planets are not lost any more.** Of 9,204 planets brighter than magnitude 17.5, 9,197 are found, before 8,717. Five of the seven others leave the field during the visit.
-- **Both false candidates are only just above their level, and both are no planets.** The level is made so that 5 % of empty searches exceed it. Two or more in six fields are then expected in 3 % of all cases, so the real images may have slightly more strong signals than the mixed-up ones. No known object is at either place. The Zwicky Transient Facility has 23 and 8 images from the same days. Along the two paths they show nothing, with a noise of 1.3 to 1.9 µJy, where 32 and 50 µJy would be expected from a body in sunlight.
-- Trying many more orbits gives chance more opportunities. The level rose from 5.1 to 5.7σ to 6.0 to 6.6σ. The scores contain this.
+- **All possible orbits are searched.** Any orbit and near-circular orbits give the same depth, also far from the ecliptic, where one visit lasts 40 to 45 days.
+- **Bright planets are not lost.** Of 9,204 planets brighter than magnitude 17.5, 9,192 are found.
+- **No false candidate is left.** The version of 25 December had two, and it was too optimistic about chance: its empty searches mixed the times of all images, and that destroys errors that stay for days. With the empty searches of today both would have been below the level.
+- **The level is honest now, and the depth is the same or better.** With the empty searches of today, the version of 25 December finds half of the planets at 20.23, 20.23, 19.94, 20.39, 19.90 and 19.54 (fields in the order of the table). In *few-stars-far* it would need 8.9σ instead of 6.4σ. Two causes of false signals are gone since then: electronic copies of bright stars, and noise that was stated too low at difficult places.
 - **Single images still contain events that are not noise**, many of them probably cosmic rays: 0.1 to 21 of 10,000 places are beyond 5σ. At least 88 % of them appear in one image only. Because one image adds at most 4σ, only 1 of about 181,000 places remains beyond 5σ when the visit is added up.
 - The surroundings of bright stars stay the weakest point. The 181,000 places above leave out 30″ around stars brighter than magnitude 12. Of 2,211 such places 2 are beyond 5σ, both in *medium-stars-near*. The strongest is 8.3σ.
 
 ### Baseline engine
 
-The simple engine that everything is compared with. Measured on 23 December 2026.
+The simple engine that everything is compared with. Measured on 25 December 2026.
 
 | Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|
-| few-stars-near | 19.51 ± 0.03 | 19.71 ± 0.02 | 65 % | none |
-| few-stars-far | 19.43 ± 0.05 | 19.89 (+0.02 −0.04) | 52 % | 1 (5.9σ, level 5.9σ) |
-| medium-stars-near | 18.23 ± 0.04 | 18.42 ± 0.02 | 41 % | 1 (12.0σ, level 11.0σ) |
-| medium-stars-far | 19.35 ± 0.04 | 19.78 (+0.03 −0.02) | 57 % | none |
-| many-stars-near | 18.56 ± 0.03 | 18.75 ± 0.02 | 53 % | none |
-| many-stars-far | 16.77 (+0.10 −0.08) | 17.45 (+0.07 −0.04) | 20 % | none |
+| few-stars-near | 19.42 (+0.04 −0.01) | 19.65 ± 0.02 | 63 % | none |
+| few-stars-far | 19.35 (+0.05 −0.04) | 19.79 ± 0.03 | 51 % | none |
+| medium-stars-near | 18.14 (+0.07 −0.05) | 18.33 ± 0.02 | 38 % | 1 (12.0σ, level 11.9σ) |
+| medium-stars-far | 19.32 (+0.05 −0.04) | 19.75 (+0.03 −0.04) | 56 % | none |
+| many-stars-near | 18.63 (+0.03 −0.02) | 18.81 ± 0.02 | 54 % | none |
+| many-stars-far | never | 17.04 (+0.07 −0.02) | 8 % | none |
 
 The dwarf planet Eris crosses *few-stars-near*. The engine finds it with 11.7σ, 2.3″ from its true place.
 
 What the scores say about this engine:
 
-- The sky matters more than anything else. Between a quiet field and a dense part of the Milky Way there are almost three magnitudes.
-- Far from the ecliptic one visit lasts 40 to 45 days, and the 66 trial orbits are too few for it. 17 to 40 % of the planets with any orbit are lost there, however bright they are.
+- The sky matters more than anything else. In *many-stars-far*, a dense part of the Milky Way, false signals reach 11.8σ, and never half of the planets are found, however bright they are.
+- Far from the ecliptic one visit lasts 40 to 45 days, and the 66 trial orbits are too few for it. In *few-stars-far* and *medium-stars-far* 27 and 17 % of the planets brighter than magnitude 17.5 are lost.
 - Very bright planets are found a little less often than fainter ones in some fields, probably because the engine rejects outlying pixels.
 
 ### Can the bench see a small change?
 
-The baseline engine was changed so that it loses 10 % of the light of every planet. In theory that costs 0.11 mag.
+The baseline engine was changed so that it loses 10 % of the light of every planet. In theory that costs 0.11 mag. Measured on 23 December 2026, when the empty searches still mixed the times of all images.
 
 | Field | Change, any orbit | Change, near-circular orbit |
 |---|---|---|

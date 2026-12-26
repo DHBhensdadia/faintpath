@@ -17,6 +17,8 @@ from faintpath.bench.scores import Answers, FieldResult
 from faintpath.engine import Candidate, Engine, Search
 from faintpath.exposure import Exposure
 from faintpath.measurement import Recipe
+from faintpath.motion import Viewpoints
+from faintpath.reorder import in_other_order
 from faintpath.square import SquareField
 
 TOGETHER = 5
@@ -75,12 +77,11 @@ class Trials:
     planets: dict[str, Planets]
 
     def empty(self, seed: int) -> float:
-        """Search with mixed-up times. No real object can be followed, so everything is false."""
-        order = np.random.default_rng(seed).permutation(len(self.searched))
-        mixed = [
-            replace(e, mjd=self.searched[k].mjd) for e, k in zip(self.searched, order, strict=True)
-        ]
-        return max((c.signal for c in self.search(mixed)), default=0.0)
+        """Search with the visit in another order, so that everything that is found is false."""
+        views = Viewpoints(np.array([e.mjd for e in self.searched]), np.array(self.observers))
+        mjds = in_other_order(views, seed).mjd.tolist()
+        other = [replace(e, mjd=mjd) for e, mjd in zip(self.searched, mjds, strict=True)]
+        return max((c.signal for c in self.search(other)), default=0.0)
 
     def planted(self, population: str, trial: int) -> list[float]:
         """Plant a few planets, search, and return the signal at the place of each."""
@@ -136,8 +137,8 @@ def examine(
     """Measure how faint a planet an engine finds in one field.
 
     1. The engine studies the images. Known objects are hidden.
-    2. It searches many times with mixed-up times. The level that only 5 % of these empty searches
-       reach decides from now on what counts as found.
+    2. It searches many times with the visit in another order. The level that only 5 % of these empty
+       searches reach decides from now on what counts as found.
     3. It searches the real images. What is above the level is a false candidate, because nothing
        is known there.
     4. It searches images with planted planets. It is not told that they are planted.

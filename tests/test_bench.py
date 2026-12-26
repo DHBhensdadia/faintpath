@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from artificial_sky import Sky
 
 from faintpath import cli
 from faintpath.archive import ArchiveError
@@ -20,7 +21,7 @@ from faintpath.bench.fields import (
     fingerprint,
     load_field,
 )
-from faintpath.bench.run import Size, examine, hide, place_of
+from faintpath.bench.run import Size, Trials, examine, hide, place_of
 from faintpath.bench.scores import (
     Answers,
     FieldResult,
@@ -149,6 +150,26 @@ def test_known_object_is_hidden(plan: MakePlan, photos: list[Exposure]):
     row, column = np.rint(photos[3].pixel(np.array([ra]), np.array([dec]))[0]).astype(int)
     assert np.isnan(hidden.image[row, column])
     assert np.isnan(hidden.image).sum() == 49
+
+
+def test_empty_searches_keep_neighbouring_days_together():
+    """Otherwise errors that stay for days would not count, and the alarm level would be too low."""
+    days = 60000 + np.arange(20.0)
+    images = [Sky.empty().image(0, mjd).exposure for mjd in days.tolist()]
+    seen = []
+
+    def search(searched: Sequence[Exposure]) -> list[Candidate]:
+        assert all(new.image is old.image for new, old in zip(searched, images, strict=True))
+        seen.append([e.mjd for e in searched])
+        return [Candidate(5.5, 60000.0, 10.0, 20.0, 100.0), Candidate(4.5, 60000.0, 1.0, 2.0, 90.0)]
+
+    trials = Trials(search, images, [np.zeros(3)] * 20, {})
+
+    assert [trials.empty(seed) for seed in range(10)] == [5.5] * 10
+    for mjds in seen:
+        np.testing.assert_allclose(np.sort(mjds), days)
+        assert np.count_nonzero(np.abs(np.diff(mjds) - 1) > 1e-6) == 3
+    assert len({tuple(mjds) for mjds in seen}) > 5
 
 
 def test_bench_finds_out_how_good_an_engine_is(plan: MakePlan):
