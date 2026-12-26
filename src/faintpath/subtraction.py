@@ -5,7 +5,7 @@
    have (`faintpath.orbit_search`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -60,6 +60,21 @@ def candidates(found: Found, searched: Sequence[Exposure]) -> list[Candidate]:
     ]
 
 
+def with_known_glow(exposures: Iterable[Exposure]) -> list[Piece]:
+    """Return the images with their glow, without those that have too few usable pixels for it.
+
+    `faintpath.field.load_field` leaves out the same images when a user searches. The search gives
+    an image that the model does not know the weight 0.
+    """
+    pieces = []
+    for exposure in exposures:
+        try:
+            pieces.append(Piece(exposure, sky_glow(exposure), np.nan))
+        except ValueError:
+            continue
+    return pieces
+
+
 class SubtractionSearch:
     """The engine, prepared for one field."""
 
@@ -72,7 +87,7 @@ class SubtractionSearch:
     ) -> None:
         """Explain the fixed sky."""
         exposures = without_copies([*searched, *others], bright_stars(field))
-        pieces = [Piece(e, sky_glow(e), np.nan) for e in exposures]
+        pieces = with_known_glow(exposures)
         stars, _ = field_stars(field, FAINTEST)
         self.sky = FixedSky.fit(field, pieces, {e.name for e in searched}, stars)
         self.search = OrbitSearch(field, STEP, *distances)
