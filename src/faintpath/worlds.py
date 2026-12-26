@@ -249,8 +249,11 @@ def _names(entry: dict) -> set[str]:
 
 
 def _split(name: str) -> tuple[str, str]:
-    """Return number and name of "136199 eris", but nothing for a designation like 2018 vg18."""
-    parts = re.fullmatch(r"(\d+) (?![a-z]{2}\d*$)(\D.*)", name)
+    """Return number and name of "136199 eris", but nothing for a designation like 2018 vg18.
+
+    Many worlds have a number and no name, like "55636 2002 tx300".
+    """
+    parts = re.fullmatch(r"(\d+) (\d{4} [a-z]{2}\d*|(?![a-z]{2}\d*$)\D.*)", name)
     return (parts[1], parts[2]) if parts else ("", "")
 
 
