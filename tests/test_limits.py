@@ -3,7 +3,9 @@ import csv
 import numpy as np
 import pytest
 
-from faintpath.limits import COLOURS, HALF, MOST, Limits
+from faintpath.limits import COLOURS, HALF, MOST, Limits, light_of_a_unit
+from faintpath.planet import Planet
+from faintpath.planting import Places
 from faintpath.reflection import KINDS
 
 DISTANCE = np.geomspace(30, 500, 400)
@@ -23,6 +25,34 @@ def limits(spread: float = 0, never: int = 0, **more: object) -> Limits:
     seen = np.array([True] * 20 + [False] * 10)
     values = {"searched": (30.0, 500.0), "predicted": seen, "found": np.roll(seen, 1)} | more
     return Limits(DISTANCE, PLACES, needed, **values)  # ty: ignore[invalid-argument-type]
+
+
+def test_light_of_grey_planets():
+    waves = np.array([0.551, 0.93, 1.37, 2.0, np.nan])
+    places = Places(np.zeros((5, 2)), np.isfinite(waves), waves, waves / 40)
+
+    light = light_of_a_unit([places], np.full(5, 100.0))[0, 0]
+
+    # Magnitudes of the Sun (AB): 4.81 in V, and 4.51, 4.60 and 5.00 in the detectors 1 to 3.
+    assert light == pytest.approx([1, 1.318, 1.213, 0.839, 0], rel=0.05)
+
+
+def test_light_of_the_darkest_and_the_brightest_planet():
+    waves = np.array([0.93, 1.6, 2.0])
+    places = Places(np.zeros((3, 2)), np.ones(3, bool), waves, waves / 40)
+    distance = np.array([100.0, 200, 400])
+
+    light = light_of_a_unit([places, places], distance)
+
+    assert light.shape == (len(COLOURS), 2, 3)
+    for name, kind in KINDS.items():
+        dark, bright = (
+            light[COLOURS.index(f"{name}, {end}"), 1] for end in ("darkest", "brightest")
+        )
+        for k in range(3):
+            low, high = Planet(kind, (2.0, 3.0), float(distance[k])).light(waves, waves / 40)
+            assert 4 * dark[k] == pytest.approx(low[k])
+            assert 9 * bright[k] == pytest.approx(high[k])
 
 
 def test_the_brightness_of_the_faintest_planets():

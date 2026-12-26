@@ -76,6 +76,8 @@ def test_the_complete_search_agrees(usual: tuple[Trial, Limits]):
     trial, limits = usual
 
     assert len(limits.found) >= 4
+    # A check with invisible planets only would always agree.
+    assert 0 < np.count_nonzero(limits.predicted) < len(limits.found)
     assert np.mean(limits.predicted == limits.found) >= 0.8
     assert limits.needed.shape == (len(COLOURS), len(trial.distance))
     assert limits.magnitude(HALF)[0] > limits.magnitude(MOST)[0] > 0
