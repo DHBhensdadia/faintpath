@@ -96,6 +96,20 @@ def test_each_planet_needs_just_this_light(visit: Visit, usual: tuple[Trial, Lim
     assert sum(less) <= 1
 
 
+def test_a_failed_check_is_told(
+    visit: Visit, usual: tuple[Trial, Limits], monkeypatch: pytest.MonkeyPatch
+):
+    def nothing(_: np.ndarray, candidates: np.ndarray, planets: np.ndarray) -> np.ndarray:
+        return np.zeros((len(candidates), len(planets)), bool)
+
+    monkeypatch.setattr(module, "_shows", nothing)
+
+    _, limits = visit.measure()
+
+    np.testing.assert_array_equal(limits.predicted, usual[1].predicted)
+    assert not limits.found.any()
+
+
 def test_the_first_guess_does_not_matter(
     visit: Visit, usual: tuple[Trial, Limits], monkeypatch: pytest.MonkeyPatch
 ):
@@ -151,3 +165,17 @@ def test_every_place_belongs_to_the_nearest_planet():
     assert owner[0, 10].tolist() == [0] * 11 + [1] * 10
     assert owner[1, 20, 10] == 1
     assert owner[1, 0, 10] == 0
+
+
+def test_a_candidate_is_the_planet_that_gives_most_of_its_light():
+    images = np.zeros((4, 21, 21))
+    images[:, 10, 10] = 5, 3, 1, 1  # a planet that stands still in the middle
+    images[2:, 10, 20] = 2  # something else
+    planets = np.array([np.zeros((4, 2)), np.full((4, 2), 24.0)])
+    right = np.zeros((4, 2))
+    turned = np.array([[0.0, 0], [0, 0], [0, 30], [0, 30]])
+    beside = np.array([[0.0, 60], [0, 0], [0, 30], [0, 30]])  # begins outside of the maps
+
+    shows = module._shows(images, np.array([right, turned, beside]), planets)
+
+    assert shows.tolist() == [[True, False], [True, False], [False, False]]

@@ -99,6 +99,19 @@ def test_size_and_distance():
     assert np.isnan(limits(never=200).reach("rock, darkest", 1000, MOST))
 
 
+def test_planets_count_for_similar_distances():
+    even = limits()
+    near = DISTANCE < 100
+    needed = np.where(near, 16, 1) * even.needed
+
+    own = Limits(DISTANCE, PLACES, needed, (30, 500), even.predicted, even.found)
+
+    # Sixteen times the light is four times the radius.
+    change = own.smallest("rock, darkest", np.array([40.0, 300]), HALF)
+    change /= even.smallest("rock, darkest", np.array([40.0, 300]), HALF)
+    assert change == pytest.approx([4, 1], rel=0.05)
+
+
 def test_masses_that_exist():
     small, large = limits().reaches(KINDS["neptune"], 10, MOST) or (0, 0)
     assert 100 < small < large < 500

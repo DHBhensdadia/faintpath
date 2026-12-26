@@ -142,15 +142,25 @@ def test_impossible_wishes(wrong: list[str], capsys: pytest.CaptureFixture[str])
     assert wrong[0] in capsys.readouterr().err
 
 
+def half_found(text: str) -> float:
+    """Return the magnitude at which half of the planets are found."""
+    found = re.search(r"half of the planets with V (\d\d\.\d\d)", text)
+    assert found
+    return float(found[1])
+
+
 def test_limits_of_all_images_in_groups(
     archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    monkeypatch.setattr("faintpath.study.MOST_IMAGES", (4, 90))
     archive(SKY.images())
+    assert main([*MEASURE, "--planets", "20"]) == 0
+    whole = half_found(capsys.readouterr().out)
+    monkeypatch.setattr("faintpath.study.MOST_IMAGES", (4, 90))
 
     assert main([*MEASURE, "--planets", "20", "--all-images"]) == 0
 
     told = capsys.readouterr()
+    assert half_found(told.out) == pytest.approx(whole, abs=0.1)
     assert told.err.count("synthetic planets added") == 2
     assert "What this search would have found" in told.out
 

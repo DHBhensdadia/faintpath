@@ -225,6 +225,26 @@ def test_nothing_is_found_around_an_empty_place_or_outside():
     assert near[1] == 0
 
 
+def test_the_search_around_two_bodies_gives_each_its_own_signal():
+    second = np.array([-50.0, 45, -0.5, 0.5, 1 / 90])
+    images = light(add(add(EMPTY, BODY, 3), second, 2))
+    empty = BODY - [60, 0, 0, 0, 0]
+
+    near = SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, np.array([BODY, second, empty]), 1)
+
+    alone = [SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, b[None], 1)[0] for b in (BODY, second)]
+    assert near[:2] == pytest.approx(alone)
+    assert near[0] > near[1] + 2 > 9
+    assert near[2] < 6
+
+
+def test_nothing_is_reported_at_the_border_of_the_field():
+    body = np.array([SIDE * STEP / 2 - module.EDGE / 2, 0, 0.2, -0.3, 1 / 300])
+    images = light(add(EMPTY, body, 4))
+
+    assert SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, body[None], 1)[0] == 0
+
+
 @pytest.mark.parametrize("strength", [20, 1000])
 def test_a_bright_body_is_one_candidate(strength: float):
     found = SEARCH(light(add(EMPTY, BODY, strength)), WEIGHT, VIEWS, DETECTORS)
