@@ -1,5 +1,5 @@
-# "make check" runs everything the automatic checks on GitHub run.
-.PHONY: check style types border workflows test package
+# "make check" and "make oldest" run everything the automatic checks on GitHub run.
+.PHONY: check style types border workflows test oldest package
 
 check: style types border workflows test package
 
@@ -18,6 +18,12 @@ workflows:
 
 test:
 	uv run pytest --cov --numprocesses auto --dist worksteal
+
+# Runs the tests with the oldest libraries that pyproject.toml allows.
+oldest:
+	mkdir -p dist
+	uv pip compile --quiet --resolution lowest-direct --python 3.13 --group dev pyproject.toml --output-file dist/oldest.txt
+	uv run --isolated --no-project --python 3.13 --with-requirements dist/oldest.txt --with-editable . pytest --numprocesses auto --dist worksteal
 
 # Installs the finished package alone, without any development tool.
 package:

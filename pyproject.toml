@@ -26,8 +26,8 @@ dependencies = [
     "astropy>=7.2",
     "astropy-healpix>=2.0.1",
     "certifi>=2026.1.4",
-    "numpy>=2.3",
-    "pyerfa>=2.0.1",
+    "numpy>=2.3.2",
+    "pyerfa>=2.0.1.5",
     "scipy>=1.16",
     "urllib3>=2.5",
 ]
