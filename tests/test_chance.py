@@ -72,14 +72,43 @@ def test_stronger_signals_are_less_likely_chance():
 
 def test_what_several_searches_show_is_never_called_rare():
     usual = Chance(5.2, 10, 0.04)
-    signal = usual.level(0.01)
+    signal = usual.level(0.02)
 
-    assert Chance(5.2, 10, 0.04, (signal + 1, *[5.5] * 9))(signal) == usual(signal)
-    assert Chance(5.2, 10, 0.04, (signal + 1, signal, *[5.5] * 8))(signal) == 0.2
-    unusual = Chance(5.2, 10, 0.04, (8.0, 7.5, 7.0, *[5.5] * 7))
-    assert unusual(7.4) == 0.2
-    assert unusual.level() == pytest.approx(7.5, abs=0.001)
-    assert unusual(7.6) == usual(7.6)
+    # One accident says nothing.
+    assert Chance(5.2, 10, 0.04, (signal + 0.1, *[5.5] * 9))(signal) == usual(signal)
+    two = Chance(5.2, 10, 0.04, (signal + 0.1, signal, *[5.5] * 8))
+    assert not two.unusual()
+    assert two(signal) == 0.2
+    assert two.level() == pytest.approx(signal, abs=0.001)
+    assert two(signal + 0.2) == usual(signal + 0.2)
+
+
+def test_where_the_law_is_wrong_the_searches_tell_what_is_usual():
+    """The strongest signals of a place like Polaris, and what the chance of another one is there."""
+    rng = np.random.default_rng(3)
+    usual = Chance(5.2, 10, 0.04)
+    stated = []
+    for _ in range(400):
+        *tops, another = (9 + 0.8 * rng.gumbel(size=11)).tolist()
+        place = replace(usual, tops=tuple(tops))
+        assert place.unusual()
+        stated.append(place(another))
+        assert place(another) >= usual(another)
+    # The law alone would call nearly all of them impossible.
+    assert usual(9) < 1e-5
+    shares = [np.mean(np.array(stated) < limit) for limit in (0.05, 0.2, 0.5)]
+    np.testing.assert_allclose(shares, [0.05, 0.2, 0.5], atol=0.06)
+    assert np.mean(np.array(stated) < 0.001) < 0.02
+    # A body that is much stronger is still found.
+    assert np.median([replace(usual, tops=(9.0, 9.6, 10.4, 8.7, 11.2))(30)]) < 1e-6
+
+
+def test_equal_signals_do_not_make_a_place_too_sure():
+    chance = Chance(5.2, 10, 0.04, (9.0,) * 10)
+    assert chance.unusual()
+    assert chance(9.1) == pytest.approx(1 - np.exp(-np.exp(-0.1 * STEEP - np.euler_gamma)))
+    assert not Chance(5.2, 10, 0.04).unusual()
+    assert Chance(5.2, 10, 0.04, (9.0,))(9.1) == Chance(5.2, 10, 0.04)(9.1)
 
 
 def test_covered_signals_count_too():

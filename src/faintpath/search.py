@@ -48,11 +48,13 @@ COLUMNS = (
     "known_as",
 )
 
+UNUSUAL_PLACE = """This place is unusual: false signals are much stronger than in other places, most often because
+of a very bright star. Every chance stated here comes from this place alone, and is less certain."""
 LEGEND = """signal: how far the light stands out, in units of the noise
 place:  in the middle of the visit, seen from the centre of the Earth
 68 %:   the true distance is in this range in 68 % of all cases
 motion: its own, without the shift that comes from the motion of the Earth
-light:  average over all images. Usually 5 to 25 % is missing, because the model explains a part
+light:  average over all images. Usually 5 to 30 % is missing, because the model explains a part
         of a slow body as fixed light
 chance: how many searches show such a strong signal although nothing moves"""
 
@@ -149,6 +151,8 @@ def execute(options: argparse.Namespace) -> int:
         f"In this place, chance alone reaches {chance.level():.1f} σ in 1 of {1 / ALARM:.0f} searches. "
         f"Whoever searches {1 / ALARM:.0f} places must expect one false candidate."
     )
+    if chance.unusual():
+        print(UNUSUAL_PLACE)
     if strong:
         print(LEGEND)
     if options.picture and strong:

@@ -7,6 +7,10 @@ law that was measured once, with thousands of false signals from many places in 
 The law has two parts. Without any crowding, the number of false signals above a strength s falls
 like exp(-STEEP * s). But a strong signal covers all weaker ones around it. Where there are many, the
 weak ones are therefore counted too low, and must not be used without a correction.
+
+In a few places the law is wrong. Around Polaris, 8 to 13 σ are usual, because a star so bright cannot
+be subtracted well. There the strongest signals of the searches tell what is usual, and how much it
+varies.
 """
 
 from collections.abc import Iterator, Sequence
@@ -35,6 +39,8 @@ ENOUGH = 25
 """False signals that are enough for a good count."""
 ALARM = 0.05
 """What chance shows in fewer searches than this is a candidate."""
+UNUSUAL = 0.01
+"""If the law expects the strongest signal of the searches more seldom than this, it is not used."""
 LEAST = 0.001
 """The smallest chance that was tested. Below it we only know that it is smaller."""
 
@@ -74,6 +80,10 @@ class Chance:
         free = np.expm1(self.covered * self.count) * np.exp(-STEEP * (signal - self.start))
         return float(np.log1p(free) / self.covered)
 
+    def unusual(self) -> bool:
+        """Return whether the searches have a signal that is too strong for the law."""
+        return len(self.tops) > 1 and len(self.tops) * self.expected(max(self.tops)) < UNUSUAL
+
     def __call__(self, signal: float) -> float:
         """Return the share of searches without any body that show a signal of this strength.
 
@@ -82,7 +92,13 @@ class Chance:
         """
         shown = sum(top >= signal for top in self.tops)
         seen = shown / len(self.tops) if shown > 1 else 0.0
-        return max(seen, -float(np.expm1(-self.expected(signal))))
+        expected = self.expected(signal)
+        if self.unusual():
+            # The highest of many values follows a law of its own (Gumbel): here from mean and width.
+            width = max(float(np.std(self.tops, ddof=1)) * np.sqrt(6) / np.pi, 1 / STEEP)
+            middle = float(np.mean(self.tops)) - np.euler_gamma * width
+            expected = max(expected, float(np.exp((middle - signal) / width)))
+        return max(seen, -float(np.expm1(-expected)))
 
     def level(self, share: float = ALARM) -> float:
         """Return the signal that is only reached in this share of the searches."""
