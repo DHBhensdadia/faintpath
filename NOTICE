@@ -1,2 +1,8 @@
 faintpath
 Copyright 2026 Devansh Bhensdadia
+
+src/faintpath/reflectivity.csv contains data adapted from these works, both licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). They were averaged over small steps of
+wavelength, repaired where the air of the Earth hides the light, and joined with own measurements.
+- Payne et al. (2025), https://doi.org/10.5281/zenodo.17470005
+- Madden and Kaltenegger (2018), https://doi.org/10.5281/zenodo.3930987

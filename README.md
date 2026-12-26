@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Early development. The search works, and it finds Pluto, Eris, Makemake and Haumea without any hint. The detection limit of a single search is not calculated yet. The first release will be a science engine for the command line. A web application follows later.
 
-Five things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.5. The simple engine we started with reached 19.4, and never found half of them in the Milky Way.
+Six things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.5. The simple engine we started with reached 19.4, and never found half of them in the Milky Way.
 
 ## Install
 
@@ -220,6 +220,54 @@ Close to the poles of the ecliptic, above about 80° latitude, one visit can hav
 
 Stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
+## How bright would a planet look?
+
+`faintpath planet` calculates the light of a planet that nobody has seen yet, from its mass (or `--radius`) and its distance. Nobody knows what such a planet is made of, so the answer is a range for each of five kinds, from the smallest and darkest planet to the largest and brightest one:
+
+```console
+$ faintpath planet --mass 10 --distance 500 --picture planet.svg
+A planet of 10 Earth masses, 500 AU from the Sun
+                radius      visual   0.75-1.11   1.11-1.64   1.64-2.42   2.42-3.82   3.82-4.42   4.42-5.00
+neptune        3.3-5.2   19.0-20.5   20.9-22.5   22.7-25.3   24.1-28.1   24.9-28.2   25.5-28.2   25.6-27.8
+clear          3.3-5.2   18.8-19.8   19.5-21.2   21.7-23.3   24.5-26.0   19.0-29.0   19.1-28.9   20.6-29.3
+methane-ice    1.7-2.6   19.9-21.6   19.7-21.3   20.0-21.7   20.6-22.7   22.0-23.6   22.9-24.8   23.1-24.4
+water-ice      1.7-2.6   20.0-22.5   19.9-22.4   20.2-22.7   20.8-23.3   22.8-25.0   24.2-25.8   24.4-26.7
+rock           1.7-2.0   22.5-23.6   21.5-23.6   21.7-23.9   22.0-24.3           -           -           -
+
+For a search, as hard to find as a grey planet of visual magnitude
+neptune      22.1-24.0
+clear        20.9-22.6
+methane-ice  20.2-21.9
+water-ice    20.3-22.9
+rock         21.8-24.0
+…
+```
+
+![Five panels, one for each kind of planet, with a band that shows its range of brightness from 0.5 to 5 µm](docs/planet.svg)
+
+The last block matters most for a search. A planet like Neptune is bright for our eyes and almost black in the infrared. At 500 AU it has a visual magnitude of 19.0 to 20.5, but for SPHEREx it is as hard to find as a grey planet of magnitude 22.1 to 24.0.
+
+What is behind it:
+
+- **Real worlds instead of one number.** The reflectivity comes from published spectra of Uranus, Neptune, Pluto, Enceladus, Mercury, Mars, the Moon and Ceres, and from our own measurements in SPHEREx images of Uranus, Neptune, Pluto, Eris, Makemake, Haumea, Triton and four moons of Uranus. The range covers all worlds of a kind and 10 % more. The kind `clear` is only calculated.
+- **Size from the mass.** With gas from models of cold planets (3 to 50 Earth masses), without gas from an iron-rich to a pure ice planet (0.1 to 50).
+- **Its own heat is an upper limit.** Only a planet with a perfectly clear sky would show it. At 4.7 µm the real Neptune shows 50 times less than this model.
+
+How far you can trust it:
+
+| Test | Result |
+|---|---|
+| Neptune, Uranus, Pluto and Eris in SPHEREx images that were not used for the table | The average light is inside the range in all 19 cases with at least five images. A few details of the model were changed after a first look at this test |
+| Neptune at 0.75 to 1.11 µm | Nearly untested, because it is too bright for the detector |
+| Four measured dwarf planets, each compared with the other worlds of its kind | 22 of 24 averages are inside. Pluto is 7 % too dark at 0.75 to 1.11 µm and 50 % too bright at 3.82 to 4.42 µm |
+| Quaoar, Gonggong and Sedna, never used for the table | 12 of 13 averages agree with a bare kind, but these worlds are so faint that most of them say little. Sedna is brighter than every range at 2.42 to 3.82 µm (40 ± 15 µJy, at most 5 expected) |
+| Visual magnitudes of Neptune, Uranus, Pluto and Eris from JPL | all inside |
+| Sizes of Mars, Venus, Earth, Uranus and Neptune from their mass | all inside |
+
+In all averages, inside means within two uncertainties of the average. A planet unlike all worlds that we know can be outside of these ranges.
+
+`--surface` shows only one kind, `--temperature` sets the highest temperature, and `--save FILE.csv` stores the light at every wavelength.
+
 ## Data and credits
 
 SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Science Archive](https://irsa.ipac.caltech.edu/Missions/spherex.html). This repository contains none of these images, only one small picture made from them. Work that uses these data should include:
@@ -231,6 +279,8 @@ SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Sci
 > This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.
 
 The brightness scale rests on the [CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/) standard stars of the Hubble telescope. `faintpath stars` compares with [2MASS](https://irsa.ipac.caltech.edu/Missions/2mass.html), [WISE](https://irsa.ipac.caltech.edu/Missions/wise.html) and [Gaia DR3](https://www.cosmos.esa.int/web/gaia/data-release-3), with filter curves from the [SVO Filter Profile Service](http://svo2.cab.inta-csic.es/theory/fps/). These pages say how to cite them.
+
+The table of reflectivities ([reflectivity.csv](src/faintpath/reflectivity.csv)) contains data from two collections with the licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), averaged over small steps of wavelength, together with our own measurements: [Payne et al. (2025)](https://doi.org/10.5281/zenodo.17470005) for Uranus, Neptune, Mercury and Mars, and [Madden & Kaltenegger (2018)](https://doi.org/10.5281/zenodo.3930987) for Pluto, Enceladus, the Moon and Ceres. The sunlight is the CALSPEC spectrum of the Sun. Sizes, temperatures and heat follow [Fortney et al. (2016)](https://arxiv.org/abs/1604.07424), [Linder & Mordasini (2016)](https://arxiv.org/abs/1602.07465), [Zeng et al. (2016)](https://arxiv.org/abs/1512.08827) and [Zeng et al. (2019)](https://arxiv.org/abs/1906.04253).
 
 The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory, and the list of known bodies in a field from its [Small-Body Identification](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) service.
 
