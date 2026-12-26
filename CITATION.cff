@@ -3,6 +3,8 @@ message: If you use faintpath in your work, please cite it as below.
 title: faintpath
 abstract: Search NASA SPHEREx images for faint, distant and moving objects, with detection limits measured by recovering synthetic planets.
 type: software
+version: 0.1.0
+date-released: 2026-12-26
 authors:
   - given-names: Devansh
     family-names: Bhensdadia
