@@ -44,13 +44,12 @@ class Visit:
         """
         self.field = field
         share = weights / weights.sum()
-        self.mjd = float(share @ views.mjd)
+        self.mjd, self._middle = views.middle(weights)
         """The middle of the visit, TDB. All places of bodies are for this moment."""
         self.days = views.mjd - self.mjd
         """Time of each image, counted from the middle."""
         self._north, self._west = _across(field)
         self._towards = directions(field.ra, field.dec)
-        self._middle = share @ views.place
         self._swing, self._nearer = self._moved(views.place)
         spread = float(share @ self.days**2)
         self._drift = (share * self.days) @ self._swing / max(spread, 1e-9)

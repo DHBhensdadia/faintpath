@@ -84,6 +84,14 @@ class Viewpoints:
         spacecraft = np.array([exposure.spacecraft for exposure in exposures])
         return cls(mjd, earth(mjd) + spacecraft / AU)
 
+    def middle(self, weights: NDArray) -> tuple[float, NDArray[np.float64]]:
+        """Return the middle of a visit in which the images have different weights: moment and place.
+
+        It can be days away from the plain average, for example beside a very bright star.
+        """
+        share = weights / weights.sum()
+        return float(share @ self.mjd), share @ self.place
+
 
 @dataclass(frozen=True)
 class Orbits:

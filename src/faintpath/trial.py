@@ -61,6 +61,7 @@ class Trial:
         self,
         field: SquareField,
         views: Viewpoints,
+        weights: Table,
         distances: tuple[float, float],
         count: int = PLANETS,
         parts: int = 1,
@@ -74,6 +75,8 @@ class Trial:
             The field of the search. The planets are where the search reports candidates.
         views
             Moments and places of the images.
+        weights
+            How much each image counts in the search.
         distances
             Nearest and farthest orbits of the search in AU.
         count
@@ -85,13 +88,14 @@ class Trial:
         """
         self.field, rng = field, np.random.default_rng(seed)
         inner = SquareField(field.ra, field.dec, max(field.size - 2 * EDGE, 0))
-        orbits = random_orbits(inner, views, count, distances, rng)
+        orbits = random_orbits(inner, views, weights, count, distances, rng)
         self.copies = in_copies(*field.offsets(*orbits.seen_from(views)), MOST_COPIES)
         count = sum(len(copy) for copy in self.copies)
         self.orbits = Orbits(orbits.mjd, orbits.place[:count], orbits.speed[:count])
+        _, middle = views.middle(weights)
         self.distance = np.sqrt(
             np.linalg.norm(self.orbits.place, axis=1)
-            * np.linalg.norm(self.orbits.place - views.place.mean(axis=0), axis=1)
+            * np.linalg.norm(self.orbits.place - middle, axis=1)
         )
         """Of each planet in AU. Its light falls with the fourth power."""
         self._parts = parts
@@ -200,8 +204,8 @@ class Trial:
         needed = np.empty((len(COLOURS), len(bodies)))
         for copy, own in zip(self.copies, found, strict=True):
             needed[:, copy] = own
-        # The search looks at another moment than the one for which the planets were drawn, because
-        # it gives the images different weights. Then some are just outside of its area.
+        # If the images came in parts, the middle of the whole visit is not exactly the one for which
+        # the planets were drawn. Then some are just outside of the searched area.
         needed[:, np.abs(bodies[:, :2]).max(axis=1) > search.field.size / 2 - EDGE] = np.nan
 
         hits = []

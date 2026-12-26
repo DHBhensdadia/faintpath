@@ -30,9 +30,13 @@ class Visit:
     fixed: FixedSky
     images: list[Exposure]
 
+    def weights(self) -> np.ndarray:
+        """Return how much each image counts."""
+        return self.fixed.for_search(self.images)[1].sum(axis=(1, 2))
+
     def measure(self, count: int = 30, parts: int = 1, processes: int = 1) -> tuple[Trial, Limits]:
         """Return the planets and their limits. The images may be added in several parts."""
-        trial = Trial(FIELD, Viewpoints.of(self.images), DISTANCES, count, parts)
+        trial = Trial(FIELD, Viewpoints.of(self.images), self.weights(), DISTANCES, count, parts)
         order, maps = [], []
         for k in range(parts):
             own = self.images[k::parts]
@@ -159,7 +163,7 @@ def test_limits_need_planted_planets(visit: Visit):
     maps = visit.fixed.for_search(visit.images)
 
     with pytest.raises(ValueError, match="not planted"):
-        Trial(FIELD, views, DISTANCES).measure(
+        Trial(FIELD, views, visit.weights(), DISTANCES).measure(
             OrbitSearch(FIELD, STEP), *maps, views, np.ones(8, int), 1, LEVEL
         )
 

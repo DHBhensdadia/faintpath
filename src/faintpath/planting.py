@@ -30,6 +30,7 @@ changes the light around another one."""
 def random_orbits(
     field: SquareField,
     views: Viewpoints,
+    weights: NDArray,
     count: int,
     distances: tuple[float, float],
     rng: np.random.Generator,
@@ -45,6 +46,8 @@ def random_orbits(
         The area in which they are.
     views
         Moments and places of the images.
+    weights
+        How much each image counts. This decides what the middle of the visit is.
     count
         Number of bodies.
     distances
@@ -54,11 +57,12 @@ def random_orbits(
     """
     north, west = rng.uniform(-field.size / 2, field.size / 2, (2, count))
     distance = np.exp(rng.uniform(*np.log(distances), count))
-    place = views.place.mean(axis=0) + distance[:, None] * directions(*field.places(north, west))
+    mjd, middle = views.middle(weights)
+    place = middle + distance[:, None] * directions(*field.places(north, west))
     escape = np.sqrt(2 * GRAVITY / np.linalg.norm(place, axis=1))
     speed = rng.normal(size=(count, 3))
     speed *= (escape * rng.random(count) ** (1 / 3) / np.linalg.norm(speed, axis=1))[:, None]
-    return Orbits(float(views.mjd.mean()), place, speed)
+    return Orbits(mjd, place, speed)
 
 
 def in_copies(north: Table, west: Table, most: int) -> list[NDArray[np.intp]]:
