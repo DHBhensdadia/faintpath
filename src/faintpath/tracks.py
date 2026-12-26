@@ -16,7 +16,7 @@ wherever we are. So an even grid in these numbers covers all orbits with equal l
 import numpy as np
 from numpy.typing import NDArray
 
-from faintpath.motion import GRAVITY, Viewpoints, directions, earth
+from faintpath.motion import GRAVITY, LIGHT, Orbits, Viewpoints, directions, earth
 from faintpath.square import SquareField
 
 type Table = NDArray[np.float64]
@@ -92,6 +92,26 @@ class Visit:
         scale = 1 / (1 - close * self._nearer[:, None])
         by_distance = (self._swing + paths * self._nearer[:, None]) * scale
         return paths, self._ways(by_distance, scale[..., 0])
+
+    def of(self, orbits: Orbits) -> Table:
+        """Return the five numbers of bodies on known orbits."""
+        late = np.linalg.norm(orbits.place - self._middle, axis=1) / LIGHT
+        place, speed = (one[:, 0] for one in orbits.at((self.mjd - late)[:, None]))
+        close = 1 / ((place - self._middle) @ self._towards)
+        across = np.stack([self._north, self._west], axis=-1)
+        numbers = [(place - self._middle) @ across, speed @ across]
+        return np.column_stack([ARCSECONDS * close[:, None] * np.hstack(numbers), close])
+
+    def apart(self, bodies: Table, body: Table) -> Table:
+        """Return the usual distance of the paths of bodies from the path of another one.
+
+        Every body is first moved to the place where its path fits best, so only motion and
+        distance count.
+        """
+        way = bodies[:, 2:] - body[2:]
+        free, mixed, own = self.metric[:2, :2], self.metric[:2, 2:], self.metric[2:, 2:]
+        left = own - mixed.T @ np.linalg.solve(free, mixed)
+        return np.sqrt(np.maximum(np.einsum("bi,ij,bj->b", way, left, way), 0))
 
     def from_earth(self, bodies: Table) -> Table:
         """Return north and west of the bodies in the middle of the visit, seen from Earth."""
