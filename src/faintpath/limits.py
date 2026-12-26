@@ -132,11 +132,10 @@ class Limits:
 
     def text(self) -> str:
         """Return the limits in words, and as a table."""
-        half, most = (self._brightness(share) for share in (HALF, MOST))
         masses = [f"{mass:g} Earth mass{'' if mass == 1 else 'es'}" for mass in MASSES]
         lines = [
             f"What this search would have found, measured with {self.count} synthetic planets:",
-            f"- half of the planets with {half}, and nine of ten with {most},",
+            f"- {self._brightness()},",
             "  if they reflect all colours equally",
             "- nine of ten planets with the colours of known worlds, up to these distances",
             "  (from the darkest to the brightest planet):",
@@ -154,12 +153,21 @@ class Limits:
         lines.append(f"found and {every - seen} missed. {right} of {every} had this result.")
         return "\n".join(lines)
 
-    def _brightness(self, share: float) -> str:
-        """Return the magnitude up to which a share of the planets is found, as text."""
-        limit, spread = self.magnitude(share)
-        if not np.isfinite(limit):
-            return "no brightness at all"
-        return f"V {limit:.2f}" + (f" ± {spread:.2f}" if np.isfinite(spread) else "")
+    def _brightness(self) -> str:
+        """Return up to which magnitude half and nine of ten of the planets are found, as text."""
+        half, most = (
+            f"V {limit:.2f}" + (f" ± {spread:.2f}" if np.isfinite(spread) else "")
+            if np.isfinite(limit)
+            else ""
+            for limit, spread in map(self.magnitude, (HALF, MOST))
+        )
+        if not half:
+            return "not even half of the planets, however bright they are"
+        if not most:
+            return (
+                f"half of the planets with {half}, but never nine of ten, however bright they are"
+            )
+        return f"half of the planets with {half}, and nine of ten with {most}"
 
     def _cell(self, reach: tuple[float, float] | None) -> str:
         """Return the distances of the darkest and the brightest planet as text."""
@@ -170,6 +178,8 @@ class Limits:
             "none" if np.isnan(d) else f"{'>' * (d >= self.searched[1])}{float(f'{d:.2g}'):.0f}"
             for d in reach
         ]
+        if names == ["none", "none"]:
+            return "none"
         return names[0] + (" AU" if names[0] == names[1] else f" to {names[1]} AU")
 
     def save(self, path: Path) -> None:
