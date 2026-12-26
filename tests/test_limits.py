@@ -161,8 +161,17 @@ def test_limits_in_words():
 def test_limits_where_hardly_anything_is_found():
     text = limits(never=300).text()
 
-    assert "half of the planets with no brightness at all, and nine of ten with no" in text
-    assert "none" in text
+    assert "\n- not even half of the planets, however bright they are,\n" in text
+    (row,) = [line for line in text.splitlines() if line.startswith("rock")]
+    assert row.split() == ["rock", "none", "none", "none", "none"]
+
+
+def test_limits_where_some_planets_are_never_found():
+    text = limits(never=80).text()
+
+    assert "\n- half of the planets with V 20." in text
+    assert ", but never nine of ten, however bright they are,\n" in text
+    assert max(len(line) for line in text.splitlines()) <= 100
 
 
 def test_a_large_planet_is_found_up_to_the_end_of_the_search():
