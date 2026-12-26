@@ -222,19 +222,19 @@ Close to the poles of the ecliptic, above about 80° latitude, one visit can hav
 A search without a candidate only means something if we know what it could have seen. So `faintpath search` ends with its own limits. The search above goes on like this:
 
 ```console
-What this search would have found, measured with 79 synthetic planets:
-- half of the planets with V 20.17 ± 0.03, and nine of ten with V 19.93 ± 0.04,
+What this search would have found, measured with 78 synthetic planets:
+- half of the planets with V 20.16 ± 0.03, and nine of ten with V 19.96 ± 0.04,
   if they reflect all colours equally
 - nine of ten planets with the colours of known worlds, up to these distances
   (from the darkest to the brightest planet):
                   1 Earth mass    5 Earth masses   10 Earth masses   20 Earth masses
-neptune                      -     180 to 250 AU     200 to 290 AU     210 to 330 AU
-clear                        -     250 to 360 AU     280 to 400 AU     300 to 470 AU
-methane-ice      230 to 340 AU     280 to 420 AU     310 to 470 AU    340 to >500 AU
-water-ice        180 to 330 AU     230 to 400 AU     250 to 450 AU     280 to 480 AU
-rock             140 to 240 AU     180 to 290 AU     190 to 330 AU     210 to 350 AU
-Check: the complete search ran again with 27 planets close to their limit. 13 should be
-found and 14 missed. 25 of 27 had this result.
+neptune                      -     180 to 250 AU     200 to 280 AU     210 to 330 AU
+clear                        -     250 to 350 AU     280 to 400 AU     300 to 450 AU
+methane-ice      230 to 340 AU     290 to 420 AU     310 to 470 AU    340 to >500 AU
+water-ice        180 to 340 AU     230 to 400 AU     250 to 450 AU    280 to >500 AU
+rock             140 to 230 AU     180 to 290 AU     190 to 310 AU     210 to 350 AU
+Check: the complete search ran again with 27 planets close to their limit. 16 should be
+found and 11 missed. 24 of 27 had this result.
 ```
 
 ![Six panels: for five kinds of planet the sizes that are found at each distance, and a map of the field with the faintest planet found on each path](docs/limits.svg)
