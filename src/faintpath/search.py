@@ -56,7 +56,8 @@ UNUSUAL_PLACE = """This place is unusual: false signals are much stronger than i
 of a very bright star. Every chance stated here comes from this place alone, and is less certain."""
 LEGEND = """signal: how far the light stands out, in units of the noise
 place:  in the middle of the visit, seen from the centre of the Earth
-68 %:   the true distance is in this range in 68 % of all cases
+68 %:   the true distance is in this range in 68 % of all cases. For a faint body with a strong
+        colour only in about 60 %, and its motion can be wrong as well
 motion: its own, without the shift that comes from the motion of the Earth
 light:  average over all images. Usually 5 to 30 % is missing, because the model explains a part
         of a slow body as fixed light

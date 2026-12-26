@@ -323,7 +323,8 @@ class Found:
     def distances(self) -> tuple[Table, Table]:
         """Return the nearest and the farthest distance in AU, with a certainty of 68 %.
 
-        The farthest one is infinite if the images do not show any swing.
+        This holds for bodies that reflect all colours equally. The farthest one is infinite if the
+        images do not show any swing.
         """
         close = self.bodies[:, 4]
         with np.errstate(divide="ignore"):
