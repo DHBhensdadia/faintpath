@@ -99,8 +99,20 @@ def test_no_candidate_is_also_a_result(archive, capsys: pytest.CaptureFixture[st
     text = capsys.readouterr().out
     assert "No candidate." in text
     assert re.search(r"chance alone reaches \d\.\d σ in 1 of 20 searches", text)
+    assert "This place is unusual" not in text
     assert not (tmp_path / "found.png").exists()
     assert ",yes," not in file.read_text()
+
+
+def test_an_unusual_place_is_called_unusual(
+    archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    archive(SKY.images())
+    monkeypatch.setattr("faintpath.chance.Chance.unusual", lambda _: True)
+
+    assert main(SEARCH) == 0
+
+    assert "This place is unusual" in capsys.readouterr().out
 
 
 def test_the_picture_shows_the_world_only_with_its_motion(
