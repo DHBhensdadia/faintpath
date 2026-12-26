@@ -14,15 +14,16 @@ def add_place(
     command: argparse.ArgumentParser,
     detectors: tuple[int, ...] = DETECTORS,
     largest: float = 60.0,
+    smallest: float = 1.0,
 ) -> None:
     """Add a place, a size, detectors and days to a command."""
     command.add_argument("ra", type=between(0, 360), help="right ascension in degrees")
     command.add_argument("dec", type=between(-90, 90), help="declination in degrees")
     command.add_argument(
         "--size",
-        type=between(1, largest),
+        type=between(smallest, largest),
         default=10.0,
-        help=f"side length in arcminutes, at most {largest:g} (default: 10)",
+        help=f"side length in arcminutes, from {smallest:g} to {largest:g} (default: 10)",
     )
     command.add_argument(
         "--detectors",
@@ -48,7 +49,7 @@ def between(low: float, high: float) -> Callable[[str], float]:
     def read(text: str) -> float:
         value = float(text)
         if not low <= value <= high:
-            raise argparse.ArgumentTypeError(f"{text} is not between {low} and {high}")
+            raise argparse.ArgumentTypeError(f"{text} is not between {low:g} and {high:g}")
         return value
 
     return read

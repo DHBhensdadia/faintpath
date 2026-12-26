@@ -20,7 +20,8 @@ from faintpath.worlds import Seen
 
 pytestmark = pytest.mark.usefixtures("artificial")
 
-SEARCH = ["search", *COMMAND[1:], "--visit", "1", "--distances", "80", "500"]
+MEASURE = ["search", *COMMAND[1:], "--visit", "1", "--distances", "80", "500"]
+SEARCH = [*MEASURE, "--planets", "0"]
 
 
 @pytest.fixture
@@ -104,6 +105,74 @@ def test_no_candidate_is_also_a_result(archive, capsys: pytest.CaptureFixture[st
     assert ",yes," not in file.read_text()
 
 
+def test_every_search_ends_with_its_limits(
+    archive, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    archive(SKY.images())
+    file = tmp_path / "limits.csv"
+
+    assert main([*MEASURE, "--planets", "20", "--limits", str(file)]) == 0
+
+    told = capsys.readouterr()
+    assert "No candidate." in told.out
+    assert re.search(r"measured with \d+ synthetic planets", told.out)
+    assert re.search(r"half of the planets with V \d\d\.\d\d ± 0\.\d\d", told.out)
+    assert re.search(r"methane-ice .* AU", told.out)
+    assert "the complete search ran again" in told.out
+    assert "limits measured" in told.err
+    assert file.read_text().startswith("kind,planet,share_found,distance_au,radius_earth")
+
+
+def test_the_limits_as_a_drawing(archive, tmp_path: Path):
+    archive(SKY.images())
+    file = tmp_path / "limits.svg"
+
+    assert main([*MEASURE, "--planets", "20", "--limits", str(file)]) == 0
+
+    drawing = file.read_text()
+    assert "What the search at 02:40:00.0 +05:00:00, 2023-02-21 to 2023-02-28" in drawing
+
+
+@pytest.mark.parametrize(
+    "wrong", [["--planets", "5"], ["--planets", "3000"], ["--planets", "x"], ["--limits", "a.png"]]
+)
+def test_impossible_wishes(wrong: list[str], capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit):
+        main([*MEASURE, *wrong])
+    assert wrong[0] in capsys.readouterr().err
+
+
+def half_found(text: str) -> float:
+    """Return the magnitude at which half of the planets are found."""
+    found = re.search(r"half of the planets with V (\d\d\.\d\d)", text)
+    assert found
+    return float(found[1])
+
+
+def test_limits_of_all_images_in_groups(
+    archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    own_light, add = [], module.Trial.add
+
+    def watched(trial: module.Trial, sky, images, light, weight) -> None:
+        own_light.append(np.allclose(light, sky.for_search(images)[0], atol=1e-3))
+        add(trial, sky, images, light, weight)
+
+    archive(SKY.images())
+    assert main([*MEASURE, "--planets", "20"]) == 0
+    whole = half_found(capsys.readouterr().out)
+    monkeypatch.setattr("faintpath.study.MOST_IMAGES", (4, 90))
+    monkeypatch.setattr(module.Trial, "add", watched)
+
+    assert main([*MEASURE, "--planets", "20", "--all-images"]) == 0
+
+    told = capsys.readouterr()
+    assert own_light == [True, True]
+    assert told.err.count("synthetic planets added") == 2
+    assert half_found(told.out) == pytest.approx(whole, abs=0.1)
+    assert "What this search would have found" in told.out
+
+
 def test_an_unusual_place_is_called_unusual(
     archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
@@ -151,10 +220,10 @@ def test_impossible_questions(archive, capsys: pytest.CaptureFixture[str]):
     archive([])
     assert main(SEARCH) == 0
     assert "No image shows this place." in capsys.readouterr().out
-    assert main([*SEARCH[:-2], "500", "80"]) == 2
+    assert main([*MEASURE[:-2], "500", "80"]) == 2
     assert "must be smaller" in capsys.readouterr().err
     with pytest.raises(SystemExit):
-        main([*SEARCH[:-2], "10", "80"])
+        main([*MEASURE[:-2], "10", "80"])
 
 
 def test_every_candidate_gets_a_plain_answer():
@@ -189,3 +258,25 @@ def test_every_candidate_gets_a_plain_answer():
 def test_places_in_hours_and_degrees(ra: float, dec: float, place: str):
     candidate = Candidate(9, 60000.0, ra, dec, 100.0)
     assert f" {place} " in module.table([candidate], {}, Chance(5.2, 10, 0.04))
+
+
+def test_fields_without_room_for_a_search_are_refused(capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit):
+        main([*SEARCH, "--size", "3"])
+
+    assert "3 is not between 4 and 15" in capsys.readouterr().err
+
+
+def test_no_limits_are_stated_from_a_few_planets(
+    archive, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(module, "ENOUGH", 21)
+    archive(SKY.images())
+    file = tmp_path / "limits.csv"
+
+    assert main([*MEASURE, "--planets", "20", "--limits", str(file)]) == 0
+
+    text = capsys.readouterr().out
+    assert "Its limits are not known. Only " in text
+    assert "What this search would have found" not in text
+    assert not file.exists()

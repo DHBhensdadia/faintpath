@@ -197,6 +197,54 @@ def test_the_search_loses_nothing_against_a_climb_from_the_truth():
         assert signals[0] > signals[1] - 0.05
 
 
+def test_the_search_around_a_body_gives_the_signal_of_the_whole_search():
+    rng = np.random.default_rng(7)
+    same = 0
+    for seed in range(8):
+        close = 1 / rng.uniform(85, 400)
+        motion = VISIT.fastest(np.array(close)) * rng.uniform(-0.65, 0.65, 2)
+        body = np.array([*rng.uniform(-60, 60, 2), *motion, close])
+        images = light(add(noise(seed), body, rng.uniform(1, 2.5)))
+        whole = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
+        own = np.hypot(*(whole.bodies[:, :2] - body[:2]).T) < module.SAME
+
+        near = SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, body[None], whole.noise)
+
+        same += abs(near[0] - max(whole.signal[own], default=0)) < 0.05
+    assert same >= 7
+
+
+def test_nothing_is_found_around_an_empty_place_or_outside():
+    empty = light(EMPTY)
+    whole = SEARCH(empty, WEIGHT, VIEWS, DETECTORS)
+    places = np.array([[0.0, 0, 1.2, -0.7, 1 / 120], [900, 0, 0, 0, 1 / 120]])
+
+    near = SEARCH.around(empty, WEIGHT, VIEWS, DETECTORS, places, whole.noise)
+
+    assert near[0] < 5.5
+    assert near[1] == 0
+
+
+def test_the_search_around_two_bodies_gives_each_its_own_signal():
+    second = np.array([-50.0, 45, -0.5, 0.5, 1 / 90])
+    images = light(add(add(EMPTY, BODY, 3), second, 2))
+    empty = BODY - [60, 0, 0, 0, 0]
+
+    near = SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, np.array([BODY, second, empty]), 1)
+
+    alone = [SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, b[None], 1)[0] for b in (BODY, second)]
+    assert near[:2] == pytest.approx(alone)
+    assert near[0] > near[1] + 2 > 9
+    assert near[2] < 6
+
+
+def test_nothing_is_reported_at_the_border_of_the_field():
+    body = np.array([SIDE * STEP / 2 - module.EDGE / 2, 0, 0.2, -0.3, 1 / 300])
+    images = light(add(EMPTY, body, 4))
+
+    assert SEARCH.around(images, WEIGHT, VIEWS, DETECTORS, body[None], 1)[0] == 0
+
+
 @pytest.mark.parametrize("strength", [20, 1000])
 def test_a_bright_body_is_one_candidate(strength: float):
     found = SEARCH(light(add(EMPTY, BODY, strength)), WEIGHT, VIEWS, DETECTORS)

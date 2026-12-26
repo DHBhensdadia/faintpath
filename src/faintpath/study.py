@@ -42,6 +42,8 @@ class Study:
     """Whether all images could be loaded."""
     started: float
     """When all images were there, in seconds of the clock `time.monotonic`."""
+    parts: int = 1
+    """The images of the visit are shared among this many studies."""
 
 
 def add_visit(command: argparse.ArgumentParser, what: str) -> None:
@@ -135,7 +137,7 @@ def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Stu
             for detector, reason in sky.skipped.items():
                 say(f"detector {detector} is left out: {reason}")
             shown = [piece.exposure for piece in pieces if piece.exposure.name in searched]
-            yield Study(field, sky, shown, when, not images.failed, started)
+            yield Study(field, sky, shown, when, not images.failed, started, len(own))
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         raise NoStudyError(1) from problem

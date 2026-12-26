@@ -21,7 +21,8 @@ class Candidate:
     distance: float
     """Distance in AU of the orbit that fits best."""
     distances: tuple[float, float] | None = None
-    """The true distance is between these two in 68 % of all cases, if the engine knows it."""
+    """The true distance is between these two in 68 % of all cases, if the engine knows it. This holds
+    for bodies that reflect all colours equally."""
     motion: tuple[float, float] | None = None
     """Its own motion to the east and to the north in arcseconds per day, if the engine knows it.
     The swing that comes from the motion of the Earth is not included."""

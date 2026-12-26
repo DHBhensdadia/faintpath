@@ -310,6 +310,7 @@ def artificial() -> Iterator[None]:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("faintpath.stack.exact_wavelengths", sky.waves)
+        patch.setattr("faintpath.planting.exact_wavelengths", sky.waves)
         patch.setattr("faintpath.stack.StarShapes.of", lambda _: sky.SHAPES)
         patch.setattr("faintpath.stack.Halo.of", lambda _: sky.halo())
         yield

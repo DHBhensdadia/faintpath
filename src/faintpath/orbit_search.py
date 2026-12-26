@@ -12,6 +12,7 @@
    a stronger candidate is kept.
 """
 
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
@@ -68,6 +69,12 @@ PLACES = 0.2
 """Error of the places inside NASA's images that is the same in many images, in arcseconds."""
 TOGETHER = 500
 """Places that climb at the same time, to save memory."""
+SAME = 15.4
+"""A candidate this close to the place of a body shows this body. 2.5 pixels, in arcseconds."""
+BESIDE = 18.0
+"""Orbits whose usual distance from a body is smaller can show it, in arcseconds."""
+AROUND = 7
+"""Places on each side of a body where its search begins."""
 
 
 class Ground:
@@ -129,6 +136,38 @@ class Ground:
                 if shown.size > FEWEST:
                     noise.append(1.4826 * float(np.median(np.abs(shown))))
         return best, which, noise
+
+    def look_around(self, body: Table, orbits: Table, edge: int) -> Table:
+        """Return where a search for one body begins: the highest places near it, with their orbit.
+
+        This finds the same as `look`, if only the orbits and places close to the body count.
+        """
+        own = orbits[self.visit.apart(orbits, body) < BESIDE]
+        side = self.weight.shape[1]
+        near = np.arange(-AROUND, AROUND + 1)
+        middle = np.rint(body[:2] / self.step).astype(int) + self.middle
+        shifts = np.rint(self.visit.paths(own) / self.step).astype(int)
+        rows, columns = np.moveaxis(middle[:, None] + near + shifts[..., None], 2, 0)
+        shown = ((rows >= 0) & (rows < side))[..., None] & ((columns >= 0) & (columns < side))[
+            ..., None, :
+        ]
+        number = np.clip(rows, 0, side - 1)[..., None] * side
+        number = number + np.clip(columns, 0, side - 1)[..., None, :]
+        number += (np.arange(len(self.light)) * side**2)[:, None, None]
+        light, weight = (
+            np.where(shown, one.ravel()[number], 0).sum(axis=1) for one in (self.light, self.weight)
+        )
+        signal = light / np.sqrt(np.maximum(weight, self.least))
+        best = np.max(signal, axis=0, initial=FIRST_LOOK)
+        inside = [(place + near >= edge) & (place + near < side - edge) for place in middle]
+        best[~(inside[0][:, None] & inside[1])] = FIRST_LOOK
+        high = (best > FIRST_LOOK) & (best == maximum_filter(best, 3))
+        high[[0, -1]] = high[:, [0, -1]] = False
+        row, column = np.nonzero(high)
+        starts = own[np.argmax(signal[:, row, column], axis=0)] if len(row) else np.empty((0, 5))
+        starts[:, 0] = self.step * (middle[0] + near[row] - self.middle)
+        starts[:, 1] = self.step * (middle[1] + near[column] - self.middle)
+        return starts
 
     def measure(self, bodies: Table) -> tuple[Table, Table]:
         """Return the signal along the exact paths of bodies in σ, and their average light."""
@@ -278,11 +317,14 @@ class Found:
     visit: Visit
     orbits: int
     """How many orbits were tried in the first step."""
+    noise: float = 1.0
+    """Width of the noise along the orbits, in units of the stated noise."""
 
     def distances(self) -> tuple[Table, Table]:
         """Return the nearest and the farthest distance in AU, with a certainty of 68 %.
 
-        The farthest one is infinite if the images do not show any swing.
+        This holds for bodies that reflect all colours equally. The farthest one is infinite if the
+        images do not show any swing.
         """
         close = self.bodies[:, 4]
         with np.errstate(divide="ignore"):
@@ -322,41 +364,112 @@ class OrbitSearch:
         detectors
             The number of the detector of each image.
         """
-        limited, whole, moments, kinds = together(
-            limit(light, weight, MOST), weight, views, detectors
-        )
-        visit = Visit(self.field, moments, whole.sum(axis=(1, 2)))
-        orbits = visit.orbits(STEP_OF_ORBITS, self.nearest, self.farthest)
-        ground = Ground(limited, whole, visit, self.step)
-        best, which, noise = self._first_look(ground, orbits)
+        ground = self._ground(light, weight, views, detectors)
+        usual, kinds = ground(MOST)
+        orbits = usual.visit.orbits(STEP_OF_ORBITS, self.nearest, self.farthest)
+        best, which, noise = self._first_look(usual, orbits)
         rows, columns = np.nonzero((which >= 0) & (best == maximum_filter(best, 3)))
         bodies = orbits[which[rows, columns]]
-        bodies[:, 0] = self.step * (rows - ground.middle)
-        bodies[:, 1] = self.step * (columns - ground.middle)
+        bodies[:, 0] = self.step * (rows - usual.middle)
+        bodies[:, 1] = self.step * (columns - usual.middle)
+        bodies, signal, average = self._to_the_top(ground, usual, bodies)
+        order = np.argsort(-signal)
+        order = order[signal[order] > LOWEST]
+        order = order[usual.needs_motion(signal[order], bodies[order], kinds, noise)]
+        signal[order] = usual.apart(bodies[order])
+        order = order[signal[order] > LOWEST]
+        order = order[np.argsort(-signal[order])]
+        signal, bodies = signal[order] / noise, bodies[order]
+        unsure = usual.unsure(bodies, signal)
+        return Found(signal, bodies, unsure, average[order], usual.visit, len(orbits), noise)
+
+    def around(
+        self,
+        light: Maps,
+        weight: Maps,
+        views: Viewpoints,
+        detectors: NDArray[np.intp],
+        bodies: Table,
+        noise: float,
+    ) -> Table:
+        """Return the signal with which the search finds each of some bodies, or 0.
+
+        These are the steps of the whole search, but only for the places and orbits close to each
+        body. Stronger candidates nearby are not taken into account.
+
+        Parameters
+        ----------
+        light, weight, views, detectors
+            As for the search.
+        bodies
+            True places, motions and 1 / distance.
+        noise
+            As measured by the search in the whole field.
+        """
+        ground = self._ground(light, weight, views, detectors)
+        usual, kinds = ground(MOST)
+        orbits = usual.visit.orbits(STEP_OF_ORBITS, self.nearest, self.farthest)
+        edge = round(EDGE / self.step)
+        starts = [usual.look_around(body, orbits, edge) for body in bodies]
+        owner = np.repeat(np.arange(len(bodies)), [len(own) for own in starts])
+        starting = np.concatenate([np.empty((0, 5)), *starts])
+        tops, signal, _ = self._to_the_top(ground, usual, starting)
+        away = np.hypot(*(tops[:, :2] - bodies[owner, :2]).T)
+        good = np.flatnonzero((signal > LOWEST) & (away < SAME))
+        good = good[usual.needs_motion(signal[good], tops[good], kinds, noise)]
+        found = np.zeros(len(bodies))
+        np.maximum.at(found, owner[good], signal[good] / noise)
+        return found
+
+    def _ground(
+        self, light: Maps, weight: Maps, views: Viewpoints, detectors: NDArray[np.intp]
+    ) -> Callable[[float], tuple[Ground, NDArray[np.intp]]]:
+        """Return a function that prepares the maps with a limit for single images.
+
+        It also returns the detectors of the images, after those of one moment were added.
+        """
+
+        def limited(most: float) -> tuple[Ground, NDArray[np.intp]]:
+            shown, whole, moments, kinds = together(
+                limit(light, weight, most), weight, views, detectors
+            )
+            visit = Visit(self.field, moments, whole.sum(axis=(1, 2)))
+            return Ground(shown, whole, visit, self.step), kinds
+
+        return limited
+
+    def _to_the_top(
+        self,
+        ground: Callable[[float], tuple[Ground, NDArray[np.intp]]],
+        usual: Ground,
+        bodies: Table,
+    ) -> tuple[Table, Table, Table]:
+        """Climb from each body. Return the bodies at the tops, their signal and average light.
+
+        Parameters
+        ----------
+        ground
+            Prepares the maps with any limit for single images.
+        usual
+            The maps with the usual one.
+        bodies
+            Where to begin.
+        """
         limits = 1 / self.farthest, 1 / self.nearest
-        bodies = ground.climb(bodies, limits)
-        signal, average = ground.measure(bodies)
+        bodies = usual.climb(bodies, limits)
+        signal, average = usual.measure(bodies)
         most, chosen = MOST, np.flatnonzero(signal > STRONG)
         before = signal[chosen]
         while len(chosen):
             # With the usual limit, the signal of a bright body is the same everywhere around it.
             most *= BRIGHTER
-            limited, *_ = together(limit(light, weight, most), weight, views, detectors)
-            higher = Ground(limited, whole, visit, self.step)
+            higher, _ = ground(most)
             more = higher.measure(bodies[chosen])[0] > MORE * before
             chosen = chosen[more]
             bodies[chosen] = higher.climb(bodies[chosen], limits)
             before, average[chosen] = higher.measure(bodies[chosen])
-        signal, _ = ground.measure(bodies)
-        order = np.argsort(-signal)
-        order = order[signal[order] > LOWEST]
-        order = order[ground.needs_motion(signal[order], bodies[order], kinds, noise)]
-        signal[order] = ground.apart(bodies[order])
-        order = order[signal[order] > LOWEST]
-        order = order[np.argsort(-signal[order])]
-        signal, bodies = signal[order] / noise, bodies[order]
-        unsure = ground.unsure(bodies, signal)
-        return Found(signal, bodies, unsure, average[order], visit, len(orbits))
+        signal, _ = usual.measure(bodies)
+        return bodies, signal, average
 
     def _first_look(self, ground: Ground, orbits: Table) -> tuple[Maps, NDArray[np.intp], float]:
         """Return the best signal of each place, the number of its orbit or -1, and the noise."""

@@ -61,17 +61,17 @@ def draw_ranges(
         f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {WIDTH} {below + BOTTOM}' {FONT}>",
         f"<title>{escape(title)}</title>",
         f"<rect width='{WIDTH}' height='{below + BOTTOM}' fill='{PAPER}'/>",
-        _text(LEFT, 26, title, INK, 16, "font-weight='600'"),
-        _text(end, 26, "AB magnitude, brighter is up", QUIET, 12, "text-anchor='end'"),
-        _text((LEFT + end) / 2, below + 38, "wavelength in µm", QUIET, 12, centred),
+        write(LEFT, 26, title, INK, 16, "font-weight='600'"),
+        write(end, 26, "AB magnitude, brighter is up", QUIET, 12, "text-anchor='end'"),
+        write((LEFT + end) / 2, below + 38, "wavelength in µm", QUIET, 12, centred),
     ]
     for k, (a, b) in enumerate(across(detectors).tolist(), 1):
         parts.append(f"<path d='M{a + 1:.1f} 62H{b - 1:.1f}' stroke='{QUIET}' stroke-width='2'/>")
         label = "detector 1" if k == 1 else str(k)
-        parts.append(_text((a + b) / 2, 55, label, QUIET, 12, centred))
+        parts.append(write((a + b) / 2, 55, label, QUIET, 12, centred))
     ticks = across(np.array(TICKS)).tolist()
     for x, tick in zip(ticks, TICKS, strict=True):
-        parts.append(_text(x, below + 18, f"{tick:g}", QUIET, 12, centred))
+        parts.append(write(x, below + 18, f"{tick:g}", QUIET, 12, centred))
     for k, panel in enumerate(panels):
         parts += _panel(panel, across(wavelength), ticks, TOP + k * (HEIGHT + GAP), top)
     return "\n".join([*parts, "</svg>\n"])
@@ -90,7 +90,7 @@ def _panel(
     parts = [f"<path d='M{x:.1f} {above}V{above + HEIGHT}' stroke='{LINES}'/>" for x in ticks]
     for y, level in zip(down(levels).tolist(), levels, strict=True):
         parts.append(f"<path d='M{LEFT} {y:.1f}H{end}' stroke='{LINES}'/>")
-        parts.append(_text(LEFT - 8, y + 4, f"{level:g}", QUIET, 12, "text-anchor='end'"))
+        parts.append(write(LEFT - 8, y + 4, f"{level:g}", QUIET, 12, "text-anchor='end'"))
     known = np.isfinite(panel.brightest) & ~np.isnan(panel.faintest) & (x < end + 0.1)
     upper, lower = down(panel.brightest[known]), down(panel.faintest[known])
     corners = [*zip(x[known], upper, strict=True), *zip(x[known][::-1], lower[::-1], strict=True)]
@@ -105,6 +105,7 @@ def _panel(
     return parts
 
 
-def _text(x: float, y: float, text: str, colour: str, size: int, more: str = "") -> str:
+def write(x: float, y: float, text: str, colour: str, size: int, more: str = "") -> str:
+    """Return a text at a place of the drawing."""
     place = f"x='{x:.1f}' y='{y:.1f}' font-size='{size}' fill='{colour}'"
     return f"<text {place} {more}>{escape(text)}</text>"

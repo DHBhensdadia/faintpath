@@ -9,13 +9,13 @@ SPHEREx photographs the whole sky again and again in near-infrared light. A dist
 Every search ends with a measured result:
 
 - **a candidate**, together with every test it passed or failed, or
-- **a detection limit** for exactly this search. Synthetic planets are added to the same images, the same search runs again, and we count how many it finds. The limit is given as brightness, and as planet size and distance.
+- **a detection limit** for exactly this search. Synthetic planets are added to the same images, and the same search shows how much light each of them needs to be found. The limit is given as brightness, and as planet size and distance.
 
 ## Status
 
-Early development. The search works, and it finds Pluto, Eris, Makemake and Haumea without any hint. The detection limit of a single search is not calculated yet. The first release will be a science engine for the command line. A web application follows later.
+Version 0.1 is a science engine for the command line. It finds Pluto, Eris, Makemake and Haumea without any hint, and every search says which planets it would have found. A web application follows later.
 
-Six things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.5. The simple engine we started with reached 19.4, and never found half of them in the Milky Way.
+Six things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.5. The simple engine we started with reached 19.4, and never found half of them in the Milky Way.
 
 ## Install
 
@@ -176,7 +176,7 @@ Around very bright stars and in bright nebulae the search is much weaker. In a f
 ```console
 $ faintpath search 27.35 -0.157 --size 8 --visit 1 --picture eris.png
 Visit 1 of 3: 2025-07-10 to 2025-07-25, 63 of 204 images
-6,205 orbits from 30 to 500 AU were tried at every place of the field.
+6,205 orbits from 30 to 500 AU were tried at every place that is at least 50″ away from the border.
     signal  place (J2000)          distance          68 %       motion      light           chance
  1  19.3 σ  01:49:30.6 -00:07:06      97 AU     91 to 104  2.75 ″/day     80 µJy below 1 in 1,000  136199 Eris (2003 UB313)
 Could it be chance?
@@ -205,16 +205,68 @@ All four are below 1 in 1,000. In the field of Pluto, which has more than 1,200 
 How it works:
 
 - **All possible orbits are tried.** During one visit the path of a distant body depends on five numbers: its place, its own motion and its distance. An even grid covers all orbits that are bound to the Sun, so that no body is farther than about 3″ from the nearest one. Around every strong place the software then climbs to the exact path, and nothing of the signal is lost.
-- **The distance comes from the motion of the Earth.** A near body swings more than a far one while SPHEREx moves around the Sun. This works well for a visit of several weeks, and badly for one of a few days. In six fields the true distance of 400 of 565 artificial planets was inside the stated range. That is 71 %, close to the right 68 %, and between 62 and 78 % in single fields.
+- **The distance comes from the motion of the Earth.** A near body swings more than a far one while SPHEREx moves around the Sun. This works well for a visit of several weeks, and badly for one of a few days. In six fields the true distance of 400 of 565 artificial planets that reflect all colours equally was inside the stated range. That is 71 %, close to the right 68 %, and between 62 and 78 % in single fields. For faint planets with strong colours it is [less exact](#what-would-have-been-found).
 - **The light is a little too low.** Of the same planets 3 to 31 % of the light is missing, most for faint planets in crowded fields, because the model of the fixed sky explains a part of a slow body as fixed.
 - **A candidate must move.** If something that stands still explains the light almost as well, it is no candidate. This is also asked for each detector alone, because a very red star that changes can shine in one of them only.
 - **Difficult places are treated with more care.** Beside stars and galaxies small errors belong together in many images. The search assumes more noise there, so that false signals are equally frequent everywhere.
 - **Chance is measured, not assumed.** The visit is cut into four blocks of time, and the blocks change places. No real body can be followed then, so everything that is found is false. Ten such searches (more in small fields) count the weak false signals of this place, and a law from 1,900 searches of 102 other visits says how many strong ones belong to them. Every candidate gets its own number: how many searches show such a signal although nothing moves. Beside the very brightest stars the law is wrong, as around Polaris, where false signals of 10 σ are usual. The software notices this, uses only the searches of the place itself, and says so. We tested the stated chance with 110 such searches at each of four difficult places, among them Polaris and the centre of the Milky Way: a stated 5 % happened in 3 to 6 % of them.
+- **The border is not searched.** Nothing closer than 50″ to the border of the field is reported, because a part of its path could be outside. A field needs at least 4 arcminutes.
 - **A candidate is not yet a planet.** Everything that chance shows in fewer than 1 of 20 searches is called a candidate. Whoever searches 20 empty places must expect one.
 
 The search from 30 AU tries up to 280,000 orbits at every place. With `--distances 80 500` it is much faster. `--save` stores all signals as a table.
 
 Close to the poles of the ecliptic, above about 80° latitude, one visit can have more than 1,000 images. The command then uses 60 of each detector. `--all-images` uses all of them, in groups. In a field of 5 arcminutes at 87.5° latitude with 934 images, the same planets then had 2.5 times the signal, and the level of chance stayed the same (5.6 and 5.8 σ), so the search went about 1.0 mag deeper. The preparation took 6 minutes instead of one.
+
+## What would have been found?
+
+A search without a candidate only means something if we know what it could have seen. So `faintpath search` ends with its own limits. The search above goes on like this:
+
+```console
+What this search would have found, measured with 79 synthetic planets:
+- half of the planets with V 20.17 ± 0.03, and nine of ten with V 19.93 ± 0.04,
+  if they reflect all colours equally
+- nine of ten planets with the colours of known worlds, up to these distances
+  (from the darkest to the brightest planet):
+                  1 Earth mass    5 Earth masses   10 Earth masses   20 Earth masses
+neptune                      -     180 to 250 AU     200 to 290 AU     210 to 330 AU
+clear                        -     250 to 360 AU     280 to 400 AU     300 to 470 AU
+methane-ice      230 to 340 AU     280 to 420 AU     310 to 470 AU    340 to >500 AU
+water-ice        180 to 330 AU     230 to 400 AU     250 to 450 AU     280 to 480 AU
+rock             140 to 240 AU     180 to 290 AU     190 to 330 AU     210 to 350 AU
+Check: the complete search ran again with 27 planets close to their limit. 13 should be
+found and 14 missed. 25 of 27 had this result.
+```
+
+![Six panels: for five kinds of planet the sizes that are found at each distance, and a map of the field with the faintest planet found on each path](docs/limits.svg)
+
+*The drawing of `--limits limits.svg`. In the dark area, nine of ten planets are found even if they are as dark as the darkest known world of their kind.*
+
+How it works:
+
+- **Real images, real orbits, real colours.** About 100 synthetic planets on random orbits that are bound to the Sun are added to the images of this visit. They have the measured star shapes, and the light that a planet of each kind shows at the exact wavelength of each pixel (see [below](#how-bright-would-a-planet-look)).
+- **The whole software has to deal with them.** The fixed sky is explained again with the planets in the images, so the light that a slow planet loses there is lost here as well. Stars, gaps between images and the edge of the field count too.
+- **Each planet tells how much light it needs.** Its light is made stronger and weaker until the search just finds it. That says far more than "found" or "missed": 100 planets fix the limit as well as about a thousand that are only counted. The same planets then serve for every size, distance and kind.
+- **A short way that is checked every time.** Around each planet, the same search runs in a small square only. Near their limits, 532 of 537 planets had the same result in this small search and in the complete one. In every search of yours, the complete search also runs again with some of the planets, and the last line says how often the short way was right.
+
+How exact are the limits? Measured in the six test fields:
+
+- **They agree with the test bench.** The bench has its own code for planting, and counts how many planets are found. Several of its planets share a copy of the images and can disturb each other, so we compare with 200 of them that are alone. Magnitude, limits / bench:
+
+  | Test field | Half are found | Nine of ten are found |
+  |---|---|---|
+  | few stars, near the ecliptic | 20.26 / 20.25 | 19.98 / 20.01 |
+  | few stars, far from it | 20.63 / 20.60 | 20.13 / 20.14 |
+  | medium, near (bright star) | 20.01 / 20.00 | 19.69 / 19.69 |
+  | medium, far | 20.48 / 20.49 | 20.22 / 20.23 |
+  | many stars, near (Milky Way) | 19.96 / 19.91 | 19.54 / 19.53 |
+  | many stars, far (Milky Way) | 19.64 / 19.62 | 19.27 / 19.28 |
+
+- **The complete search agrees.** It ran again with 242 planets close to their limits. 149 should be found, and 151 were. For 230 single planets the prediction was right.
+- **The uncertainty is as large as stated.** With other random planets, the limit was inside the stated range in 68 % of the cases for half of the planets, and in 71 % for nine of ten (55 to 78 % in single fields). It only covers the choice of the planets, not errors of the planet model.
+
+**Found does not always mean the right orbit.** The search assumes that a body reflects all colours equally. A planet with a strong colour is hardly seen in some of the images. Then an orbit that is close to it only in the others can win, because it collects less noise. We planted planets with all these colours close to their limits: of 310 that were found, 28 (9 %) had such an orbit, up to a third of them in a crowded field far from the ecliptic. They are at the right place only on the days when the planet was seen well. The true distance was inside the stated range for 59 %, not for 68 %. With grey planets in the two worst fields it was 0 of 99, and the ranges were right. So the distance and the motion of a faint candidate are a first guess. The limits count these planets as found, if most of the light of the candidate comes from the planet.
+
+What the limits do not tell: the own heat of a planet is left out, and a planet unlike all known worlds can be darker or brighter than these ranges. The brightness limits are for planets spread evenly over the logarithm of the distance. `--planets 500` measures with more planets, `--planets 0` leaves the limits out, and `--limits limits.csv` stores them as a table.
 
 ### Stored files
 
