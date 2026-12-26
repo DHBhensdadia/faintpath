@@ -220,8 +220,8 @@ requires-dist = [
     { name = "astropy", specifier = ">=7.2" },
     { name = "astropy-healpix", specifier = ">=2.0.1" },
     { name = "certifi", specifier = ">=2026.1.4" },
-    { name = "numpy", specifier = ">=2.3" },
-    { name = "pyerfa", specifier = ">=2.0.1" },
+    { name = "numpy", specifier = ">=2.3.2" },
+    { name = "pyerfa", specifier = ">=2.0.1.5" },
     { name = "scipy", specifier = ">=1.16" },
     { name = "urllib3", specifier = ">=2.5" },
 ]

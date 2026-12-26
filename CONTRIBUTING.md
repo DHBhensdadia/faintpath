@@ -12,7 +12,7 @@ cd faintpath
 make check
 ```
 
-`make style`, `make types`, `make test` and the other names in the [Makefile](Makefile) run one check alone. `uv run ruff format` and `uv run ruff check --fix` repair most style problems. The same checks run on GitHub for every pull request.
+`make style`, `make types`, `make test` and the other names in the [Makefile](Makefile) run one check alone. `uv run ruff format` and `uv run ruff check --fix` repair most style problems. The same checks run on GitHub for every pull request, and `make oldest` as well: all tests with the oldest libraries that `pyproject.toml` allows.
 
 ## Making a change
 
