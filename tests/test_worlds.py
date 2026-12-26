@@ -120,6 +120,7 @@ HALLEY = [
     entry("2688 Halley", ASTEROID, "20002688", "1982 HG1"),
     entry("Halley", COMET, "1000036", "1P"),
 ]
+TX300 = [entry("55636 (2002 TX300)", ASTEROID, "20055636", "2002 TX300")]
 VESTA = [entry("Vesta", "other", "2000004"), entry("4 Vesta", ASTEROID, "20000004", "A807 FA")]
 
 
@@ -130,6 +131,9 @@ VESTA = [entry("Vesta", "other", "2000004"), entry("4 Vesta", ASTEROID, "2000000
         ("Vesta", VESTA, "Vesta", "4 Vesta", "DES=20000004;"),
         ("4 Vesta", VESTA, "vesta", "4 Vesta", "DES=20000004;"),
         ("4", VESTA, "4", "4 Vesta", "DES=20000004;"),
+        ("55636", TX300, "55636", "55636 (2002 TX300)", "DES=20055636;"),
+        ("2002 TX300", TX300, "2002 TX300", "55636 (2002 TX300)", "DES=20055636;"),
+        ("55636 (2002 TX300)", TX300, "2002 tx300", "55636 (2002 TX300)", "DES=20055636;"),
         ("1P", HALLEY[1:], "1P", "Halley", "DES=1000036;CAP;NOFRAG"),
         (
             "2018 VG18",
