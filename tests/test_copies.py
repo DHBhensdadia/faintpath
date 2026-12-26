@@ -21,26 +21,40 @@ def star(exposure: Exposure, row: float, column: float, magnitude: float) -> Sta
     return replace(one, g=visible, bp=visible + 0.33, rp=visible - 0.49)
 
 
-def marked(magnitude: float, rows: int, strips: int, detector: int = 1) -> np.ndarray:
+def marked(magnitude: float, rows: float, columns: float, detector: int = 1) -> np.ndarray:
     """Return which pixels are marked if a star has a copy in the middle of an image."""
     exposure = replace(Sky.empty().image(0, 60000).exposure, detector=detector)
-    middle = exposure.row + 40 - rows, exposure.column + 40 - 64 * strips
+    middle = exposure.row + 40 - rows, exposure.column + 40 - columns
     (after,) = without_copies([exposure], star(exposure, *middle, magnitude))
     np.testing.assert_array_equal(after.image, exposure.image)
     np.testing.assert_array_equal(after.usable(), (after.flags & Flag.CROSSTALK) == 0)
     return ~after.usable()
 
 
-@pytest.mark.parametrize(("rows", "strips", "faintest"), COPIES)
-def test_a_copy_is_left_out_if_the_star_is_bright_enough(rows: int, strips: int, faintest: float):
-    shown = marked(faintest - 0.2, rows, strips)
-    np.testing.assert_allclose(np.argwhere(shown).mean(axis=0), 40, atol=0.3)
+@pytest.mark.parametrize(("rows", "columns", "faintest", "radius"), COPIES)
+def test_a_copy_is_left_out_if_the_star_is_bright_enough(
+    rows: float, columns: float, faintest: float, radius: float
+):
     # The star itself and its other copies are outside of the image, or far from the middle.
-    assert not marked(faintest + 0.2, rows, strips)[30:51, 30:51].any()
+    shown = marked(faintest - 0.2, rows, columns)[20:61, 20:61]
+    np.testing.assert_allclose(np.argwhere(shown).mean(axis=0), 20, atol=0.3)
+    size = np.sqrt(np.count_nonzero(shown) / np.pi)
+    assert size == pytest.approx(radius + 0.6 * (9.2 - faintest), abs=0.3)
+    assert not marked(faintest + 0.2, rows, columns)[30:51, 30:51].any()
+
+
+def test_the_trail_is_only_on_one_side_of_a_star():
+    exposure = Sky.empty().image(0, 60000).exposure
+    bright = star(exposure, exposure.row + 40, exposure.column + 40, 7)
+    beside = ~without_copies([exposure], bright)[0].usable()[30:51]
+    assert beside[:, 30:38].any(axis=0).all()
+    assert not beside[:, 41:].any()
+    assert not beside[:, :29].any()
+    assert np.argwhere(beside)[:, 0].mean() == pytest.approx(8.5, abs=0.3)
 
 
 def test_the_copy_of_a_brighter_star_is_larger():
-    sizes = [np.count_nonzero(marked(m, 0, 1)[20:61]) for m in (8.9, 7.0, 5.0, 3.0)]
+    sizes = [np.count_nonzero(marked(m, 0, 64)[20:61]) for m in (8.9, 7.0, 5.0, 3.0)]
     radii = np.sqrt(np.array(sizes) / np.pi)
     np.testing.assert_allclose(radii, [1.56, 2.7, 3.9, 5.1], atol=0.3)
 
@@ -59,8 +73,8 @@ def test_red_stars_are_brighter_in_the_infrared():
     unknown = replace(sun, bp=np.array([np.nan]))
     assert infrared(unknown, 1)[0] == pytest.approx(8.70, abs=0.02)
     # The same star needs no care in detector 1, but it does in detector 3.
-    assert not marked(9.2, 0, 1, detector=1).any()
-    assert marked(9.2, 0, 1, detector=3).any()
+    assert not marked(9.2, 0, 64, detector=1).any()
+    assert marked(9.2, 0, 64, detector=3).any()
 
 
 def test_a_star_beside_the_detector_has_no_copy():
