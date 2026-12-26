@@ -152,16 +152,24 @@ def half_found(text: str) -> float:
 def test_limits_of_all_images_in_groups(
     archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
+    own_light, add = [], module.Trial.add
+
+    def watched(trial: module.Trial, sky, images, light, weight) -> None:
+        own_light.append(np.allclose(light, sky.for_search(images)[0], atol=1e-3))
+        add(trial, sky, images, light, weight)
+
     archive(SKY.images())
     assert main([*MEASURE, "--planets", "20"]) == 0
     whole = half_found(capsys.readouterr().out)
     monkeypatch.setattr("faintpath.study.MOST_IMAGES", (4, 90))
+    monkeypatch.setattr(module.Trial, "add", watched)
 
     assert main([*MEASURE, "--planets", "20", "--all-images"]) == 0
 
     told = capsys.readouterr()
-    assert half_found(told.out) == pytest.approx(whole, abs=0.1)
+    assert own_light == [True, True]
     assert told.err.count("synthetic planets added") == 2
+    assert half_found(told.out) == pytest.approx(whole, abs=0.1)
     assert "What this search would have found" in told.out
 
 

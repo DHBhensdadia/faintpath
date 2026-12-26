@@ -170,12 +170,14 @@ def test_every_place_belongs_to_the_nearest_planet():
 def test_a_candidate_is_the_planet_that_gives_most_of_its_light():
     images = np.zeros((4, 21, 21))
     images[:, 10, 10] = 5, 3, 1, 1  # a planet that stands still in the middle
-    images[2:, 10, 20] = 2  # something else
+    images[2:, 10, 20] = 3  # something else
     planets = np.array([np.zeros((4, 2)), np.full((4, 2), 24.0)])
     right = np.zeros((4, 2))
     turned = np.array([[0.0, 0], [0, 0], [0, 30], [0, 30]])
     beside = np.array([[0.0, 60], [0, 0], [0, 30], [0, 30]])  # begins outside of the maps
 
-    shows = module._shows(images, np.array([right, turned, beside]), planets)
+    touched = np.array([[0.0, 0], [0, 30], [0, 30], [0, 30]])
 
-    assert shows.tolist() == [[True, False], [True, False], [False, False]]
+    shows = module._shows(images, np.array([right, turned, beside, touched]), planets)
+
+    assert shows.tolist() == [[True, False], [True, False], [False, False], [False, False]]
