@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -8,9 +9,10 @@ from faintpath import trial as module
 from faintpath.exposure import Exposure
 from faintpath.fixedsky import FixedSky
 from faintpath.limits import COLOURS, HALF, MOST, Limits, light_of_a_unit
-from faintpath.motion import Viewpoints
+from faintpath.motion import Orbits, Viewpoints
 from faintpath.orbit_search import OrbitSearch
-from faintpath.planting import Places, plant
+from faintpath.planting import Places, plant, random_orbits
+from faintpath.square import SquareField
 from faintpath.stack import STEP
 from faintpath.trial import Trial
 
@@ -132,8 +134,24 @@ def test_images_may_come_in_parts(visit: Visit, usual: tuple[Trial, Limits]):
 def test_several_processes_give_the_same_limits(visit: Visit, usual: tuple[Trial, Limits]):
     _, limits = visit.measure(processes=2)
 
-    np.testing.assert_array_equal(limits.needed, usual[1].needed)
+    # The last digits can depend on where the numbers are in the memory.
+    np.testing.assert_allclose(limits.needed, usual[1].needed, rtol=1e-9)
     np.testing.assert_array_equal(limits.found, usual[1].found)
+
+
+def test_planets_beyond_the_border_do_not_count(visit: Visit, monkeypatch: pytest.MonkeyPatch):
+    def wider(field: SquareField, *others: Any) -> Orbits:
+        return random_orbits(replace(field, size=field.size + 60), *others)
+
+    monkeypatch.setattr(module, "random_orbits", wider)
+
+    _, limits = visit.measure()
+
+    beyond = np.abs(limits.places).max(axis=1) > FIELD.size / 2 - module.EDGE
+    assert 3 < np.count_nonzero(beyond) < len(beyond) - 3
+    assert np.isnan(limits.needed[:, beyond]).all()
+    assert np.isfinite(limits.needed[0, ~beyond]).mean() > 0.9
+    assert limits.count <= np.count_nonzero(~beyond)
 
 
 def test_limits_need_planted_planets(visit: Visit):

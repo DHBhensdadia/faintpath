@@ -200,6 +200,9 @@ class Trial:
         needed = np.empty((len(COLOURS), len(bodies)))
         for copy, own in zip(self.copies, found, strict=True):
             needed[:, copy] = own
+        # The search looks at another moment than the one for which the planets were drawn, because
+        # it gives the images different weights. Then some are just outside of its area.
+        needed[:, np.abs(bodies[:, :2]).max(axis=1) > search.field.size / 2 - EDGE] = np.nan
 
         hits = []
         for one, copy in zip(again, self.copies, strict=False):

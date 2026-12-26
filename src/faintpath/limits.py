@@ -58,7 +58,7 @@ class Limits:
     """Where each planet was, in arcseconds to the north and to the west of the middle."""
     needed: Table
     """Units of light that each planet needs, a row for each of `COLOURS`. Infinite if it is never
-    found, and NaN if a real candidate is beside it."""
+    found, and NaN if a real candidate is beside it or if it is outside of the searched area."""
     searched: tuple[float, float]
     """Nearest and farthest distance of the search in AU."""
     predicted: NDArray[np.bool_]
