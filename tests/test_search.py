@@ -258,3 +258,25 @@ def test_every_candidate_gets_a_plain_answer():
 def test_places_in_hours_and_degrees(ra: float, dec: float, place: str):
     candidate = Candidate(9, 60000.0, ra, dec, 100.0)
     assert f" {place} " in module.table([candidate], {}, Chance(5.2, 10, 0.04))
+
+
+def test_fields_without_room_for_a_search_are_refused(capsys: pytest.CaptureFixture[str]):
+    with pytest.raises(SystemExit):
+        main([*SEARCH, "--size", "3"])
+
+    assert "3 is not between 4 and 15" in capsys.readouterr().err
+
+
+def test_no_limits_are_stated_from_a_few_planets(
+    archive, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    monkeypatch.setattr(module, "ENOUGH", 21)
+    archive(SKY.images())
+    file = tmp_path / "limits.csv"
+
+    assert main([*MEASURE, "--planets", "20", "--limits", str(file)]) == 0
+
+    text = capsys.readouterr().out
+    assert "Its limits are not known. Only " in text
+    assert "What this search would have found" not in text
+    assert not file.exists()

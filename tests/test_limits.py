@@ -80,6 +80,15 @@ def test_the_uncertainty_holds_for_other_planets():
     assert all_planets.magnitude(HALF)[1] < 0.03
 
 
+def test_planets_beside_a_candidate_say_nothing():
+    some = limits(never=30)
+    some.needed[:, :100] = np.nan
+    left = np.count_nonzero(~np.isnan(some.needed[0]))
+
+    assert some.count == left == 300
+    assert "measured with 300 synthetic planets:\n" in some.text()
+
+
 def test_planets_that_are_never_found_count():
     some, spread = limits(0.3, never=100).magnitude(HALF)
     assert some == pytest.approx(23.9 - 2.5 * np.log10(25) - 0.43 * 0.3, abs=0.06)

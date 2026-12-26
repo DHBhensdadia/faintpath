@@ -66,6 +66,11 @@ class Limits:
     found: NDArray[np.bool_]
     """and whether the complete search found them."""
 
+    @property
+    def count(self) -> int:
+        """How many planets say something about the limits."""
+        return int(np.count_nonzero(~np.isnan(self.needed[0])))
+
     def magnitude(self, share: float) -> tuple[float, float]:
         """Return the visual magnitude up to which this share of grey planets is found.
 
@@ -127,11 +132,10 @@ class Limits:
 
     def text(self) -> str:
         """Return the limits in words, and as a table."""
-        count = np.count_nonzero(~np.isnan(self.needed[0]))
         half, most = (self._brightness(share) for share in (HALF, MOST))
         masses = [f"{mass:g} Earth mass{'' if mass == 1 else 'es'}" for mass in MASSES]
         lines = [
-            f"What this search would have found, measured with {count} synthetic planets:",
+            f"What this search would have found, measured with {self.count} synthetic planets:",
             f"- half of the planets with {half}, and nine of ten with {most},",
             "  if they reflect all colours equally",
             "- nine of ten planets with the colours of known worlds, up to these distances",
