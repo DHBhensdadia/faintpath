@@ -174,9 +174,13 @@ def execute(options: argparse.Namespace) -> int:
             say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
             if options.planets:
                 if trial is None:
-                    views = Viewpoints.of(place.searched)
                     trial = Trial(
-                        place.field, views, options.distances, options.planets, place.parts
+                        place.field,
+                        Viewpoints.of(place.searched),
+                        remains[-1][1].sum(axis=(1, 2)),
+                        options.distances,
+                        options.planets,
+                        place.parts,
                     )
                 trial.add(place.sky, place.searched, *remains[-1])
                 say(f"synthetic planets added, {time.monotonic() - place.started:.0f} s")

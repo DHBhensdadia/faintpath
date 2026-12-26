@@ -11,10 +11,11 @@ from faintpath.tracks import Visit
 
 FIELD = SquareField(40, 5, 400)
 VIEWS = views()
+EQUAL = np.ones(len(VIEWS.mjd))
 
 
 def test_orbits_are_bound_and_in_the_field():
-    orbits = random_orbits(FIELD, VIEWS, 3000, (30, 500), np.random.default_rng(0))
+    orbits = random_orbits(FIELD, VIEWS, EQUAL, 3000, (30, 500), np.random.default_rng(0))
 
     away = orbits.place - VIEWS.place.mean(axis=0)
     distance = np.linalg.norm(away, axis=1)
@@ -34,8 +35,8 @@ def test_orbits_are_bound_and_in_the_field():
 
 
 def test_five_numbers_describe_an_orbit_for_one_visit():
-    orbits = random_orbits(FIELD, VIEWS, 200, (80, 500), np.random.default_rng(1))
-    visit = Visit(FIELD, VIEWS, np.ones(len(VIEWS.mjd)))
+    orbits = random_orbits(FIELD, VIEWS, EQUAL, 200, (80, 500), np.random.default_rng(1))
+    visit = Visit(FIELD, VIEWS, EQUAL)
 
     paths = visit.paths(visit.of(orbits))
 
@@ -43,8 +44,21 @@ def test_five_numbers_describe_an_orbit_for_one_visit():
     assert np.hypot(*np.moveaxis(paths - true, -1, 0)).max() < 0.5
 
 
+def test_planets_are_in_the_field_when_the_search_looks():
+    late = np.linspace(0, 1, len(VIEWS.mjd)) ** 4
+    orbits = random_orbits(FIELD, VIEWS, late, 500, (30, 500), np.random.default_rng(3))
+
+    def beyond(weights: np.ndarray) -> np.ndarray:
+        places = Visit(FIELD, VIEWS, weights).of(orbits)[:, :2]
+        return np.abs(places).max(axis=1) - FIELD.size / 2
+
+    # The light needs up to three days, and a body moves a little in this time.
+    assert beyond(late).max() < 5
+    assert np.mean(beyond(EQUAL) > 5) > 0.2
+
+
 def test_planets_in_one_copy_never_meet():
-    orbits = random_orbits(FIELD, VIEWS, 60, (30, 500), np.random.default_rng(2))
+    orbits = random_orbits(FIELD, VIEWS, EQUAL, 60, (30, 500), np.random.default_rng(2))
     north, west = FIELD.offsets(*orbits.seen_from(VIEWS))
 
     copies = in_copies(north, west, 60)
@@ -57,7 +71,7 @@ def test_planets_in_one_copy_never_meet():
 
 
 def test_only_so_many_copies_are_made():
-    orbits = random_orbits(FIELD, VIEWS, 60, (30, 500), np.random.default_rng(2))
+    orbits = random_orbits(FIELD, VIEWS, EQUAL, 60, (30, 500), np.random.default_rng(2))
     paths = FIELD.offsets(*orbits.seen_from(VIEWS))
 
     copies = in_copies(*paths, 3)
