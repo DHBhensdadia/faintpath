@@ -1,0 +1,151 @@
+from dataclasses import dataclass
+
+import numpy as np
+import pytest
+from artificial_sky import FIELD, SEARCHED, Sky
+
+from faintpath import trial as module
+from faintpath.exposure import Exposure
+from faintpath.fixedsky import FixedSky
+from faintpath.limits import COLOURS, HALF, MOST, Limits, light_of_a_unit
+from faintpath.motion import Viewpoints
+from faintpath.orbit_search import OrbitSearch
+from faintpath.planting import Places, plant
+from faintpath.stack import STEP
+from faintpath.trial import Trial
+
+pytestmark = pytest.mark.usefixtures("artificial")
+
+SKY = Sky.random(50, brightest=10)
+LEVEL = 6.5
+DISTANCES = 80, 500
+
+
+@dataclass(frozen=True)
+class Visit:
+    """The searched visit of the artificial sky."""
+
+    fixed: FixedSky
+    images: list[Exposure]
+
+    def measure(self, count: int = 30, parts: int = 1, processes: int = 1) -> tuple[Trial, Limits]:
+        """Return the planets and their limits. The images may be added in several parts."""
+        trial = Trial(FIELD, Viewpoints.of(self.images), DISTANCES, count, parts)
+        order, maps = [], []
+        for k in range(parts):
+            own = self.images[k::parts]
+            maps.append(self.fixed.for_search(own))
+            trial.add(self.fixed, own, *maps[-1])
+            order += own
+        light, weight = (np.concatenate(one) for one in zip(*maps, strict=True))
+        search = OrbitSearch(FIELD, STEP, *DISTANCES, processes)
+        rest = Viewpoints.of(order), np.ones(len(order), int)
+        noise = search(light, weight, *rest).noise
+        return trial, trial.measure(search, light, weight, *rest, noise, LEVEL)
+
+    def finds(self, trial: Trial, planet: int, colour: int, units: float) -> bool:
+        """Return whether the complete search finds a planet that is alone in the images."""
+        views, detectors = Viewpoints.of(self.images), np.ones(len(self.images), int)
+        ra, dec = trial.orbits.seen_from(views)
+        places = [Places.of(e, ra[:, k], dec[:, k]) for k, e in enumerate(self.images)]
+        light = np.zeros(ra.T.shape)
+        light[:, planet] = units * light_of_a_unit(places, trial.distance)[colour, :, planet]
+        maps = self.fixed.for_search(plant(self.images, places, list(light)))
+        found = OrbitSearch(FIELD, STEP, *DISTANCES)(*maps, views, detectors)
+        place = found.visit.of(trial.orbits)[planet, :2]
+        near = np.hypot(*(found.bodies[:, :2] - place).T) < module.SAME
+        return bool(np.any(found.signal[near] > LEVEL))
+
+
+@pytest.fixture(scope="module")
+def visit(request: pytest.FixtureRequest) -> Visit:
+    """Return the images and what is known about the fixed sky."""
+    request.getfixturevalue("artificial")
+    pieces = SKY.images()
+    images = [piece.exposure for piece in pieces if piece.exposure.name in SEARCHED]
+    return Visit(FixedSky.fit(FIELD, pieces, SEARCHED, SKY.stars()), images)
+
+
+@pytest.fixture(scope="module")
+def usual(visit: Visit) -> tuple[Trial, Limits]:
+    """Return the limits of this visit."""
+    return visit.measure()
+
+
+def test_the_complete_search_agrees(usual: tuple[Trial, Limits]):
+    trial, limits = usual
+
+    assert len(limits.found) >= 4
+    assert np.mean(limits.predicted == limits.found) >= 0.8
+    assert limits.needed.shape == (len(COLOURS), len(trial.distance))
+    assert limits.magnitude(HALF)[0] > limits.magnitude(MOST)[0] > 0
+
+
+@pytest.mark.parametrize("colour", [0, COLOURS.index("methane-ice, brightest")])
+def test_each_planet_needs_just_this_light(visit: Visit, usual: tuple[Trial, Limits], colour: int):
+    trial, limits = usual
+    needed = limits.needed[colour, :8].tolist()
+
+    more = [visit.finds(trial, k, colour, 1.15 * light) for k, light in enumerate(needed)]
+    less = [visit.finds(trial, k, colour, 0.87 * light) for k, light in enumerate(needed)]
+
+    assert np.isfinite(needed).all()
+    assert sum(more) >= 7
+    assert sum(less) <= 1
+
+
+def test_the_first_guess_does_not_matter(
+    visit: Visit, usual: tuple[Trial, Limits], monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(module, "USUAL_LEVEL", 10.0)
+
+    _, other = visit.measure()
+
+    change = 2.5 * np.log10(other.needed[0] / usual[1].needed[0])
+    assert np.nanmedian(np.abs(change)) < 0.05
+
+
+def test_images_may_come_in_parts(visit: Visit, usual: tuple[Trial, Limits]):
+    trial, parts = visit.measure(parts=2)
+
+    same = min(len(trial.distance), len(usual[0].distance))
+    change = 2.5 * np.log10(parts.needed[0, :same] / usual[1].needed[0, :same])
+    assert np.nanmedian(np.abs(change)) < 0.05
+
+
+def test_several_processes_give_the_same_limits(visit: Visit, usual: tuple[Trial, Limits]):
+    _, limits = visit.measure(processes=2)
+
+    np.testing.assert_array_equal(limits.needed, usual[1].needed)
+    np.testing.assert_array_equal(limits.found, usual[1].found)
+
+
+def test_limits_need_planted_planets(visit: Visit):
+    views = Viewpoints.of(visit.images)
+    maps = visit.fixed.for_search(visit.images)
+
+    with pytest.raises(ValueError, match="not planted"):
+        Trial(FIELD, views, DISTANCES).measure(
+            OrbitSearch(FIELD, STEP), *maps, views, np.ones(8, int), 1, LEVEL
+        )
+
+
+def test_the_light_with_which_a_planet_is_just_found():
+    true = np.array([3.0, 0.02, 40, np.inf])
+
+    found = module._just_found(lambda light: light >= true, np.array([2.0, 2, np.nan, 5]), 0.16)
+
+    change = 2.5 * np.log10(found[:3] / true[:3])
+    assert np.all((change >= 0) & (change < module.EXACT))
+    assert found[3] == np.inf
+
+
+def test_every_place_belongs_to_the_nearest_planet():
+    paths = np.array([[[0.0, -9], [0, 9]], [[0, 9], [30, 9]]])
+
+    owner = module._nearest(paths, 21)
+
+    assert owner.shape == (2, 21, 21)
+    assert owner[0, 10].tolist() == [0] * 11 + [1] * 10
+    assert owner[1, 20, 10] == 1
+    assert owner[1, 0, 10] == 0

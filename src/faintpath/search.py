@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from faintpath.archive import ArchiveError
 from faintpath.chance import ALARM, LEAST, Chance, enough_searches, false_signals
 from faintpath.engine import Candidate
+from faintpath.limit_drawing import draw_limits
 from faintpath.motion import Viewpoints
 from faintpath.options import add_place, between, say
 from faintpath.orbit_search import MOST, Found, OrbitSearch, limit
@@ -22,6 +23,7 @@ from faintpath.stack import STEP
 from faintpath.study import LARGEST, NoStudyError, add_visit, studies
 from faintpath.subtraction import candidates
 from faintpath.tracks import Visit
+from faintpath.trial import PLANETS, Trial
 from faintpath.worlds import Seen, far_worlds
 
 NEAREST, FARTHEST = 30.0, 500.0
@@ -31,6 +33,8 @@ SAME = 15.0
 AROUND = 60.0
 """Size of the pictures of a candidate, from its middle to the border in arcseconds."""
 PROCESSES = 8
+FEWEST, MOST_PLANETS = 20, 2000
+"""Numbers of synthetic planets that make sense."""
 
 COLUMNS = (
     "signal",
@@ -66,7 +70,8 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         help="search a place for distant bodies that move",
         description="Subtract everything that does not move at a place, then add the images of one "
         "visit along all orbits that a distant body can have. Searches with the visit in another "
-        "order tell for each candidate how often chance alone looks like this.",
+        "order tell for each candidate how often chance alone looks like this. Synthetic planets, "
+        "added to the same images, show which planets would have been found.",
     )
     add_place(search, detectors=(1, 2, 3), largest=LARGEST)
     add_visit(search, "that is searched")
@@ -95,6 +100,37 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
     search.add_argument(
         "--save", type=Path, metavar="FILE", help="CSV file with all candidates, also weaker ones"
     )
+    search.add_argument(
+        "--planets",
+        type=count_of_planets,
+        metavar="NUMBER",
+        default=PLANETS,
+        help="synthetic planets that measure the limits of this search. More of them make the "
+        f"limits more certain, and 0 leaves the limits out (default: {PLANETS})",
+    )
+    search.add_argument(
+        "--limits",
+        type=drawing_or_table,
+        metavar="FILE",
+        help="the limits as a drawing (a name that ends with .svg) or as a table (.csv): the "
+        "smallest planets that would have been found at each distance",
+    )
+
+
+def count_of_planets(text: str) -> int:
+    """Read the number of synthetic planets."""
+    number = int(text)
+    if number != 0 and not FEWEST <= number <= MOST_PLANETS:
+        raise argparse.ArgumentTypeError(f"must be 0, or from {FEWEST} to {MOST_PLANETS}")
+    return number
+
+
+def drawing_or_table(text: str) -> Path:
+    """Read the name of a file whose ending tells what it shall contain."""
+    path = Path(text)
+    if path.suffix not in {".svg", ".csv"}:
+        raise argparse.ArgumentTypeError("the name must end with .svg or .csv")
+    return path
 
 
 def execute(options: argparse.Namespace) -> int:
@@ -103,12 +139,20 @@ def execute(options: argparse.Namespace) -> int:
     if nearest >= farthest:
         say("The first distance must be smaller than the second one.")
         return 2
-    searched, remains = [], []
+    searched, remains, trial = [], [], None
     try:
         for place in studies(options, every=options.all_images):
             remains.append([m.astype(np.float32) for m in place.sky.for_search(place.searched)])
             searched += place.searched
             say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
+            if options.planets:
+                if trial is None:
+                    views = Viewpoints.of(place.searched)
+                    trial = Trial(
+                        place.field, views, options.distances, options.planets, place.parts
+                    )
+                trial.add(place.sky, place.searched, *remains[-1])
+                say(f"synthetic planets added, {time.monotonic() - place.started:.0f} s")
     except NoStudyError as reason:
         return reason.code
     light, weight = (np.concatenate(maps) for maps in zip(*remains, strict=True))
@@ -155,6 +199,19 @@ def execute(options: argparse.Namespace) -> int:
         print(UNUSUAL_PLACE)
     if strong:
         print(LEGEND)
+    if trial is not None:
+        limits = trial.measure(search, light, weight, views, detectors, found.noise, chance.level())
+        say(f"limits measured, {time.monotonic() - started:.0f} s")
+        print(limits.text())
+        if options.limits:
+            if options.limits.suffix == ".csv":
+                limits.save(options.limits)
+            else:
+                middle = _sexagesimal(place.field.ra, place.field.dec)
+                title = f"What the search at {middle}, {place.when}, would have found"
+                drawing = draw_limits(title, limits, place.field.size)
+                options.limits.write_text(drawing, encoding="utf-8")
+            print(f"{options.limits}: the smallest planets that would have been found")
     if options.picture and strong:
         write_png(options.picture, pictures(light, weight, views, found, len(strong)), width=240)
         print(f"{options.picture}: added along the path (left), and without motion (right)")
