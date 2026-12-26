@@ -1,4 +1,4 @@
-"""Leave out the faint electronic copies of bright stars.
+"""Leave out the faint electronic copies of bright stars, and the trail beside them.
 
 A detector is read in 32 strips at the same time, and each strip is 64 columns wide. A little of the
 signal of a bright star also appears in the other strips, in the same row, and 32 rows away in its
@@ -7,6 +7,9 @@ own strip. NASA marks these places only if the copy can be seen in a single imag
 A weaker copy adds up over the images of a visit. The telescope turns slowly, so the copy creeps over
 the sky like a body at 300 to 430 AU, and it can reach 9 σ. This was measured in 79 visits: how far
 away copies are, how large they are, and down to which brightness of the star they matter.
+
+A bright star also leaves a short trail, 3 to 9 columns before it and one or two rows lower. There is
+nothing on the other side. In 190 visits it was behind 5 of the 18 false signals above 7 σ.
 """
 
 from collections.abc import Sequence
@@ -24,17 +27,19 @@ from faintpath.stars import DEPTHS, Stars, field_stars
 STRIP = 64
 """Columns of a strip."""
 COPIES = (
-    *((0, strips, 9.0) for strips in (-2, -1, 1, 2)),
-    *((0, strips, 8.0) for strips in (-4, -3, 3, 4)),
-    (-32, 0, 8.0),
-    (32, 0, 6.0),
+    *((0, STRIP * strips, 9.0, 1.5) for strips in (-2, -1, 1, 2)),
+    *((0, STRIP * strips, 8.0, 1.5) for strips in (-4, -3, 3, 4)),
+    (-32, 0, 8.0, 1.5),
+    (32, 0, 6.0, 1.5),
+    (-1.5, -6.5, 10.0, 3.0),
 )
-"""Where copies are, in rows and strips from the star, and the infrared magnitude of the faintest star
-that needs it. The copy in higher rows is negative. It cannot look like a body, and without these
-pixels a real one there would be lost, so only the worst ones are left out."""
-SMALLEST, GROWTH = 1.5, 0.6
-"""Radius in pixels of the copy of a star of magnitude 9, and how much larger it is for each magnitude
-that a star is brighter. The brightest stars flood their surroundings, and so do their copies."""
+"""Where copies are, in rows and columns from the star, the infrared magnitude of the faintest star
+that needs it, and the radius in pixels for a star of magnitude 9. The copy in higher rows is
+negative. It cannot look like a body, and without these pixels a real one there would be lost, so only
+the worst ones are left out. The last one is the trail."""
+GROWTH = 0.6
+"""How much larger the radius is for each magnitude that a star is brighter. The brightest stars flood
+their surroundings, and so do their copies."""
 INFRARED = {
     1: (-0.01883, 1.394, -0.07893),
     2: (-0.1621, 1.968, -0.1328),
@@ -92,10 +97,10 @@ def _copies(
     """Return which pixels show a copy of stars at these places of the detector."""
     height, width = exposure.image.shape
     rows, columns = np.arange(height)[:, None], np.arange(width)
-    radii = SMALLEST + GROWTH * (COPIES[0][2] - magnitudes)
     shown = np.zeros((height, width), bool)
-    for away, strips, faintest in COPIES:
-        middles = places + np.array([away - exposure.row, STRIP * strips - exposure.column])
+    for up, right, faintest, smallest in COPIES:
+        radii = smallest + GROWTH * (9 - magnitudes)
+        middles = places + np.array([up - exposure.row, right - exposure.column])
         beside = np.maximum(-middles, middles - np.array([height, width])).max(axis=-1)
         for k in np.flatnonzero((magnitudes < faintest) & (beside < radii)).tolist():
             row, column = middles[k]
