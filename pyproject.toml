@@ -152,6 +152,7 @@ source_modules = [
     "faintpath.orbits",
     "faintpath.pictures",
     "faintpath.reader",
+    "faintpath.reflection",
     "faintpath.reorder",
     "faintpath.shapes",
     "faintpath.spectra",
