@@ -47,12 +47,12 @@ This engine explains all images of a field with a sky in which nothing moves, an
 
 | Field | Half found, any orbit | Better than the baseline by | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|---|
-| few-stars-near | 20.23 (+0.02 −0.03) | 0.81 (+0.02 −0.05) | 20.22 (+0.02 −0.03) | 81 % | none |
+| few-stars-near | 20.23 (+0.02 −0.04) | 0.81 (+0.02 −0.06) | 20.22 (+0.02 −0.04) | 81 % | none |
 | few-stars-far | 20.51 (+0.04 −0.02) | 1.17 ± 0.06 | 20.55 (+0.03 −0.02) | 85 % | none |
-| medium-stars-near | 19.97 ± 0.02 | 1.84 (+0.05 −0.08) | 19.92 (+0.02 −0.03) | 76 % | none |
-| medium-stars-far | 20.43 ± 0.02 | 1.11 ± 0.05 | 20.43 ± 0.02 | 83 % | none |
-| many-stars-near | 19.88 (+0.03 −0.02) | 1.24 (+0.04 −0.03) | 19.86 (+0.03 −0.02) | 75 % | none |
-| many-stars-far | 19.53 (+0.02 −0.03) | the baseline never finds half | 19.54 ± 0.03 | 69 % | none |
+| medium-stars-near | 19.96 ± 0.02 | 1.83 (+0.05 −0.07) | 19.92 ± 0.02 | 75 % | none |
+| medium-stars-far | 20.43 (+0.02 −0.03) | 1.12 (+0.05 −0.06) | 20.43 ± 0.02 | 83 % | none |
+| many-stars-near | 19.87 (+0.03 −0.02) | 1.24 (+0.04 −0.03) | 19.85 ± 0.02 | 74 % | none |
+| many-stars-far | 19.53 (+0.02 −0.03) | the baseline never finds half | 19.52 ± 0.03 | 69 % | none |
 
 The dwarf planet Eris is found with 18.8σ, 0.3″ from its true place.
 
@@ -72,9 +72,9 @@ The first column would be 1.00 σ for pure noise. It is measured in single image
 What the scores say:
 
 - **All possible orbits are searched.** Any orbit and near-circular orbits give the same depth, also far from the ecliptic, where one visit lasts 40 to 45 days.
-- **Bright planets are not lost.** Of 9,204 planets brighter than magnitude 17.5, 9,192 are found.
+- **Bright planets are not lost.** Of 9,204 planets brighter than magnitude 17.5, 9,183 are found.
 - **No false candidate is left.** The version of 25 December had two, and it was too optimistic about chance: its empty searches mixed the times of all images, and that destroys errors that stay for days. With the empty searches of today both would have been below the level.
-- **The level is honest now, and the depth is the same or better.** With the empty searches of today, the version of 25 December finds half of the planets at 20.23, 20.23, 19.94, 20.39, 19.90 and 19.54 (fields in the order of the table). In *few-stars-far* it would need 8.9σ instead of 6.4σ. Two causes of false signals are gone since then: electronic copies of bright stars, and noise that was stated too low at difficult places.
+- **The level is honest now, and the depth is the same or better.** With the empty searches of today, the version of 25 December finds half of the planets at 20.23, 20.23, 19.94, 20.39, 19.90 and 19.54 (fields in the order of the table). In *few-stars-far* it would need 8.9σ instead of 6.4σ. Three causes of false signals are gone since then: electronic copies of bright stars, the short trail beside them, and noise that was stated too low at difficult places. Leaving out the trail costs 0.01 mag at most.
 - **Single images still contain events that are not noise**, many of them probably cosmic rays: 0.1 to 21 of 10,000 places are beyond 5σ. At least 88 % of them appear in one image only. Because one image adds at most 4σ, only 1 of about 181,000 places remains beyond 5σ when the visit is added up.
 - The surroundings of bright stars stay the weakest point. The 181,000 places above leave out 30″ around stars brighter than magnitude 12. Of 2,211 such places 2 are beyond 5σ, both in *medium-stars-near*. The strongest is 8.3σ.
 
