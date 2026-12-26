@@ -78,22 +78,22 @@ def test_masses_that_exist():
 def test_limits_in_words():
     text = limits(0.1).text()
 
-    assert "Measured with 400 synthetic planets in these images:" in text
-    assert "\nhalf of all planets as bright as V 20.40 ± 0.01 would have been found" in text
-    assert "\nnine of ten of all planets as bright as V 20.2" in text
+    assert "measured with 400 synthetic planets:\n" in text
+    assert "\n- half of the planets with V 20.40 ± 0.01, and nine of ten with V 20.2" in text
     (row,) = [line for line in text.splitlines() if line.startswith("neptune")]
     assert row.split()[1] == "-"
     assert row.count(" AU") == 3
-    assert "again with 30 of these planets" in text
-    assert "20 should\nbe found and 10 missed: 28 had this result." in text
+    assert "0 AU" in row
+    assert "1 Earth mass  " in text
+    assert "again with 30 planets close to their limit. 20 should be\nfound and 10 missed" in text
+    assert "28 of 30 had this result." in text
     assert max(len(line) for line in text.splitlines()) <= 100
 
 
 def test_limits_where_hardly_anything_is_found():
     text = limits(never=300).text()
 
-    assert "not even half of all planets would have been found, however bright" in text
-    assert "not even nine of ten of all planets" in text
+    assert "half of the planets with no brightness at all, and nine of ten with no" in text
     assert "none" in text
 
 

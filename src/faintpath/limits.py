@@ -123,40 +123,45 @@ class Limits:
 
     def text(self) -> str:
         """Return the limits in words, and as a table."""
-        lines = [f"Measured with {len(self.distance)} synthetic planets in these images:"]
-        for share, words in ((HALF, "half"), (MOST, "nine of ten")):
-            limit, spread = self.magnitude(share)
-            certain = f" ± {spread:.2f}" if np.isfinite(spread) else ""
-            lines.append(
-                f"{words} of all planets as bright as V {limit:.2f}{certain} would have been found"
-                if np.isfinite(limit)
-                else f"not even {words} of all planets would have been found, however bright"
-            )
-        lines.append(
-            "(planets that reflect all colours equally). With the colours of known worlds,"
-        )
-        lines.append("nine of ten would have been found up to these distances, from the darkest to")
-        lines.append("the brightest planet:")
-        head = "".join(f"{f'{mass:g} Earth masses':>18s}" for mass in MASSES)
-        lines.append(f"{'':12s}{head}")
+        count = np.count_nonzero(~np.isnan(self.needed[0]))
+        half, most = (self._brightness(share) for share in (HALF, MOST))
+        masses = [f"{mass:g} Earth mass{'' if mass == 1 else 'es'}" for mass in MASSES]
+        lines = [
+            f"What this search would have found, measured with {count} synthetic planets:",
+            f"- half of the planets with {half}, and nine of ten with {most},",
+            "  if they reflect all colours equally",
+            "- nine of ten planets with the colours of known worlds, up to these distances",
+            "  (from the darkest to the brightest planet):",
+            f"{'':12s}" + "".join(f"{mass:>18s}" for mass in masses),
+        ]
         for name, kind in KINDS.items():
             cells = [self._cell(self.reaches(kind, mass, MOST)) for mass in MASSES]
             lines.append(f"{name:12s}" + "".join(f"{cell:>18s}" for cell in cells))
         right = np.count_nonzero(self.predicted == self.found)
-        seen = np.count_nonzero(self.predicted)
+        seen, every = np.count_nonzero(self.predicted), len(self.found)
         lines.append(
-            f"The complete search ran again with {len(self.found)} of these planets close to their "
-            f"limit. {seen} should\nbe found and {len(self.found) - seen} missed: {right} had this "
-            f"result."
+            f"Check: the complete search ran again with {every} planets close to their limit. {seen} "
+            f"should be"
         )
+        lines.append(f"found and {every - seen} missed. {right} of {every} had this result.")
         return "\n".join(lines)
+
+    def _brightness(self, share: float) -> str:
+        """Return the magnitude up to which a share of the planets is found, as text."""
+        limit, spread = self.magnitude(share)
+        if not np.isfinite(limit):
+            return "no brightness at all"
+        return f"V {limit:.2f}" + (f" ± {spread:.2f}" if np.isfinite(spread) else "")
 
     def _cell(self, reach: tuple[float, float] | None) -> str:
         """Return the distances of the darkest and the brightest planet as text."""
         if reach is None:
             return "-"
-        end = self.searched[1]
-        names = ["none" if np.isnan(d) else f"{'>' * (d >= end)}{d:.0f}" for d in reach]
+        # More than two digits would say more than we know.
+        names = [
+            "none" if np.isnan(d) else f"{'>' * (d >= self.searched[1])}{float(f'{d:.2g}'):.0f}"
+            for d in reach
+        ]
         return names[0] + (" AU" if names[0] == names[1] else f" to {names[1]} AU")
 
     def save(self, path: Path) -> None:

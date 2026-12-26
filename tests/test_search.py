@@ -115,10 +115,10 @@ def test_every_search_ends_with_its_limits(
 
     told = capsys.readouterr()
     assert "No candidate." in told.out
-    assert re.search(r"Measured with \d+ synthetic planets", told.out)
-    assert re.search(r"half of all planets as bright as V \d\d\.\d\d ± 0\.\d\d", told.out)
+    assert re.search(r"measured with \d+ synthetic planets", told.out)
+    assert re.search(r"half of the planets with V \d\d\.\d\d ± 0\.\d\d", told.out)
     assert re.search(r"methane-ice .* AU", told.out)
-    assert "The complete search ran again" in told.out
+    assert "the complete search ran again" in told.out
     assert "limits measured" in told.err
     assert file.read_text().startswith("kind,planet,share_found,distance_au,radius_earth")
 
@@ -152,7 +152,7 @@ def test_limits_of_all_images_in_groups(
 
     told = capsys.readouterr()
     assert told.err.count("synthetic planets added") == 2
-    assert "Measured with" in told.out
+    assert "What this search would have found" in told.out
 
 
 def test_an_unusual_place_is_called_unusual(
