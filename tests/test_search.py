@@ -3,6 +3,7 @@ import re
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -16,6 +17,7 @@ from faintpath.chance import Chance
 from faintpath.cli import main
 from faintpath.engine import Candidate
 from faintpath.square import SquareField
+from faintpath.trial import Trial
 from faintpath.worlds import Seen
 
 pytestmark = pytest.mark.usefixtures("artificial")
@@ -280,3 +282,22 @@ def test_no_limits_are_stated_from_a_few_planets(
     assert "Its limits are not known. Only " in text
     assert "What this search would have found" not in text
     assert not file.exists()
+
+
+def test_planets_are_drawn_with_the_weights_of_the_search(archive, monkeypatch: pytest.MonkeyPatch):
+    same = []
+
+    class Watched(Trial):
+        def __init__(self, field: Any, views: Any, weights: np.ndarray, *others: Any) -> None:
+            super().__init__(field, views, weights, *others)
+            self.weights = weights
+
+        def add(self, sky: Any, exposures: Any, light: np.ndarray, weight: np.ndarray) -> None:
+            same.append(np.allclose(self.weights, weight.sum(axis=(1, 2))))
+            super().add(sky, exposures, light, weight)
+
+    monkeypatch.setattr(module, "Trial", Watched)
+    archive(SKY.images())
+
+    assert main([*MEASURE, "--planets", "20"]) == 0
+    assert same == [True]
