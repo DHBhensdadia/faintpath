@@ -76,7 +76,11 @@ class Limits:
         samples = np.random.default_rng(0).choice(needed, (REPEATS, len(needed)))
         many = np.quantile(samples, share, axis=1, method="higher")
         low, high = np.quantile(many, [0.16, 0.84], method="higher")
-        spread = 2.5 * np.log10(high / low) / 2 if np.isfinite(high) else np.nan
+        spread = np.nan
+        if np.isfinite(high):
+            # Single planets make the limits of the samples jump, and one measure alone is too small.
+            usual = np.std(np.log10(many[np.isfinite(many)]))
+            spread = 2.5 * max(np.log10(high / low) / 2, usual)
         limit = np.quantile(needed, share, method="higher")
         return float(AB_ZERO - 2.5 * np.log10(limit)), float(spread)
 

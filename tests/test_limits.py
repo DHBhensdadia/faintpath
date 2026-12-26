@@ -64,6 +64,22 @@ def test_the_brightness_of_the_faintest_planets():
     assert spread == pytest.approx(1.2533 * 0.3 / np.sqrt(400), rel=0.35)
 
 
+def test_the_uncertainty_holds_for_other_planets():
+    all_planets = limits(0.3)
+    truth = 23.9 - 2.5 * np.log10(25)
+    rng = np.random.default_rng(8)
+    nothing = np.zeros(0, bool)
+    inside = 0
+    for _ in range(300):
+        needed = 25 * 10 ** (0.4 * rng.normal(0, 0.3, (1, 100)))
+        few = Limits(DISTANCE[:100], PLACES[:100], needed, (30, 500), nothing, nothing)
+        limit, spread = few.magnitude(HALF)
+        inside += abs(limit - truth) < spread
+
+    assert 0.62 < inside / 300 < 0.76
+    assert all_planets.magnitude(HALF)[1] < 0.03
+
+
 def test_planets_that_are_never_found_count():
     some, spread = limits(0.3, never=100).magnitude(HALF)
     assert some == pytest.approx(23.9 - 2.5 * np.log10(25) - 0.43 * 0.3, abs=0.06)
