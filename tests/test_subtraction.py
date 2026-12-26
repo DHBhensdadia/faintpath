@@ -76,6 +76,27 @@ def test_a_world_is_also_found_if_it_is_planted_later():
     assert again[0] == first
 
 
+def test_images_with_too_few_usable_pixels_are_left_out(monkeypatch: pytest.MonkeyPatch):
+    searched, others = split(moving(SKY.images(), path, 0.15))
+    bad = {searched[2].name, others[3].name}
+    glow = {piece.exposure.name: piece.glow for piece in SKY.images()}
+
+    def known(exposure: Exposure) -> np.ndarray:
+        if exposure.name in bad:
+            raise ValueError(f"too few pixels of {exposure.name} are usable")
+        return glow[exposure.name]
+
+    monkeypatch.setattr("faintpath.subtraction.sky_glow", known)
+
+    search = Subtraction().prepare(FIELD, searched, others)
+    _, weight = search.sky.for_search(searched)
+    first = search(searched)[0]
+
+    assert [k for k, one in enumerate(weight) if not one.any()] == [2]
+    assert separation(first, *path(first.mjd)) < 6
+    assert first.signal > 7
+
+
 def test_the_engine_can_be_tested_in_the_bench():
     assert ENGINES["fixed-sky"]() == Subtraction()
     assert Subtraction().name == "fixed-sky"
