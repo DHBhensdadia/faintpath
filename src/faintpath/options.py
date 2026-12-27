@@ -6,7 +6,8 @@ from collections.abc import Callable
 
 from astropy.time import Time
 
-from faintpath.archive import DETECTORS, ImageEntry, find_images
+from faintpath.archive import DETECTORS, ImageEntry
+from faintpath.index_update import find_images
 from faintpath.square import SquareField
 
 
@@ -40,7 +41,10 @@ def find(options: argparse.Namespace) -> tuple[SquareField, list[ImageEntry]]:
     """Return the field that was asked for, and the images that show it."""
     field = SquareField(options.ra, options.dec, options.size * 60)
     last = None if options.last is None else options.last + 1  # to the end of that day
-    return field, find_images(field, detectors=options.detectors, first=options.first, last=last)
+    entries = find_images(
+        field, detectors=options.detectors, first=options.first, last=last, say=say
+    )
+    return field, entries
 
 
 def between(low: float, high: float) -> Callable[[str], float]:

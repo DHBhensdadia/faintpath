@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 import numpy as np
 import pytest
@@ -225,10 +226,44 @@ class Archive:
     """What goes wrong in a request, by its path and number."""
     requests: list[str] = field(default_factory=list)
     sent: int = 0
+    page: int = 4
+    """Most names in one answer when somebody asks for a list of the cloud copy."""
+
+    def listing(self, query: str) -> bytes:
+        """Return a part of the list of files, like the cloud copy."""
+        wanted = {key: value[0] for key, value in parse_qs(query).items()}
+        prefix, delimiter = wanted.get("prefix", ""), wanted.get("delimiter")
+        found = {}
+        for path, data in sorted(self.files.items()):
+            name = path.removeprefix("/cloud/")
+            if name == path or not name.startswith(prefix):
+                continue
+            inner, cut, _ = name.removeprefix(prefix).partition(delimiter or "\n")
+            if cut:
+                folder = f"{prefix}{inner}{delimiter}"
+                found[folder] = f"<CommonPrefixes><Prefix>{folder}</Prefix></CommonPrefixes>"
+            else:
+                code = f"<ETag>&quot;{fingerprint_of(data)}&quot;</ETag>"
+                found[name] = (
+                    f"<Contents><Key>{name}</Key>{code}<Size>{len(data)}</Size></Contents>"
+                )
+        first = int(wanted.get("continuation-token", 0))
+        part = list(found.values())[first : first + self.page]
+        more = first + self.page < len(found)
+        token = f"<NextContinuationToken>{first + self.page}</NextContinuationToken>" * more
+        return (
+            f"<ListBucketResult><Prefix>{prefix}</Prefix>{token}<KeyCount>{len(part)}</KeyCount>"
+            f"<IsTruncated>{str(more).lower()}</IsTruncated>{''.join(part)}</ListBucketResult>"
+        ).encode()
 
     def put(self, name: str, data: bytes) -> None:
         """Store a file in both copies."""
         self.files[f"/cloud/{name}"] = self.files[f"/nasa/{name}"] = data
+
+
+def fingerprint_of(data: bytes) -> str:
+    """Return the version of a file, as the cloud copy names it."""
+    return hashlib.md5(data, usedforsecurity=False).hexdigest()
 
 
 class Answers(BaseHTTPRequestHandler):
@@ -241,14 +276,19 @@ class Answers(BaseHTTPRequestHandler):
         archive = self.archive
         archive.requests.append(self.path)
         fault = archive.fault(self.path, len(archive.requests))
-        data = archive.files.get(self.path) or archive.files.get(self.path.partition("?")[0])
+        path, _, query = self.path.partition("?")
+        data = archive.files.get(self.path) or archive.files.get(path)
+        if path == "/cloud/":
+            data = archive.listing(query)
+            if fault == "forgets one":
+                data = re.sub(b"<Contents>.*?</Contents>", b"", data, count=1)
         if fault == "drop":
             self.close_connection = True
             return
         if fault.isdigit() or data is None:
             self.reply(int(fault or 404), b"an explanation")
             return
-        code = hashlib.md5(data, usedforsecurity=False).hexdigest()
+        code = fingerprint_of(data)
         if "exchanged" in fault:
             code = "another"
         if (
@@ -293,6 +333,8 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
     for module in ("reader", "calibration"):
         monkeypatch.setattr(f"faintpath.{module}.CLOUD_COPY", f"{here.address}/cloud/")
         monkeypatch.setattr(f"faintpath.{module}.NASA_SERVER", f"{here.address}/nasa/")
+    monkeypatch.setattr("faintpath.index_update.CLOUD_COPY", f"{here.address}/cloud/")
+    monkeypatch.setattr("faintpath.index_update.PUBLISHED", f"{here.address}/images.fits.gz")
     monkeypatch.setattr("faintpath.worlds.NAMES", f"{here.address}/names")
     monkeypatch.setattr("faintpath.worlds.HORIZONS", f"{here.address}/horizons")
     monkeypatch.setattr("faintpath.worlds.SMALL_BODIES", f"{here.address}/bodies")

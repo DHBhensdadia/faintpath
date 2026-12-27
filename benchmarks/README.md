@@ -146,3 +146,14 @@ uv run python benchmarks/star_shapes.py finish
 ```
 
 The names of the standard stars are in the file. None of the places used for learning is a test field.
+
+## Images and detectors
+
+Two more programs measure the [list of all images](../README.md#the-list-of-all-images):
+
+```bash
+uv run python benchmarks/focal_plane.py test --exposures 500 --seed 12
+uv run python benchmarks/image_search.py --places 1000 --seed 2026
+```
+
+`focal_plane.py` compares the map of the detectors with the sky maps that NASA stores in the images. With `make` it measures the map again and stores it in `src/faintpath/focal_plane.npz`. `image_search.py` compares the list with NASA's image search. If only one of them has an image, the sky map in the image decides who is right.

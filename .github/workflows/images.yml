@@ -1,0 +1,57 @@
+name: List of images
+
+# NASA adds new images on Tuesdays or Wednesdays. This compares our list with NASA's archive every
+# Thursday and publishes it as a file of the release "images", where every user fetches it.
+# If anything is wrong, the job fails at the end, and GitHub sends a message.
+on:
+  schedule:
+    - cron: "23 9 * * 4"
+  workflow_dispatch:
+    inputs:
+      allow_loss:
+        description: Accept that many images have disappeared from the archive
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: images
+
+env:
+  UV_LOCKED: "1"
+  UV_PYTHON: "3.14"
+  FAINTPATH_DATA: ${{ github.workspace }}/data
+
+jobs:
+  update:
+    name: Compare with NASA's archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: write # to replace the file of the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Bring the list up to date
+        id: update
+        env:
+          LOSS: ${{ inputs.allow_loss && '--allow-loss' || '' }}
+        run: |
+          code=0
+          uv run faintpath index update --from-nasa $LOSS || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          test "$code" = 0 || test "$code" = 3
+      - name: Compare it with NASA's image search
+        run: uv run python benchmarks/image_search.py --places 100 --seed "$GITHUB_RUN_NUMBER"
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload images data/images.fits.gz --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Fail if somebody should look at something
+        if: steps.update.outputs.code != '0'
+        run: exit 1

@@ -3,6 +3,7 @@
 import argparse
 import time
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -134,6 +135,7 @@ def to_fits(images: FieldImages, *, wavelengths: bool = False) -> fits.HDUList:
     """Return a FITS file with a list of all pieces, and three or five layers for each of them."""
     first = fits.PrimaryHDU()
     first.header["ORIGIN"] = "faintpath"
+    first.header["DATE"] = datetime.now(UTC).isoformat(timespec="seconds")[:19]
     first.header["RA"] = images.field.ra, "[deg] centre of the field"
     first.header["DEC"] = images.field.dec, "[deg] centre of the field"
     first.header["SIZE"] = images.field.size, "[arcsec] side length of the field"
@@ -148,6 +150,7 @@ def _list(pieces: Sequence[Piece]) -> fits.BinTableHDU:
     columns = [
         fits.Column("NUMBER", "J", array=np.arange(1, len(pieces) + 1)),
         fits.Column("NAME", "A160", array=[p.exposure.name for p in pieces]),
+        fits.Column("VERSION", "A48", array=[p.exposure.version.strip('"') for p in pieces]),
         fits.Column("DETECTOR", "J", array=[p.exposure.detector for p in pieces]),
         fits.Column("MJD", "D", unit="d", array=[p.exposure.mjd for p in pieces]),
         fits.Column("WAVELENGTH", "E", unit="um", array=middle),

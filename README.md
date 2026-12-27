@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Version 0.1 is a science engine for the command line. It finds Pluto, Eris, Makemake and Haumea without any hint, and every search says which planets it would have found. A web application follows later.
 
-Six things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
+Seven things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
 
 ## Install
 
@@ -73,6 +73,28 @@ Some things differ from what you might expect:
 - **Pixels with the flag `OUTLIER` are kept.** It marks what is brighter than its surroundings and not a known star, and faint moving objects are exactly that. Without these pixels, 73 % of the light of Eris would be left, 67 % of Makemake and 55 % of Haumea. With our rule it is more than 99 %.
 - **The glow of the sky is removed with a smooth curve along the wavelength**, because every row of a detector sees another one. What remains is typically 0.08 of the noise of a pixel, also in the light of helium in the upper atmosphere. Few images have more than 0.3, and the column `UNEVEN` of the table `LIST` gives the value of every image.
 - **Exact wavelengths come from the calibration of the detectors.** The table inside the images is made for display and is wrong by up to a third of a band width at some edges.
+
+### The list of all images
+
+All commands find their images in a list on your computer. It has 14 MB, is fetched when it is needed, and is renewed every week. So the answer above takes less than two seconds and needs no internet.
+
+```console
+$ faintpath index
+1,778,547 images of 298,503 exposures
+compared with NASA's archive on 2026-12-27 at 04:00 UTC
+dr1: 1,179,406 images, 2025-04-24 to 2026-05-14
+qr3: 599,141 images, 2026-05-14 to 2026-11-23
+```
+
+The list holds only the direction, the turn and the time of each exposure. [One map of the six detectors](benchmarks/focal_plane.py), measured from 500 exposures, tells which pixel of which image shows a place. In 2,987 other images it is typically 0.09 pixels off, and for 99 % of them less than 0.42 pixels at every edge. This is more exact than NASA's image search, which takes the edges of an image for straight lines. In truth they are curved by up to eight pixels. At 1,000 random places both name the same 512,886 images. In 2,843 cases, all within 8.1 pixels of an edge, only one of them has the image, and the sky map in the image itself agrees with our list in 98.7 % of these.
+
+NASA sometimes replaces images by better ones, under the same name. Has that happened since you stored a file?
+
+```bash
+faintpath index check field.fits
+```
+
+A [program on GitHub](.github/workflows/images.yml) compares the list with NASA's archive every Thursday, and with NASA's search at 100 random places. `faintpath index update --from-nasa` does the same comparison on your computer. If there is no list, NASA's search is used.
 
 ### How exact are the positions?
 
@@ -278,7 +300,7 @@ What the limits do not tell: the own heat of a planet is left out, and a planet 
 
 ### Stored files
 
-Stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
+The list of images, stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## How bright would a planet look?
 
