@@ -351,6 +351,100 @@ def test_a_bright_planet_that_creeps_is_still_a_candidate(days: float, distance:
     assert away(found, slow)[0] < 1
 
 
+def beside_hidden_stars(rng: np.random.Generator, place: np.ndarray) -> np.ndarray:
+    """Return a weight with five hidden stars around a place, a little different in each image."""
+    steps = STEP * (np.arange(SIDE) - SIDE // 2)
+    weight = WEIGHT
+    for _ in range(5):
+        far, angle = rng.uniform(6, 25), rng.uniform(0, 2 * np.pi)
+        north, west = place + far * np.array([np.cos(angle), np.sin(angle)])
+        size = rng.uniform(3, 9, IMAGES)[:, None, None]
+        away = (steps[:, None] - north) ** 2 + (steps - west) ** 2
+        weight = weight * (1 - 0.98 * np.exp(-away / (2 * size**2)))
+    return weight
+
+
+def searched(
+    days: float, weight: np.ndarray, bodies: list[tuple[np.ndarray, np.ndarray]]
+) -> module.Found:
+    """Search images in which bodies have a certain number of σ, where nothing is hidden."""
+    moments = short(days)
+    visit = Visit(FIELD, moments, weight.sum(axis=(1, 2)))
+    images = EMPTY + sum(
+        strength[:, None, None] * (add(EMPTY, body, 1, visit) - EMPTY) for body, strength in bodies
+    ) * np.sqrt(weight / WEIGHT)
+    return SEARCH(light(images, weight), weight, moments, DETECTORS)
+
+
+def flickering(rng: np.random.Generator, strength: float) -> np.ndarray:
+    """Return the strength of a star with a strong colour that changes from image to image."""
+    colours = rng.lognormal(0, 1, 3)[DETECTORS - 1]
+    return strength * colours * rng.lognormal(0, 1, IMAGES)
+
+
+# Each of these passed as a candidate with up to 20 σ when one part of the check was missing.
+@pytest.mark.parametrize(
+    ("days", "strength", "seed"), [(3, 20, 38), (3, 20, 119), (3, 6, 160), (8, 20, 287)]
+)
+def test_a_star_that_flickers_is_no_candidate(days: float, strength: float, seed: int):
+    rng = np.random.default_rng([seed, 2])
+    place = rng.uniform(-60, 60, 2)
+    weight = beside_hidden_stars(rng, place)
+    star = np.array([*place, 0, 0, 1e-9])
+
+    found = searched(days, weight, [(star, flickering(rng, strength))])
+    assert found.signal.max(initial=0) < 7
+
+
+@pytest.mark.parametrize(
+    ("days", "strength", "seed"), [(3, 20, 4), (3, 6, 16), (8, 20, 15), (24, 20, 199)]
+)
+def test_two_stars_that_flicker_are_no_candidate(days: float, strength: float, seed: int):
+    rng = np.random.default_rng([seed, 3])
+    place = rng.uniform(-60, 60, 2)
+    weight = beside_hidden_stars(rng, place)
+    angle, far = rng.uniform(0, 6.3), rng.uniform(8, 25)
+    other = place + far * np.array([np.cos(angle), np.sin(angle)])
+    stars = [
+        (np.array([*here, 0, 0, 1e-9]), flickering(rng, bright))
+        for here, bright in ((place, strength), (other, 0.4 * strength))
+    ]
+
+    assert searched(days, weight, stars).signal.max(initial=0) < 7
+
+
+@pytest.mark.parametrize(
+    ("days", "strength", "seed"), [(3, 6, 47), (3, 6, 81), (3, 6, 97), (3, 20, 49), (8, 6, 1)]
+)
+def test_a_slow_planet_beside_hidden_stars_is_a_candidate(days: float, strength: float, seed: int):
+    rng = np.random.default_rng([seed, 1])
+    place = rng.uniform(-60, 60, 2)
+    weight = beside_hidden_stars(rng, place)
+    colours = rng.lognormal(0, 0.4, 3)[DETECTORS - 1]
+    close = 1 / rng.uniform(100, 480)
+    fastest = Visit(FIELD, short(days), weight.sum(axis=(1, 2))).fastest(np.array([close]))[0]
+    planet = np.array([*place, *(rng.uniform(-0.5, 0.5, 2) * fastest), close])
+
+    found = searched(days, weight, [(planet, strength * colours)])
+    assert found.signal[0] > 7
+    assert np.hypot(*(found.bodies[0, :2] - place)) < 5
+
+
+def test_the_scatter_counts_what_one_brightness_in_each_detector_does_not_explain():
+    weight = np.array([4.0, 4, 1, 1, 1, 9, 1e-9])
+    detectors = np.array([1, 1, 2, 2, 2, 3, 3])
+    light = weight * np.array([5, 5, 2, 2, 2, -1, 1e12])
+
+    assert module.scatter(light, weight, detectors) == 0
+    different = light + np.array([2, -2, 0, 3, -3, 0, 0])
+    # (1 + 1 + 9 + 9) σ², and an orbit explains more than these few images can tell.
+    assert module.scatter(different, weight, detectors) == pytest.approx(np.sqrt(20))
+    many = np.random.default_rng(1).normal(size=3000)
+    assert module.scatter(many, np.ones(3000), np.repeat([1, 2, 3], 1000)) == pytest.approx(
+        1, abs=0.05
+    )
+
+
 @pytest.mark.parametrize("strength", [4, 8])
 def test_what_stands_still_in_one_detector_is_no_candidate(
     monkeypatch: pytest.MonkeyPatch, strength: float

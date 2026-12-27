@@ -60,6 +60,8 @@ STILL = 3.5
 ALIKE = 0.8
 """A bright candidate is compared exactly with something that stands still and has this share of its
 signal."""
+NUMBERS = 5
+"""An orbit has this many numbers."""
 WIDTH = 2.9
 """Two places see the same noise as if their signal was a bell curve with this width in arcseconds."""
 EDGE = 50.0
@@ -494,7 +496,7 @@ class OrbitSearch:
         order = order[usual.needs_motion(signal[order], bodies[order], kinds, noise)]
         signal[order] = usual.apart(bodies[order])
         order = order[signal[order] > LOWEST]
-        order = order[self._moving(ground, signal[order], bodies[order], noise)]
+        order = order[self._moving(ground, signal[order], bodies[order], orbits, noise)]
         order = order[np.argsort(-signal[order])]
         signal, bodies = signal[order] / noise, bodies[order]
         unsure = usual.unsure(bodies, signal)
@@ -539,6 +541,7 @@ class OrbitSearch:
         ground: Callable[[float], tuple[Ground, NDArray[np.intp]]],
         signal: Table,
         bodies: Table,
+        orbits: Table,
         noise: float,
     ) -> NDArray[np.bool_]:
         """Return which signals come from something that moves, if they are bright.
@@ -551,7 +554,7 @@ class OrbitSearch:
         for number in np.flatnonzero(signal > STRONG * noise):
             place = ground(MOST)[0].fixed(bodies[number])
             if place is not None:
-                moving[number] = self._leaves(ground, bodies[number], place, noise)
+                moving[number] = self._leaves(ground, bodies[number], place, orbits, noise)
         return moving
 
     def _leaves(
@@ -559,19 +562,33 @@ class OrbitSearch:
         ground: Callable[[float], tuple[Ground, NDArray[np.intp]]],
         body: Table,
         place: Table,
+        orbits: Table,
         noise: float,
     ) -> bool:
-        """Return whether a body explains its light better than something that stays at a place."""
+        """Return whether a body explains its light better than something that stays at a place.
+
+        Each detector tells how bright both are. A star that changes does not fit to one brightness,
+        and then an orbit that is far from it in its faint images looks a little better. So what the
+        motion explains counts in units of what remains unexplained.
+        """
         most, before = MOST, 0.0
         still, place = ground(most)[0].fixed_signal(place)
         while still > MORE * before:
             most, before = BRIGHTER * most, still
             still, place = ground(most)[0].fixed_signal(place)
-        # The orbit is not the best one yet if the place is not exact with the usual limit.
-        maps, _ = ground(most)
-        starts = np.array([body, [*place, *body[2:]]])
-        tops = maps.climb(starts, (1 / self.farthest, 1 / self.nearest))
-        return bool(maps.measure(tops)[0].max() ** 2 > still**2 + (MOVES * noise) ** 2)
+        maps, detectors = ground(most)
+        own = maps.with_own_light(detectors)
+        # With the usual limit, a bright body can be found on a wrong orbit. So every orbit nearby has
+        # to be tried again.
+        starts = np.vstack([body, [*place, *body[2:]], maps.all_around(body, orbits)])
+        tops = own.climb(starts, (1 / self.farthest, 1 / self.nearest))
+        signal = own.measure(tops)[0]
+        path = maps.visit.paths(tops[[np.argmax(signal)]])
+        _, light, weight, _ = maps._along(path)
+        middle = light[0].clip(0) @ path[0] / max(light[0].clip(0).sum(), 1e-30)
+        still = max(own.fixed_signal(start)[0] for start in (place, middle))
+        unit = max(noise, scatter(light[0], weight[0], detectors))
+        return bool(signal.max() ** 2 > still**2 + (MOVES * unit) ** 2)
 
     def around(
         self,
@@ -607,7 +624,7 @@ class OrbitSearch:
         away = np.hypot(*(tops[:, :2] - bodies[owner, :2]).T)
         good = np.flatnonzero((signal > LOWEST) & (away < SAME))
         good = good[usual.needs_motion(signal[good], tops[good], kinds, noise)]
-        good = good[self._moving(ground, signal[good], tops[good], noise)]
+        good = good[self._moving(ground, signal[good], tops[good], orbits, noise)]
         found = np.zeros(len(bodies))
         np.maximum.at(found, owner[good], signal[good] / noise)
         return found
@@ -705,6 +722,26 @@ def shows(images: Maps, step: float, candidates: Table, planets: Table) -> NDArr
     light = np.where(inside, images[np.arange(len(images)), row, column], 0)
     near = np.linalg.norm(candidates[:, None] - planets, axis=-1) < SAME
     return np.einsum("ci,cpi->cp", light, near) > light.sum(axis=1).clip(0)[:, None] / 2
+
+
+def scatter(light: Table, weight: Table, detectors: NDArray[np.intp]) -> float:
+    """Return how much the light of single images differs from one brightness in each detector, in σ.
+
+    Parameters
+    ----------
+    light, weight
+        Of each image on the path of a body.
+    detectors
+        The number of the detector of each image.
+    """
+    shown = weight > LITTLE * weight.mean()
+    total, left = 0.0, -NUMBERS
+    for detector in np.unique(detectors[shown]):
+        own = shown & (detectors == detector)
+        average = light[own].sum() / weight[own].sum()
+        total += float(((light[own] - average * weight[own]) ** 2 / weight[own]).sum())
+        left += int(own.sum()) - 1
+    return float(np.sqrt(total / max(left, 1)))
 
 
 def likely(signal: Table, close: Table, unsure: Table) -> tuple[float, float]:
