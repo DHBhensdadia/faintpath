@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Version 0.1 is a science engine for the command line. It finds Pluto, Eris, Makemake and Haumea without any hint, and every search says which planets it would have found. A web application follows later.
 
-Six things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in six fields: in quiet fields, one visit of the telescope is enough to find half of the planets of magnitude 20.2 to 20.5. In a dense part of the Milky Way it is 19.5. The simple engine we started with reached 19.4, and never found half of them in the Milky Way.
+Six things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and never found half of them in the Milky Way.
 
 ## Install
 
@@ -150,7 +150,7 @@ With all detectors together, a planet must be more than 0.5 mag brighter than in
 
 *Detector 1, before and after, with the same scale. The bright star has a G magnitude of 11.8, and a small rest of it remains. The map on the right shows where the search is weaker: black is as good as empty sky, white means that a planet must be 3 mag brighter or more. The white spot at the left edge is the electronic copy of a star half a degree away, which is left out. North is up, and the field is 8 arcminutes wide.*
 
-The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: one and a half minutes around the galaxy M 87, and 8 minutes and 9 GB in the middle of the Orion Nebula. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
+The calculation usually takes less than a minute after the images are loaded, and 3 GB of memory for this size. Difficult fields need more: one and a half minutes around the galaxy M 87, 8 minutes and 9 GB in the middle of the Orion Nebula, and 13 GB close to the centre of the Milky Way. `--visit` chooses the visit, and the FITS file contains the visit before and after, and the noise, in µJy, and the map of the weaker places in magnitudes.
 
 Close to the poles of the ecliptic SPHEREx takes thousands of images. There the command uses at most 60 images of each detector from the visit and 90 from all others, spread evenly over time.
 
@@ -248,22 +248,29 @@ How it works:
 - **Each planet tells how much light it needs.** Its light is made stronger and weaker until the search just finds it. That says far more than "found" or "missed": 100 planets fix the limit as well as about a thousand that are only counted. The same planets then serve for every size, distance and kind.
 - **A short way that is checked every time.** Around each planet, the same search runs in a small square only. Near their limits, 532 of 537 planets had the same result in this small search and in the complete one. In every search of yours, the complete search also runs again with some of the planets, and the last line says how often the short way was right.
 
-How exact are the limits? Measured in the six test fields, and with real bodies:
+How exact are the limits? Measured in the twelve test fields, and with real bodies:
 
-- **They agree with the test bench.** The bench has its own code for planting, and counts how many planets are found. Several of its planets share a copy of the images and can disturb each other, so we compare with 200 of them that are alone. Magnitude, limits / bench:
+- **They agree with the test bench.** The bench has its own code for planting. In each field we compare about 1,100 planets of the limits with about 1,000 of the bench. Nobody looked at the locked fields while the software was made. Magnitude, limits / bench:
 
   | Test field | Half are found | Nine of ten are found |
   |---|---|---|
-  | few stars, near the ecliptic | 20.24 / 20.25 | 19.98 / 20.01 |
-  | few stars, far from it | 20.63 / 20.60 | 20.24 / 20.14 |
-  | medium, near (bright star) | 20.00 / 20.00 | 19.66 / 19.69 |
-  | medium, far | 20.49 / 20.49 | 20.21 / 20.23 |
-  | many stars, near (Milky Way) | 19.97 / 19.91 | 19.51 / 19.53 |
-  | many stars, far (Milky Way) | 19.64 / 19.62 | 19.26 / 19.28 |
+  | few stars, near the ecliptic | 20.25 / 20.26 | 20.00 / 20.03 |
+  | few stars, far from it | 20.65 / 20.63 | 20.19 / 20.21 |
+  | medium, near | 19.99 / 19.98 | 19.64 / 19.68 |
+  | medium, far | 20.48 / 20.47 | 20.22 / 20.25 |
+  | many stars, near (Milky Way) | 19.93 / 19.92 | 19.47 / 19.52 |
+  | many stars, far (Milky Way) | 19.64 / 19.64 | 19.21 / 19.26 |
+  | locked: few stars, near the ecliptic | 20.48 / 20.48 | 20.25 / 20.24 |
+  | locked: few stars, far from it | 20.58 / 20.58 | 20.31 / 20.34 |
+  | locked: medium, near | 20.39 / 20.41 | 20.14 / 20.17 |
+  | locked: medium, far | 20.37 / 20.37 | 20.05 / 20.10 |
+  | locked: many stars, near (Milky Way) | 18.35 / 18.33 | 17.84 / 17.88 |
+  | locked: many stars, far (Milky Way) | 18.91 / 18.93 | 18.55 / 18.59 |
 
-- **The complete search agrees.** It ran again with 715 planets close to their limits. 375 should be found, and 384 were. For 688 single planets the prediction was right.
+  For half of the planets, no field differs by more than 0.02 mag. For nine of ten, the limits are 0.03 mag too careful on average, and 0.05 mag at most.
+- **The complete search agrees.** It ran again with 4,383 planets close to their limits. 2,489 should be found, and 2,501 were. For 4,239 single planets (97 %) the prediction was right.
 - **Real bodies agree.** We searched 72 visits for 36 known distant bodies, and predicted for each one how likely it is to be found, from its light in another visit and the limits of this one. 42.2 ± 2.7 should be found, and 42 were. None of the 15 with a chance below 10 % was found, and 22 of the 23 with a chance above 90 %.
-- **The uncertainty is as large as stated.** With other random planets, the limit was inside the stated range in 70 % of the cases for half of the planets, and in 74 % for nine of ten (60 to 83 % in single fields). It only covers the choice of the planets, not errors of the planet model.
+- **The uncertainty is as large as stated.** In 120 measurements with other random planets, the limit was inside the stated range in 70 % of the cases for half of the planets, and in 78 % for nine of ten. It only covers the choice of the planets, not errors of the planet model.
 
 **Found does not always mean the right orbit.** The search assumes that a body reflects all colours equally. A planet with a strong colour is hardly seen in some of the images. Then an orbit that is close to it only in the others can win, because it collects less noise. We planted planets with all these colours close to their limits: of 310 that were found, 28 (9 %) had such an orbit, up to a third of them in a crowded field far from the ecliptic. They are at the right place only on the days when the planet was seen well. The true distance was inside the stated range for 59 %, not for 68 %. With grey planets in the two worst fields it was 0 of 99, and the ranges were right. So the distance and the motion of a faint candidate are a first guess. The limits count these planets as found, if most of the light of the candidate comes from the planet.
 

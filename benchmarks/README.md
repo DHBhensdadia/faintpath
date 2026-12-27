@@ -27,7 +27,7 @@ faintpath bench run --engine fixed-sky --out new.json
 faintpath bench compare benchmarks/results/fixed-sky.json new.json
 ```
 
-There are two engines, `baseline` and `fixed-sky`. All six fields take about 10 minutes with the baseline and up to two hours with `fixed-sky`, with seven processes and 16 GB of memory.
+There are two engines, `baseline` and `fixed-sky`. All six fields take about 10 minutes with the baseline and up to two hours with `fixed-sky`, with seven processes and 16 GB of memory. For the very dense *locked-many-stars-near* use `--processes 1`: its data only just fit into this memory, and more processes are slower.
 
 `--quick` gives a first impression with fewer planets. Two engines are compared on identical planets, so a change of a few hundredths of a magnitude is visible. A change counts as *better* or *worse* if it exceeds twice its uncertainty. A verdict can still be wrong by chance, so a single *better* among twelve comparisons proves little. Look at all fields together.
 
@@ -77,6 +77,26 @@ What the scores say:
 - **The level is honest now, and the depth is the same or better.** With the empty searches of today, the version of 25 December finds half of the planets at 20.23, 20.23, 19.94, 20.39, 19.90 and 19.54 (fields in the order of the table). In *few-stars-far* it would need 8.9σ instead of 6.4σ. Three causes of false signals are gone since then: electronic copies of bright stars, the short trail beside them, and noise that was stated too low at difficult places. Leaving out the trail costs 0.01 mag at most.
 - **Single images still contain events that are not noise**, many of them probably cosmic rays: 0.1 to 21 of 10,000 places are beyond 5σ. At least 88 % of them appear in one image only. Because one image adds at most 4σ, only 1 of about 181,000 places remains beyond 5σ when the visit is added up.
 - The surroundings of bright stars stay the weakest point. The 181,000 places above leave out 30″ around stars brighter than magnitude 12. Of 2,211 such places 2 are beyond 5σ, both in *medium-stars-near*. The strongest is 8.3σ.
+
+### Locked fields
+
+Nobody looked at these six fields while the software was made. They were used for the first time for version 0.1.0, with its final code, on 26 and 27 December 2026. `faintpath bench show benchmarks/results/locked-fixed-sky.json` prints the complete table.
+
+| Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
+|---|---|---|---|---|
+| locked-few-stars-near | 20.44 (+0.01 −0.02) | 20.47 ± 0.02 | 84 % | none |
+| locked-few-stars-far | 20.54 (+0.02 −0.03) | 20.55 (+0.02 −0.03) | 85 % | none |
+| locked-medium-stars-near | 20.35 (+0.04 −0.01) | 20.37 ± 0.02 | 82 % | none |
+| locked-medium-stars-far | 20.34 (+0.04 −0.03) | 20.30 (+0.04 −0.02) | 82 % | 1 (6.5σ, level 6.45σ) |
+| locked-many-stars-near | 18.30 (+0.02 −0.04) | 18.22 (+0.03 −0.04) | 50 % | none |
+| locked-many-stars-far | 18.90 (+0.02 −0.04) | 18.91 (+0.02 −0.05) | 59 % | none |
+
+- **Quiet and medium fields are about as deep as the open ones.** The engine was not tuned to its own test fields.
+- **Bright planets are not lost here either.** Of 9,204 planets brighter than magnitude 17.5, 9,189 are found.
+- **The Milky Way can be much harder than in the open fields.** *locked-many-stars-near* is 10° from the centre of the Milky Way. There the engine needs 13 GB of memory, and loses about two magnitudes against a quiet field.
+- **One false candidate in twelve fields.** The alarm level lets one in 20 empty searches pass, so 0.6 are expected. `faintpath search` finds the same signal with 6.3σ, says that chance alone reaches this in 8 of 100 searches, and does not call it a candidate.
+- The first run stopped in *locked-many-stars-near*, because one image had too few usable pixels. The bench was repaired, and nothing else was changed.
+- **The limits of a search agree with the bench here too.** For half of the planets they differ by 0.02 mag at most, and for nine of ten by 0.05 mag ([table](../README.md#what-would-have-been-found)). A first comparison gave limits that were 0.07 mag too good in *locked-many-stars-far*. The script of that comparison used pixels with faint copies of bright stars, which the search and the bench leave out. It was repaired, and all twelve fields were measured again. The software was not changed.
 
 ### Baseline engine
 
