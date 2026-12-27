@@ -1,8 +1,9 @@
+import argparse
 from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, place
+from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, offer, place
 from test_stars import FIELD as PLACE
 
 from faintpath import copies as module
@@ -10,6 +11,7 @@ from faintpath.copies import COPIES, REACH, bright_stars, infrared, without_copi
 from faintpath.exposure import Exposure
 from faintpath.flags import Flag
 from faintpath.stars import Stars
+from faintpath.study import Study, study
 from faintpath.subtraction import Subtraction
 
 
@@ -104,6 +106,20 @@ def test_stars_far_outside_of_the_field_are_known(monkeypatch: pytest.MonkeyPatc
     assert faintest == 14
 
 
+def beside_the_middle(exposure: Exposure) -> Stars:
+    """Return a bright star whose copy is close to the middle of the field."""
+    column, row = exposure.wcs.all_world2pix(*place(6, -4), 0)
+    return star(exposure, float(row), float(column) + 64, 7.5)
+
+
+def only_the_copy_is_left_out(weight: np.ndarray) -> bool:
+    """Return whether the place of the copy has no weight, and the one on the other side has."""
+    total, side = weight.sum(axis=0), weight.shape[1]
+    north, west = (side // 2 + round(away * PIXEL / 3) for away in (6, -4))
+    here, there = total[north, west], total[2 * (side // 2) - north, west]
+    return bool(here < 0.1 * np.median(total) and there > 0.5 * np.median(total))
+
+
 @pytest.mark.usefixtures("artificial")
 def test_the_engine_does_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
     sky = Sky.random(30, brightest=5)
@@ -111,9 +127,7 @@ def test_the_engine_does_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
     exposures = [piece.exposure for piece in pieces]
     searched = [e for e in exposures if e.name in SEARCHED]
     others = [e for e in exposures if e.name not in SEARCHED]
-    # A star 64 columns beside the place, as the searched visit sees it.
-    column, row = searched[0].wcs.all_world2pix(*place(6, -4), 0)
-    bright = star(searched[0], float(row), float(column) + 64, 7.5)
+    bright = beside_the_middle(searched[0])
     glow = {piece.exposure.name: piece.glow for piece in pieces}
     monkeypatch.setattr("faintpath.subtraction.sky_glow", lambda e: glow[e.name])
     monkeypatch.setattr("faintpath.subtraction.field_stars", lambda *_: (sky.stars(), None))
@@ -122,7 +136,20 @@ def test_the_engine_does_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
     engine = Subtraction().prepare(FIELD, searched, others)
 
     _, weight = engine.sky.remaining(searched)
-    total, side = weight.sum(axis=0), weight.shape[1]
-    north, west = (side // 2 + round(away * PIXEL / 3) for away in (6, -4))
-    assert total[north, west] < 0.1 * np.median(total)
-    assert total[2 * (side // 2) - north, west] > 0.5 * np.median(total)
+    assert only_the_copy_is_left_out(weight)
+
+
+@pytest.mark.usefixtures("artificial")
+def test_the_commands_do_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
+    sky = Sky.random(30, brightest=5)
+    pieces = sky.images()
+    offer(monkeypatch, sky, pieces)
+    bright = beside_the_middle(pieces[0].exposure)
+    monkeypatch.setattr("faintpath.study.bright_stars", lambda _: bright)
+
+    place_of_a_search = study(argparse.Namespace(visit=1))
+
+    assert isinstance(place_of_a_search, Study)
+    assert {e.name for e in place_of_a_search.searched} == SEARCHED
+    _, weight = place_of_a_search.sky.remaining(place_of_a_search.searched)
+    assert only_the_copy_is_left_out(weight)
