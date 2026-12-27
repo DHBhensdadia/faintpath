@@ -63,6 +63,7 @@ log_level = "INFO"
 run.source = ["faintpath"]
 run.branch = true
 report.fail_under = 95
+report.precision = 2  # without it, 94.5 is enough
 report.show_missing = true
 
 [tool.ruff]
