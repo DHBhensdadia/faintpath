@@ -46,9 +46,15 @@ def code_of(package: Path) -> str:
 
 
 def commit() -> str:
-    """Return the state of the public source code that was installed, if it came from there."""
+    """Return the state of the public source code that was installed.
+
+    That is a commit, or the tag of a release if the package comes from an index. It is empty for a
+    copy on this computer, because nobody else can install that one.
+    """
+    text = distribution("faintpath").read_text("direct_url.json")
+    if text is None:
+        return f"v{version('faintpath')}"
     try:
-        origin = json.loads(distribution("faintpath").read_text("direct_url.json") or "{}")
-        return str(origin.get("vcs_info", {}).get("commit_id", ""))
+        return str(json.loads(text).get("vcs_info", {}).get("commit_id", ""))
     except (ValueError, AttributeError):
         return ""

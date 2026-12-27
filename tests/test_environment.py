@@ -63,7 +63,7 @@ def test_the_software_that_runs_has_a_code():
     [
         ('{"url": "https://github.com", "vcs_info": {"commit_id": "abc"}}', "abc"),
         ('{"url": "file:///home", "dir_info": {}}', ""),
-        (None, ""),
+        (None, f"v{faintpath.__version__}"),
         ("[]", ""),
         ("damaged", ""),
     ],

@@ -456,6 +456,10 @@ DAMAGES: dict[str, tuple[Callable[[Path], object], str]] = {
     "other settings": (wrong("recipe.settings.planets", 9), "is damaged"),
     "no signals": (wrong("outcome.signals", None), "is not a result"),
     "strange image": (wrong("recipe.inputs.x", "?"), "is damaged"),
+    "changes the terminal": (wrong("target", "Eris\x1b[2J"), "is damaged"),
+    "overwrites a line": (wrong("target", "Eris\rPluto"), "is damaged"),
+    "changes the terminal directly": (with_file("result.json", b'{"a": "\x7f"}'), "is damaged"),
+    "no text": (with_file("result.json", b'{"a": "\xff"}'), "is not a result"),
 }
 
 
@@ -708,7 +712,8 @@ def test_how_far_two_results_differ(capsys: pytest.CaptureFixture[str]):
     recipe = module.Recipe(
         "search", SETTINGS, {"stars": "1"}, {"faintpath": "0.2", "python": "3.14"}
     )
-    old = Result(recipe, example(), commit="abc")
+    commit, file = "0123456789" * 4, Path("a file.zip")
+    old = Result(recipe, example(), commit=commit)
     first, *others = old.outcome.signals
 
     def result(**changed: Any) -> Result:
@@ -716,7 +721,7 @@ def test_how_far_two_results_differ(capsys: pytest.CaptureFixture[str]):
         software = {"faintpath": "0.3", "python": "3.14"}
         return Result(replace(recipe, software=software), replace(old.outcome, signals=signals))
 
-    assert results_command.verdict(old, result(signal=9.1000001, ra=40.001 + 1e-6)) == 0
+    assert results_command.verdict(old, result(signal=9.1000001, ra=40.001 + 1e-6), file) == 0
     text = capsys.readouterr().out
     assert "Other than before: faintpath 0.2 is now 0.3." in text
     assert "1e-07 σ" in text
@@ -729,10 +734,16 @@ def test_how_far_two_results_differ(capsys: pytest.CaptureFixture[str]):
         Result(recipe, replace(old.outcome, limits=None)),
         Result(recipe, replace(old.outcome, chance=Chance(4.0, 4.5, 0.2))),
     ):
-        assert results_command.verdict(old, other) == 1
+        assert results_command.verdict(old, other, file) == 1
         text = capsys.readouterr().out
         assert "THE RESULT IS NOT THE SAME." in text
-        assert ("faintpath@abc faintpath results repeat" in text) == (other.recipe != recipe)
+        hint = f"faintpath@{commit} faintpath results repeat 'a file.zip'"
+        assert (hint in text) == (other.recipe != recipe)
+    for state in ("", "main; rm -rf ~"):
+        assert results_command.verdict(replace(old, commit=state), result(signal=9.2), file) == 1
+        text = capsys.readouterr().out
+        assert "never published" in text
+        assert "uvx" not in text
 
 
 SETTINGS = {"ra": 40.0, "dec": 5.0, "size": 246.0, "distances": [80.0, 500.0], "planets": 50}

@@ -43,6 +43,8 @@ SEARCHED, FIXED = "searched", "fixed sky"
 """What an image is used for."""
 CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
 """Signs that can change a terminal. A result can come from somebody else."""
+ESCAPED = re.compile(r"\\[bfrtu]")
+"""The same signs, as a file with numbers can write them. We never do."""
 
 type Say = Callable[[str], None]
 
@@ -197,7 +199,10 @@ def keep(result: Result, say: Say) -> None:
 def read(path: Path) -> Result:
     """Read a result from its file."""
     try:
-        numbers = json.loads(content(path, NUMBERS))
+        text = content(path, NUMBERS).decode()
+        if CONTROL.search(text) or ESCAPED.search(text):
+            raise ResultError(f"{path} is damaged: it has signs that do not belong into a text")
+        numbers = json.loads(text)
         if numbers["format"] != FORMAT:
             raise ResultError(f"{path} was made by another version of faintpath")
         about = {

@@ -3,6 +3,7 @@
 import argparse
 import math
 import re
+import shlex
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def execute(options: argparse.Namespace) -> int:
             case "show":
                 return _show(options)
             case "repeat":
-                return _repeat(results.read(chosen(options.result)))
+                return _repeat(chosen(options.result))
             case "delete":
                 return _delete(options.result)
         return _list()
@@ -133,8 +134,9 @@ def _show(options: argparse.Namespace) -> int:
     return 0
 
 
-def _repeat(old: Result) -> int:
+def _repeat(path: Path) -> int:
     """Do a search again, and tell how far its numbers differ."""
+    old = results.read(path)
     settings = old.recipe.settings
     field = SquareField(settings["ra"], settings["dec"], settings["size"])
     wish = Wish((settings["distances"][0], settings["distances"][1]), settings["planets"])
@@ -160,11 +162,14 @@ def _repeat(old: Result) -> int:
         return reason.code
     if new.code != old.code:
         results.keep(new, say)
-    return verdict(old, new)
+    return verdict(old, new, path)
 
 
-def verdict(old: Result, new: Result) -> int:
-    """Say whether two results of the same search are the same. Return 0 if they are."""
+def verdict(old: Result, new: Result, path: Path) -> int:
+    """Say whether two results of the same search are the same. Return 0 if they are.
+
+    `path` is the file of the old one.
+    """
     changes = results.changes(old.recipe, new.recipe)
     if changes:
         print(f"Other than before: {', '.join(changes)}.")
@@ -178,7 +183,7 @@ def verdict(old: Result, new: Result) -> int:
     close = all(getattr(found, name) <= getattr(CLOSE, name) for name in _MEASURES)
     print("The result is the same." if close else "THE RESULT IS NOT THE SAME.")
     if not close and results.software_changes(old.recipe.software, new.recipe.software):
-        print(_how_to_use_the_same_software(old))
+        print(_how_to_use_the_same_software(old, path))
     return 0 if close else 1
 
 
@@ -214,13 +219,16 @@ def rows(old: Result, new: Result, found: Compared) -> Sequence[tuple[str, str, 
     ]
 
 
-def _how_to_use_the_same_software(old: Result) -> str:
-    software = old.recipe.software
-    state = old.commit or f"v{software['faintpath']}"
+def _how_to_use_the_same_software(old: Result, path: Path) -> str:
+    python = old.recipe.software.get("python", "")
+    if not re.fullmatch(r"[0-9a-f]{40}|v[0-9.]+", old.commit) or not re.fullmatch(
+        r"[0-9.]+", python
+    ):
+        return "The old software was never published, so it cannot be installed again."
     return (
-        f"To use exactly the same software:\n"
-        f"uvx --python {software['python']} --from {SOURCE}@{state} faintpath results repeat "
-        f"{results.path_of(old.code)}"
+        "To use the same state of faintpath:\n"
+        f"uvx --python {python} --from {SOURCE}@{old.commit} "
+        f"faintpath results repeat {shlex.quote(str(path))}"
     )
 
 
