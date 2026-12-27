@@ -237,7 +237,7 @@ def test_an_old_list_is_used_if_there_is_no_newer_one(cloud: Archive):
     said = []
 
     assert len(find_images(PLACE, say=said.append)) == 2
-    assert "there is no newer one" in said[0]
+    assert said[0].startswith(f"The list of images is from {dated(whole, 20).date[:10]}. No newer")
     assert len(find_images(PLACE, say=said.append)) == 2
     assert len(cloud.requests) == 1, "it does not ask again on the same day"
 
@@ -256,7 +256,8 @@ def test_nasas_search_is_asked_if_there_is_no_list(cloud: Archive, monkeypatch: 
         "first": 59000,
         "last": None,
     }
-    assert "Using NASA's search" in said[0]
+    assert "cannot be fetched" in said[0]
+    assert "NASA's image search instead" in said[1]
     assert not list(list_path().parent.iterdir()) if list_path().parent.exists() else cloud
 
 

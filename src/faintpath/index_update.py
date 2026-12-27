@@ -111,6 +111,7 @@ def find_images(
     limits = {"detectors": detectors, "first": first, "last": last}
     listed = current(say)
     if listed is None:
+        say("Asking NASA's image search instead.")
         return archive.find_images(field, **limits)
     return listed.entries(listed.find(field, **limits))
 
@@ -133,10 +134,10 @@ def current(say: Say = lambda _: None) -> ImageList | None:
             path.touch()
         return fetch(stored)
     except (ArchiveError, OSError) as problem:
-        without = (
-            f"The list of images is from {stored.date[:10]}" if stored else "Using NASA's search"
-        )
-        say(f"{without}, because there is no newer one: {problem}")
+        if stored:
+            say(f"The list of images is from {stored.date[:10]}. No newer one: {problem}")
+        else:
+            say(f"The list of all images cannot be fetched: {problem}")
         return stored
 
 
