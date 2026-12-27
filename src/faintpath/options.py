@@ -110,7 +110,9 @@ def find(options: argparse.Namespace) -> Found:
     """
     try:
         target = find_target(" ".join(options.target))
-    except (TargetError, PositionError) as problem:
+    except PositionError as problem:
+        raise QuestionError(f"This position cannot be read: {problem}.") from problem
+    except TargetError as problem:
         raise QuestionError(str(problem)) from problem
     print(introduction(target))
     for hint in target.hints:

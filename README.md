@@ -64,7 +64,7 @@ All commands take the same names and positions, so `faintpath search Eris --visi
 ```console
 $ faintpath find 133.7881 -7.2442
 Position: right ascension 133.7881°, declination -7.2442° (J2000)
-Note: WISE 0855-0714 was here in 2013. Today it is 112″ away. To follow it, type its name.
+Note: WISE 0855-0714 was here in 2014. Today it is 109″ away. To follow it, type its name.
 ```
 
 The last table helps to choose the size of a search. A body near the Sun crosses a small field in days. The table tells from which distance on every body that starts in the middle stays inside, on any orbit around the Sun, and how long the search takes with everything it loads and measures. The times are learned from earlier runs on your computer.

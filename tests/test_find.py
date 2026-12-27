@@ -127,6 +127,8 @@ def test_a_star_without_the_list_of_images(monkeypatch: pytest.MonkeyPatch, caps
 def test_impossible_questions(capsys: pytest.CaptureFixture[str]):
     assert cli.main(["find", "Halley"]) == 2
     assert "Type one of these" in capsys.readouterr().err
+    assert cli.main(["find", "400", "10"]) == 2
+    assert "This position cannot be read: 400° is more than" in capsys.readouterr().err
     assert cli.main(["images", "Eris", "--visit", "7"]) == 2
     assert "There are 3 visits." in capsys.readouterr().err
 
