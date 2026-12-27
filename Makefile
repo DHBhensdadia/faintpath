@@ -29,5 +29,6 @@ oldest:
 package:
 	uv build --quiet --clear
 	uv run python -m zipfile --list dist/*.whl | grep --quiet licenses/LICENSE
-	uv run --quiet --isolated --no-project --with dist/*.whl faintpath --version
+	uv run --quiet --isolated --no-project --with dist/*.whl faintpath --version | tee dist/versions.txt
+	uv run faintpath --version | grep "^source " | grep --quiet --line-regexp --file=- dist/versions.txt
 	uv run --quiet --isolated --no-project --with dist/*.whl python -c "from faintpath import catalogues, focal_plane, halo, reflection, shapes; focal_plane.detector_map(); reflection.wavelengths(); shapes.corrections(); halo.Halo.of(1); catalogues.sensitivity(catalogues.BANDS[0])"

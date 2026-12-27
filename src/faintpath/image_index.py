@@ -237,16 +237,19 @@ class ImageList:
     def entries(self, seen: Seen) -> list[ImageEntry]:
         """Return the time, the detector and the name of images."""
         pairs = zip(seen.exposure.tolist(), seen.detector.tolist(), strict=True)
-        return [ImageEntry(float(self.exposures["mjd"][e]), d, self.name(e, d)) for e, d in pairs]
+        mjd, codes = self.exposures["mjd"], self.exposures["code"]
+        return [
+            ImageEntry(float(mjd[e]), d, self.name(e, d), int(codes[e, d - 1])) for e, d in pairs
+        ]
 
-    def differences(self, images: Iterable[tuple[str, str]]) -> Differences:
+    def differences(self, images: Iterable[tuple[str, str | int | None]]) -> Differences:
         """Tell which images are not the same any more.
 
         Parameters
         ----------
         images
-            Name and version of each image, as in `Exposure`. Without a version, only the name is
-            compared.
+            Name of each image, and its version as in `Exposure` or the code of its content. Without
+            them, only the name is compared.
         """
         result = Differences([], [], [])
         for name, version in images:
@@ -260,7 +263,9 @@ class ImageList:
                 result.withdrawn.append(name)
             elif self.folders[folder] != parts["folder"]:
                 result.replaced.append(name)
-            elif version and code(version) != self.exposures["code"][line, detector]:
+            elif version not in {"", None} and (
+                code(version) if isinstance(version, str) else version
+            ) != int(self.exposures["code"][line, detector]):
                 result.exchanged.append(name)
         return result
 
