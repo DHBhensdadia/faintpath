@@ -39,11 +39,26 @@ The **locked fields** are for final checks only, for example before a release. W
 
 ## The same result on other computers
 
-[`results/eris.zip`](results/eris.zip) is a stored search for Eris, made on a Mac with an ARM processor. A [job on GitHub](../.github/workflows/repeat.yml) does it again on Linux, with processors from Intel or AMD and from ARM, and compares every number. Anybody can do the same:
+[`results/eris.zip`](results/eris.zip) is a stored search for Eris, made on a Mac with an ARM processor. A [job on GitHub](../.github/workflows/repeat.yml) does it again on Linux, with processors from Intel or AMD and from ARM. Anybody can do the same:
 
 ```bash
 faintpath results repeat benchmarks/results/eris.zip
 ```
+
+Measured on 27 December 2026:
+
+| | Mac, ARM | Linux, Intel or AMD | Linux, ARM |
+|---|---|---|---|
+| Candidates | 1 | 1 | 1 |
+| Signal of Eris | 19.38 σ | 19.40 σ | 19.38 σ |
+| Its place, compared with the Mac | | 0.03″ away | 0.01″ away |
+| Signal that chance reaches | 6.57 σ | 6.58 σ | 6.56 σ |
+| Half of the planets found | V 20.16 ± 0.05 | V 20.16 | V 20.20 |
+| Nine of ten of the planets found | V 19.96 ± 0.06 | V 19.95 | V 19.96 |
+
+On the same computer every number is the same in every digit. Another processor rounds the last digit differently, and then a few pixels fall to the other side of a border, for example the one that decides whether a pixel is an outlier. A synthetic planet beside such a pixel needs up to 10 % more or less light, and one planet can move the limit to the next one. The weak signals behind the candidates are noise, and which of them are just strong enough for the list changes as well: 22 on the Mac, 20 and 21 on Linux.
+
+`repeat` calls two results the same if they have the same candidates, with signals that differ by less than 0.2 σ and places by less than 1″, if the signal that chance reaches differs by less than 0.1 σ, and if no limit differs by more than its uncertainty.
 
 ## Scores
 

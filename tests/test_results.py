@@ -29,7 +29,7 @@ from faintpath.cli import main
 from faintpath.engine import Candidate
 from faintpath.field import Piece
 from faintpath.image_index import Differences, code
-from faintpath.limits import COLOURS, Limits
+from faintpath.limits import COLOURS, HALF, Limits
 from faintpath.outcome import Compared, Names, Outcome, plain
 from faintpath.results import Result
 from faintpath.stars import Stars
@@ -720,7 +720,7 @@ def test_a_search_is_only_repeated_with_the_same_release_of_gaia(
 
     archive(EMPTY)
     monkeypatch.setattr("faintpath.study.bright_stars", answer("DR3"))
-    main(PLACE)
+    main(SEARCH)
     (file,) = stored()
     assert results.read(file).releases == ("DR4", "DR3")
 
@@ -757,33 +757,54 @@ def test_how_far_two_results_differ(capsys: pytest.CaptureFixture[str]):
     )
     commit, file = "0123456789" * 4, Path("a file.zip")
     old = Result(recipe, example(), commit=commit)
-    first, *others = old.outcome.signals
+    first, second, weak = old.outcome.signals
+    assert old.outcome.candidates == [first, second]
+    limits = old.outcome.limits
+    assert limits
 
-    def result(**changed: Any) -> Result:
-        signals = (replace(first, **changed), *others)
+    def result(*signals: Candidate, **other: Any) -> Result:
         software = {"faintpath": "0.3", "python": "3.14"}
-        return Result(replace(recipe, software=software), replace(old.outcome, signals=signals))
+        outcome = replace(old.outcome, signals=signals or (first, second, weak), **other)
+        return Result(replace(recipe, software=software), outcome)
 
-    assert results_command.verdict(old, result(signal=9.1000001, ra=40.001 + 1e-6), file) == 0
+    def with_light(factor: float) -> Result:
+        return result(limits=replace(limits, needed=factor * limits.needed))
+
+    moved = replace(first, signal=9.1000001, ra=40.001 + 1e-6)
+    assert results_command.verdict(old, result(moved, second, weak), file) == 0
     text = capsys.readouterr().out
     assert "Other than before: faintpath 0.2 is now 0.3." in text
-    assert "1e-07 σ" in text
-    assert "0.0036 ″" in text
-    assert "The result is the same." in text
+    assert "1e-07 σ, 0.0036″" in text
+    assert "The result is the same: every difference is smaller" in text
+
+    doubt = limits.magnitude(HALF)[1]
+    for same in (
+        result(first, second),  # noise that is a little too weak for the list now
+        result(first, second, replace(weak, ra=40.05)),
+        result(second, first, weak),  # in the other order
+        with_light(10 ** (0.4 * 0.5 * doubt)),
+    ):
+        assert results_command.verdict(old, same, file) == 0
+        assert "Every number is the same" not in capsys.readouterr().out
+
     for other in (
-        result(signal=9.2),
-        result(dec=5.0021),
-        Result(recipe, replace(old.outcome, signals=(first,))),
-        Result(recipe, replace(old.outcome, limits=None)),
-        Result(recipe, replace(old.outcome, chance=Chance(4.0, 4.5, 0.2))),
+        result(replace(first, signal=9.4), second, weak),
+        result(first, replace(second, dec=5.0014), weak),
+        result(first, weak),
+        result(first, second, replace(weak, signal=7.2)),
+        result(limits=None),
+        with_light(10 ** (0.4 * 1.5 * doubt)),
+        result(chance=Chance(4.1, 4.5, 0.2)),
     ):
         assert results_command.verdict(old, other, file) == 1
         text = capsys.readouterr().out
         assert "THE RESULT IS NOT THE SAME." in text
-        hint = f"faintpath@{commit} faintpath results repeat 'a file.zip'"
-        assert (hint in text) == (other.recipe != recipe)
+        assert f"faintpath@{commit} faintpath results repeat 'a file.zip'" in text
+    assert results_command.verdict(old, replace(old, outcome=other.outcome), file) == 1
+    assert "uvx" not in capsys.readouterr().out, "the software is the same already"
+
     for state in ("", "main; rm -rf ~"):
-        assert results_command.verdict(replace(old, commit=state), result(signal=9.2), file) == 1
+        assert results_command.verdict(replace(old, commit=state), other, file) == 1
         text = capsys.readouterr().out
         assert "never published" in text
         assert "uvx" not in text

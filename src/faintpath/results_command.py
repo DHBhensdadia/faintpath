@@ -12,6 +12,7 @@ from faintpath.archive import ArchiveError
 from faintpath.environment import software_versions
 from faintpath.image_index import ImageList
 from faintpath.index_update import current
+from faintpath.limits import HALF, MOST
 from faintpath.options import QuestionError, say
 from faintpath.outcome import Compared, place
 from faintpath.results import Result, ResultError
@@ -21,8 +22,13 @@ from faintpath.study import NoStudyError, Order, StarLists, Used
 
 SOURCE = "git+https://github.com/DHBhensdadia/faintpath"
 """Where every state of the software can be installed from."""
-CLOSE = Compared(identical=False, signals=0.01, places=0.1, level=0.01, limits=0.01)
-"""Differences that change nothing. Computers of another kind calculate the last digits differently."""
+CLOSE = Compared(identical=False, signals=0.2, places=1.0, level=0.1, limits=1.0)
+"""Differences that change nothing, because they are smaller than the uncertainty of the numbers.
+
+Another kind of processor rounds the last digit differently. Then single pixels fall to the other side
+of a border, for example of the one for outliers, and a synthetic planet beside them needs up to 10 %
+more or less light. Measured between macOS and Linux: 0.02 σ, 0.01″, 0.013 σ, and 0.85 of the
+uncertainty of a limit."""
 
 
 def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -184,11 +190,16 @@ def verdict(old: Result, new: Result, path: Path) -> int:
     if found.identical:
         print("Every number is the same in every digit.")
         return 0
-    print(f"{'':32s}{'before':>10s}{'now':>10s}{'largest difference':>22s}")
+    print(f"{'':32s}{'before':>10s}{'now':>10s}{'largest difference':>24s}")
     for name, before, now, difference in rows(old, new, found):
-        print(f"{name:32s}{before:>10s}{now:>10s}{difference:>22s}")
+        print(f"{name:32s}{before:>10s}{now:>10s}{difference:>24s}")
     close = all(getattr(found, name) <= getattr(CLOSE, name) for name in _MEASURES)
-    print("The result is the same." if close else "THE RESULT IS NOT THE SAME.")
+    if close:
+        print(
+            "The result is the same: every difference is smaller than the uncertainty of the number."
+        )
+    else:
+        print("THE RESULT IS NOT THE SAME.")
     if not close and results.software_changes(old.recipe.software, new.recipe.software):
         print(_how_to_use_the_same_software(old, path))
     return 0 if close else 1
@@ -199,31 +210,32 @@ _MEASURES = "signals", "places", "level", "limits"
 
 def rows(old: Result, new: Result, found: Compared) -> Sequence[tuple[str, str, str, str]]:
     """Return a table of the numbers that matter in two results."""
-
-    def limit(result: Result) -> str:
-        known = result.outcome.measured
-        return "-" if known is None else f"V {known.magnitude(0.5)[0]:.2f}"
-
-    def apart(value: float, unit: str) -> str:
-        return f"{value:.2g} {unit}" if math.isfinite(value) else "-"
-
     before, now = old.outcome, new.outcome
-    return [
-        ("signals", f"{len(before.signals)}", f"{len(now.signals)}", apart(found.signals, "σ")),
+    apart = f"{found.signals:.2g} σ, {found.places:.2g}″" if math.isfinite(found.signals) else "-"
+    table = [
         (
             "candidates",
             f"{len(before.candidates)}",
             f"{len(now.candidates)}",
-            apart(found.places, "″"),
+            apart if before.candidates else "-",
         ),
         (
             "signal that chance reaches",
             f"{before.chance.level():.2f} σ",
             f"{now.chance.level():.2f} σ",
-            apart(found.level, "σ"),
+            f"{found.level:.2g} σ",
         ),
-        ("half of the planets are found", limit(old), limit(new), apart(found.limits, "mag")),
     ]
+    if before.measured and now.measured:
+        for name, share in (("half", HALF), ("nine of ten", MOST)):
+            (first, doubt), (second, _) = (
+                one.magnitude(share) for one in (before.measured, now.measured)
+            )
+            change = f"{abs(first - second) if first != second else 0:.3f} mag (± {doubt:.2f})"
+            table.append(
+                (f"{name} of the planets found", f"V {first:.2f}", f"V {second:.2f}", change)
+            )
+    return table
 
 
 def _how_to_use_the_same_software(old: Result, path: Path) -> str:

@@ -376,7 +376,7 @@ If a part has changed, the search runs again, and you are told what is different
 faintpath results repeat 0c24a555789d
 ```
 
-The same images are loaded and searched again, and every number is compared. On the same kind of computer all of them are the same in every digit.
+The same images are loaded and searched again, and the candidates and the limits are compared. On the same computer every number is the same in every digit. Another kind of processor rounds the last digits differently, and then the numbers differ a little. We let Linux repeat a search from a Mac: Eris was found with 19.40 σ instead of 19.38 σ, at the same place within 0.03″, and every limit differed by less than its uncertainty ([all numbers](benchmarks/README.md#the-same-result-on-other-computers)).
 
 ### Stored files
 

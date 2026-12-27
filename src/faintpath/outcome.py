@@ -312,51 +312,57 @@ def place(ra: float, dec: float) -> str:
 
 @dataclass(frozen=True)
 class Compared:
-    """How far the numbers of two searches with the same recipe differ."""
+    """How far the numbers of two searches with the same recipe differ.
+
+    The weak signals behind the candidates are not compared. They are noise, and which of them are
+    just strong enough for the list changes with the last digit of any number.
+    """
 
     identical: bool
-    """Whether every number is the same in every digit."""
+    """Whether every number is the same in every digit, also those of the weak signals."""
     signals: float
-    """Largest difference of the signals in σ, one by one from the strongest to the weakest. Infinite
-    if one of the searches has more of them, or more candidates."""
+    """Largest difference of the signal of a candidate in σ. Infinite if one of the searches has
+    more candidates."""
     places: float
     """Largest distance between the places of the same candidate in arcseconds."""
     level: float
     """Difference of the signal that chance reaches, in σ."""
     limits: float
-    """Largest difference of the brightness that half and nine of ten planets need, in magnitudes.
-    Infinite if only one of the searches knows it."""
+    """Largest difference of the brightness that half and nine of ten planets need, as a share of
+    its uncertainty. Infinite if only one of the searches knows it."""
 
     @classmethod
     def of(cls, old: Outcome, new: Outcome) -> Self:
         """Compare two outcomes."""
         first, second = (plain({**one.numbers(), "names": None}) for one in (old, new))
-        counts = {(len(one.signals), len(one.candidates)) for one in (old, new)}
         signals = places = math.inf
-        if len(counts) == 1:
-            signals = _largest(*([signal.signal for signal in one.signals] for one in (old, new)))
-            ra, dec = (
-                np.array([[getattr(c, name) for c in one.candidates] for one in (old, new)])
-                for name in ("ra", "dec")
-            )
-            north = np.ptp(dec, axis=0)
-            east = np.abs((np.diff(ra, axis=0)[0] + 180) % 360 - 180) * np.cos(np.radians(dec[0]))
-            places = float(3600 * np.hypot(north, east).max(initial=0))
-        bright = [
-            [one.measured.magnitude(part)[0] for part in (HALF, MOST)] if one.measured else []
-            for one in (old, new)
-        ]
+        if len(old.candidates) == len(new.candidates):
+            # Two that are equally strong can change their order.
+            pairs = [
+                (a, min(new.candidates, key=lambda b, a=a: _apart(a, b))) for a in old.candidates
+            ]
+            signals = max((abs(a.signal - b.signal) for a, b in pairs), default=0.0)
+            places = max((_apart(a, b) for a, b in pairs), default=0.0)
         return cls(
             identical=first == second,
             signals=signals,
             places=places,
             level=abs(old.chance.level() - new.chance.level()),
-            limits=_largest(*bright),
+            limits=max(_changed(old.measured, new.measured, share) for share in (HALF, MOST)),
         )
 
 
-def _largest(first: Sequence[float], second: Sequence[float]) -> float:
-    """Return the largest difference between two lists of numbers."""
-    if len(first) != len(second):
-        return math.inf
-    return max((abs(a - b) for a, b in zip(first, second, strict=True) if a != b), default=0.0)
+def _apart(one: Candidate, other: Candidate) -> float:
+    """Return the distance between two places in arcseconds."""
+    middle = SquareField(one.ra, one.dec, 0)
+    return float(np.hypot(*middle.offsets(np.array(other.ra), np.array(other.dec))))
+
+
+def _changed(old: Limits | None, new: Limits | None, share: float) -> float:
+    """Return the difference of a limit as a share of its uncertainty."""
+    if old is None or new is None:
+        return 0.0 if old is new else math.inf
+    (before, doubt), (now, _) = old.magnitude(share), new.magnitude(share)
+    if before == now:
+        return 0.0
+    return abs(before - now) / doubt if doubt > 0 and math.isfinite(before - now) else math.inf
