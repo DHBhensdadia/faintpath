@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Version 0.1 is a science engine for the command line. It finds Pluto, Eris, Makemake and Haumea without any hint, and every search says which planets it would have found. A web application follows later.
 
-Eight things work today. `faintpath find` [finds any star, planet or position](#find-a-target) and the images that show it. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
+Nine things work today. `faintpath find` [finds any star, planet or position](#find-a-target) and the images that show it. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath results` [keeps every result](#earlier-results), says when it is outdated, and does a search again to compare every number. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
 
 ## Install
 
@@ -345,7 +345,16 @@ Every search is stored. Ask for the same search again, and the result is there i
 
 ```console
 $ faintpath results
-LISTING
+0c24a555789d  01:49:30.1 -00:06:58  6′  2025-07-10 to 2025-07-25  136199 Eris
+              1 candidate: 136199 Eris (2003 UB313), limit V 20.15
+              made on 2026-12-27, nothing has changed since
+32219a630344  01:49:24.0 -00:09:25  8′  2025-12-26 to 2026-01-20  27.35000 -0.15700
+              no candidate, limit V 20.23
+              made on 2026-12-27, made by other software
+b490565e1a10  01:49:24.0 -00:09:25  8′  2025-07-10 to 2025-07-25  27.35000 -0.15700
+              1 candidate: 136199 Eris (2003 UB313), limit V 20.16
+              made on 2026-12-27, made by other software
+3 results in /Users/you/.local/share/faintpath/results
 ```
 
 `faintpath results show CODE` shows one again exactly as it was, and takes the options `--picture`, `--save` and `--limits`.
@@ -363,12 +372,11 @@ If a part has changed, the search runs again, and you are told what is different
 
 **Is it really true?** Send the file to a colleague, or do the search again yourself:
 
-```console
-$ faintpath results repeat 73b4e1d0a5bc
-REPEAT
+```bash
+faintpath results repeat 0c24a555789d
 ```
 
-The same images are loaded and searched again, and every number is compared. On the same kind of computer all of them are the same in every digit. OTHERCOMPUTERS
+The same images are loaded and searched again, and every number is compared. On the same kind of computer all of them are the same in every digit.
 
 ### Stored files
 

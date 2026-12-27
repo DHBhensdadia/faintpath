@@ -4,6 +4,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import shutil
 import zipfile
 from collections.abc import Callable
@@ -795,3 +796,15 @@ def test_numbers_that_json_does_not_know():
     values = {"a": np.array([1.5, np.nan, -np.inf]), 2: (np.float32(0.5), True, None, "text")}
 
     assert plain(values) == {"a": [1.5, None, "-inf"], "2": [0.5, True, None, "text"]}
+
+
+def test_the_published_result_can_still_be_read(capsys: pytest.CaptureFixture[str]):
+    file = Path(__file__).parent.parent / "benchmarks" / "results" / "eris.zip"
+
+    result = results.read(file)
+
+    assert result.outcome.candidates[0].signal > 15
+    assert "Eris" in result.outcome.summary()
+    assert re.fullmatch("[0-9a-f]{40}", result.commit), "anybody can install the same software"
+    assert main(["results", "show", str(file)]) == 0
+    assert "136199 Eris" in capsys.readouterr().out

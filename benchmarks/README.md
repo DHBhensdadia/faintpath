@@ -37,6 +37,14 @@ There are six kinds of sky: few, medium or many stars, near the ecliptic or far 
 
 The **locked fields** are for final checks only, for example before a release. Whoever improves an engine with their help makes them useless. `faintpath bench run --locked REASON` writes every use into a list next to the results before it starts. For the results in this repository that is [results/locked-fields.md](results/locked-fields.md).
 
+## The same result on other computers
+
+[`results/eris.zip`](results/eris.zip) is a stored search for Eris, made on a Mac with an ARM processor. A [job on GitHub](../.github/workflows/repeat.yml) does it again on Linux, with processors from Intel or AMD and from ARM, and compares every number. Anybody can do the same:
+
+```bash
+faintpath results repeat benchmarks/results/eris.zip
+```
+
 ## Scores
 
 V magnitudes, bigger is better, with 2,000 planets for each population and field. `faintpath bench show benchmarks/results/fixed-sky.json` prints the complete table.
