@@ -18,7 +18,7 @@ from numpy.typing import NDArray
 from scipy.special import ndtr
 
 from faintpath.bench.world_search import Truth
-from faintpath.bench.worlds import FAINTEST, FEWEST, NEAREST, Plan
+from faintpath.bench.worlds import FAINTEST, FEWEST, MOVED, NEAREST, Plan
 from faintpath.chance import ALARM
 from faintpath.engine import Candidate
 from faintpath.limits import HALF
@@ -44,6 +44,13 @@ RANGE = 0.68
 """Share of the cases in which the true distance is in the stated range."""
 COVERED = 0.3
 """If more than this share of the weight is missing, a star is named as the reason."""
+OPENING = (
+    "Known distant bodies, searched as if nobody knew them. The search gets a position up to "
+    f"{MOVED:g}″ beside the body in each direction, and not its name. How likely it is found is "
+    "calculated from its light in other visits, and from the light that synthetic planets need in "
+    "this one. If the limits of our searches are right, as many bodies are found as these chances "
+    "promise together."
+)
 
 
 @dataclass(frozen=True)
@@ -261,6 +268,8 @@ class Report:
             row.result.recipe.software.get("faintpath", "") for row in self.rows
         ).most_common()
         lines = [
+            OPENING,
+            "",
             f"Searched from {made[0][:10]} to {made[-1][:10]} with "
             + " and ".join(f"faintpath {number}" for number, _ in software)
             + f". The list of images is from {self.plan.images[:10]}."

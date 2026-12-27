@@ -443,6 +443,8 @@ def test_the_report():
     assert "Other candidates: 1 in 5 searches" in text
 
     page = report.page("drawing.svg")
+    assert page.startswith("Known distant bodies, searched as if nobody knew them.")
+    assert "up to 90″ beside the body" in page
     assert "with faintpath 1.2.3. The list of images is from 2026-12-27." in page
     assert "](drawing.svg)" in page
     assert "drawing" not in report.page()
