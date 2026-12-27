@@ -111,6 +111,131 @@ def test_distances_are_as_exact_as_stated():
     assert 0.4 < np.sqrt(np.mean(np.square(off))) < 1.5
 
 
+COLOURS = np.array([3.4, 0.2, 2.0])
+"""A body that the second detector hardly sees, in σ for each image."""
+
+
+def coloured(seed: int, body: np.ndarray, strength: np.ndarray = COLOURS) -> np.ndarray:
+    """Return noise with a body that has another brightness in each detector."""
+    empty = noise(seed)
+    grey = add(empty, body, 1.0) - empty
+    return light(empty + strength[DETECTORS - 1][:, None, None] * grey)
+
+
+def test_a_body_with_strong_colours_gets_a_better_orbit(monkeypatch: pytest.MonkeyPatch):
+    rng = np.random.default_rng(8)
+    close = 1 / rng.uniform(90, 200, 12)
+    motion = VISIT.fastest(close)[:, None] * rng.uniform(-0.6, 0.6, (12, 2))
+    bodies = np.column_stack([rng.uniform(-60, 60, (12, 2)), motion, close])
+    images = [coloured(seed, bodies[seed]) for seed in range(len(bodies))]
+
+    once_more = [SEARCH(one, WEIGHT, VIEWS, DETECTORS) for one in images]
+    monkeypatch.setattr(module, "WORTH", np.inf)
+    before = [SEARCH(one, WEIGHT, VIEWS, DETECTORS) for one in images]
+
+    for new, old in zip(once_more, before, strict=True):
+        np.testing.assert_array_equal(new.signal, old.signal)
+        weak = old.signal <= 5.5
+        np.testing.assert_array_equal(new.bodies[weak], old.bodies[weak])
+    off = [
+        [away(found, bodies[k])[0] for k, found in enumerate(each)] for each in (once_more, before)
+    ]
+    assert np.mean(off[0]) < 0.9 * np.mean(off[1])
+    right = [
+        found.close[0, 0] < 1 / d < found.close[0, 1]
+        for found, d in zip(once_more, 1 / close, strict=True)
+    ]
+    assert 6 <= sum(right) <= 11
+
+
+def test_the_light_of_each_detector_counts_alone():
+    images = coloured(3, BODY, np.array([6, -0.6, 4]))
+    grey = module.Ground(images, WEIGHT, VISIT, STEP)
+    ground = grey.with_own_light(DETECTORS)
+
+    signal, average = ground.measure(BODY[None])
+
+    _, one, weight, _ = grey._along(VISIT.paths(BODY[None]))
+    each = [
+        one[0, n == DETECTORS].sum() / np.sqrt(weight[0, n == DETECTORS].sum()) for n in (1, 2, 3)
+    ]
+    assert signal[0] == pytest.approx(np.sqrt(np.sum(np.maximum(each, 0) ** 2)))
+    assert signal[0] > grey.measure(BODY[None])[0][0]
+    assert average == pytest.approx(grey.measure(BODY[None])[1])
+    top = ground.climb(BODY[None], (1 / 500, 1 / 80))
+    steps = np.random.default_rng(2).normal(size=(2000, 5)) * [0.5, 0.5, 0.1, 0.1, 5e-5]
+    assert ground.measure(top + steps)[0].max() < ground.measure(top)[0][0] + 0.01
+
+
+def test_no_better_orbit_is_left_beside_the_fitted_one():
+    """Near bodies have several tops. The search keeps one orbit for each place, and can miss the best."""
+    rng = np.random.default_rng(4)
+    close = 1 / rng.uniform(32, 60, 10)
+    motion = VISIT.fastest(close)[:, None] * rng.uniform(-0.6, 0.6, (10, 2))
+    bodies = np.column_stack([rng.uniform(-40, 40, (10, 2)), motion, close])
+    search = replace(SEARCH, nearest=30)
+    left = []
+    for seed in range(len(bodies)):
+        body = bodies[seed]
+        images = coloured(seed, body)
+        found = search(images, WEIGHT, VIEWS, DETECTORS)
+        *joined, moments, kinds = together(
+            limit(images, WEIGHT, module.MOST), WEIGHT, VIEWS, DETECTORS
+        )
+        assert len(moments.mjd) == len(kinds)
+        ground = module.Ground(*joined, found.visit, STEP).with_own_light(kinds)
+        true = ground.climb(body[None], (1 / 500, 1 / 30))
+        both = [ground.measure(one)[0][0] for one in (true, found.bodies[:1])]
+        left.append(both[0] - both[1])
+    assert max(left) < 0.1
+
+
+def test_the_range_of_distances_counts_all_tops():
+    one = module.likely(np.array([8.0]), np.array([0.02]), np.array([0.001]))
+    assert one == pytest.approx((0.019, 0.021), abs=2e-5)
+
+    tops = np.array([8.1, 8.0, 3.0]), np.array([0.020, 0.026, 0.05]), np.array([2e-4, 2e-4, 1e-3])
+    low, high = module.likely(*tops)
+    assert low == pytest.approx(0.0198, abs=1e-4)
+    assert high == pytest.approx(0.026, abs=1e-4)
+
+    # The first top is far better, and then the other ones do not matter.
+    clear = module.likely(np.array([12.0, 8.0, 3.0]), *tops[1:])
+    assert clear == pytest.approx((0.0198, 0.0202), abs=1e-5)
+
+    # Without any swing nobody knows how far the body is.
+    low, high = module.likely(np.array([8.0]), np.array([0.002]), np.array([0.004]))
+    assert low == -np.inf
+    assert high == pytest.approx(0.0067, abs=3e-4)
+    assert module.likely(np.array([8.0]), np.array([0.01]), np.array([np.nan])) == (-np.inf, np.inf)
+
+
+def test_images_that_do_not_show_a_body_tell_nothing_about_its_distance():
+    calm = light(add(0 * EMPTY, BODY, 1))
+    calm[DETECTORS == 2] = 0
+    whole = module.Ground(calm, WEIGHT, VISIT, STEP)
+    weight = np.where(DETECTORS[:, None, None] == 2, 0, WEIGHT)
+    without = module.Ground(calm, weight, VISIT, STEP)
+
+    grey, own, less = (
+        ground.unsure(BODY[None], np.array([8.0]))[0]
+        for ground in (whole, whole.with_own_light(DETECTORS), without)
+    )
+
+    assert own == pytest.approx(less, rel=0.05)
+    assert abs(own / grey - 1) > 0.15
+
+
+def test_a_faint_body_beside_a_bright_one_keeps_its_own_orbit():
+    second = BODY + np.array([20, 6, 0, 0, 0])
+    images = add(add(EMPTY, BODY, 5), second, 2)
+
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
+
+    assert away(found, BODY)[0] < 2
+    assert away(found, second)[1] < 3
+
+
 def test_the_climb_ends_at_the_top():
     images = add(EMPTY, BODY, 4)
     found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
@@ -331,3 +456,22 @@ def test_places_without_any_image():
     assert np.all(np.isfinite(found.signal))
     assert away(found, BODY)[0] < 3 or found.signal[0] < 6
     assert OWN > 2 * WIDTH
+
+
+def test_a_candidate_is_the_planet_that_gives_most_of_its_light():
+    images = np.zeros((4, 21, 21))
+    images[:, 10, 10] = 5, 3, 1, 1  # a planet that stands still in the middle
+    images[2:, 10, 20] = 3  # something else
+    planets = np.array([np.zeros((4, 2)), np.full((4, 2), 24.0)])
+    right = np.zeros((4, 2))
+    turned = np.array([[0.0, 0], [0, 0], [0, 30], [0, 30]])
+    beside = np.array([[0.0, 60], [0, 0], [0, 30], [0, 30]])  # begins outside of the maps
+
+    touched = np.array([[0.0, 0], [0, 30], [0, 30], [0, 30]])
+
+    shows = module.shows(images, STEP, np.array([right, turned, beside, touched]), planets)
+
+    assert shows.tolist() == [[True, False], [True, False], [False, False], [False, False]]
+    dark = module.shows(-images, STEP, np.array([right, right + 24]), planets)
+    assert not dark[0].any(), "less than nothing is no light"
+    assert not dark[1, 0]

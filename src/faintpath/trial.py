@@ -24,7 +24,7 @@ from faintpath.fixedsky import FixedSky
 from faintpath.light import TO_MICROJANSKY
 from faintpath.limits import COLOURS, Limits, light_of_a_unit
 from faintpath.motion import Orbits, Viewpoints
-from faintpath.orbit_search import EDGE, SAME, Maps, OrbitSearch
+from faintpath.orbit_search import EDGE, Maps, OrbitSearch, shows
 from faintpath.planting import Places, in_copies, plant, random_orbits
 from faintpath.square import SquareField
 from faintpath.stack import STEP
@@ -212,7 +212,7 @@ class Trial:
         for one, copy in zip(again, self.copies, strict=False):
             result = search(light + one, weight, views, detectors)
             strong = visit.paths(result.bodies[result.signal > level])
-            hits.append(shows(light + one, strong, paths[copy]).any(axis=0))
+            hits.append(shows(light + one, STEP, strong, paths[copy]).any(axis=0))
         numbers = np.concatenate(self.copies[: len(again)])
         least = needed[self._colour[numbers], numbers]
         clear = ~np.isnan(least)
@@ -274,28 +274,6 @@ def _needed(job: tuple[_Place, Maps, Table, Table, Table, Table]) -> Table:
             first = np.where(np.isfinite(needed[0]), needed[0], begin)
     needed[:, place.finds(0.0, bodies)] = np.nan
     return needed
-
-
-def shows(images: Maps, candidates: Table, planets: Table) -> NDArray[np.bool_]:
-    """Return which candidate (row) is which planet (column): most of its light is from there.
-
-    The place in the middle of the visit is not enough. Some images hardly show a planet with a
-    strong colour, and then an orbit can win that is close to the planet only in the others.
-
-    Parameters
-    ----------
-    images
-        Light times weight, as for the search.
-    candidates, planets
-        Their paths in arcseconds, with the axes body, image and direction.
-    """
-    side = images.shape[1]
-    at = np.rint(candidates / STEP).astype(int) + side // 2
-    inside = ((at >= 0) & (at < side)).all(axis=-1)
-    row, column = np.moveaxis(at.clip(0, side - 1), -1, 0)
-    light = np.where(inside, images[np.arange(len(images)), row, column], 0)
-    near = np.linalg.norm(candidates[:, None] - planets, axis=-1) < SAME
-    return np.einsum("ci,cpi->cp", light, near) > light.sum(axis=1).clip(0)[:, None] / 2
 
 
 def _nearest(paths: Table, side: int) -> NDArray[np.intp]:

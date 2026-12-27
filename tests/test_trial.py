@@ -10,7 +10,7 @@ from faintpath.exposure import Exposure
 from faintpath.fixedsky import FixedSky
 from faintpath.limits import COLOURS, HALF, MOST, Limits, light_of_a_unit
 from faintpath.motion import Orbits, Viewpoints
-from faintpath.orbit_search import OrbitSearch
+from faintpath.orbit_search import SAME, OrbitSearch
 from faintpath.planting import Places, plant, random_orbits
 from faintpath.square import SquareField
 from faintpath.stack import STEP
@@ -59,7 +59,7 @@ class Visit:
         maps = self.fixed.for_search(plant(self.images, places, list(light)))
         found = OrbitSearch(FIELD, STEP, *DISTANCES)(*maps, views, detectors)
         place = found.visit.of(trial.orbits)[planet, :2]
-        near = np.hypot(*(found.bodies[:, :2] - place).T) < module.SAME
+        near = np.hypot(*(found.bodies[:, :2] - place).T) < SAME
         return bool(np.any(found.signal[near] > LEVEL))
 
 
@@ -105,7 +105,9 @@ def test_each_planet_needs_just_this_light(visit: Visit, usual: tuple[Trial, Lim
 def test_a_failed_check_is_told(
     visit: Visit, usual: tuple[Trial, Limits], monkeypatch: pytest.MonkeyPatch
 ):
-    def nothing(_: np.ndarray, candidates: np.ndarray, planets: np.ndarray) -> np.ndarray:
+    def nothing(
+        _: np.ndarray, __: float, candidates: np.ndarray, planets: np.ndarray
+    ) -> np.ndarray:
         return np.zeros((len(candidates), len(planets)), bool)
 
     monkeypatch.setattr(module, "shows", nothing)
@@ -187,22 +189,3 @@ def test_every_place_belongs_to_the_nearest_planet():
     assert owner[0, 10].tolist() == [0] * 11 + [1] * 10
     assert owner[1, 20, 10] == 1
     assert owner[1, 0, 10] == 0
-
-
-def test_a_candidate_is_the_planet_that_gives_most_of_its_light():
-    images = np.zeros((4, 21, 21))
-    images[:, 10, 10] = 5, 3, 1, 1  # a planet that stands still in the middle
-    images[2:, 10, 20] = 3  # something else
-    planets = np.array([np.zeros((4, 2)), np.full((4, 2), 24.0)])
-    right = np.zeros((4, 2))
-    turned = np.array([[0.0, 0], [0, 0], [0, 30], [0, 30]])
-    beside = np.array([[0.0, 60], [0, 0], [0, 30], [0, 30]])  # begins outside of the maps
-
-    touched = np.array([[0.0, 0], [0, 30], [0, 30], [0, 30]])
-
-    shows = module.shows(images, np.array([right, turned, beside, touched]), planets)
-
-    assert shows.tolist() == [[True, False], [True, False], [False, False], [False, False]]
-    dark = module.shows(-images, np.array([right, right + 24]), planets)
-    assert not dark[0].any(), "less than nothing is no light"
-    assert not dark[1, 0]

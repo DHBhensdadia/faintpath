@@ -10,11 +10,16 @@
    example a very red star that changes.
 5. A bright body also gives signal on wrong orbits beside it. Only what does not share its light with
    a stronger candidate is kept.
+6. The orbit of each candidate is fitted once more, from every orbit nearby, and now each detector
+   tells how bright the body is. Signals, and how often chance reaches them, stay those of the search.
 """
 
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from copy import copy
 from dataclasses import dataclass
+from functools import cache
+from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -34,10 +39,16 @@ MOST = 4.0
 """Most signal in σ that one image may add at one place. Cosmic rays and streaks go far beyond."""
 ENOUGH = 0.3
 """An orbit needs this share of the usual weight to count."""
+LITTLE = 0.1
+"""The images of one detector need this share of that weight to tell a brightness."""
 FIRST_LOOK = 3.5
 """Signal in σ from which a place is studied."""
+POSSIBLE = 2.5
+"""Signal in σ from which an orbit beside a candidate is studied."""
 LOWEST = 4.0
 """Signal in σ of the faintest candidate."""
+WORTH = 5.5
+"""Signal in σ from which the orbit of a candidate is fitted once more. Chance alone explains less."""
 MOVES = 3.0
 """How many σ of the signal must need the motion, beside something that stands still."""
 MORE_THAN_ONE = 4.75
@@ -93,10 +104,19 @@ class Ground:
             Distance between two places of the raster in arcseconds.
         """
         self.light, self.weight = light, weight
+        self.detectors: NDArray[np.intp] | None = None
+        """Of the images, if a body can have another brightness in each detector. Without them, it
+        reflects all colours equally."""
         self.visit, self.step, self.middle = visit, step, weight.shape[1] // 2
         self.least = ENOUGH * float(np.median(weight.sum(axis=0)))
         """An orbit needs this weight to count."""
         self._smooth = np.array([spline_filter(one, 3, output=np.float32) for one in self.light])
+
+    def with_own_light(self, detectors: NDArray[np.intp]) -> Self:
+        """Return the same maps for bodies with another brightness in each detector."""
+        other = copy(self)
+        other.detectors = detectors
+        return other
 
     def look(self, orbits: Table, edge: int) -> tuple[Maps, NDArray[np.intp], list[float]]:
         """Add the images along each orbit in whole steps, for all places at the same time.
@@ -142,12 +162,36 @@ class Ground:
 
         This finds the same as `look`, if only the orbits and places close to the body count.
         """
+        own, places, signal = self._around(body, orbits)
+        best = np.max(signal, axis=0, initial=FIRST_LOOK)
+        side = self.weight.shape[1]
+        inside = [(place >= edge) & (place < side - edge) for place in places]
+        best[~(inside[0][:, None] & inside[1])] = FIRST_LOOK
+        high = (best > FIRST_LOOK) & (best == maximum_filter(best, 3))
+        high[[0, -1]] = high[:, [0, -1]] = False
+        row, column = np.nonzero(high)
+        starts = own[np.argmax(signal[:, row, column], axis=0)] if len(row) else np.empty((0, 5))
+        return self._at(starts, places[0][row], places[1][column])
+
+    def all_around(self, body: Table, orbits: Table) -> Table:
+        """Return every orbit that can show a body, each at the place where it has the most signal."""
+        own, places, signal = self._around(body, orbits)
+        best = signal.reshape(len(own), -1)
+        row, column = np.unravel_index(best.argmax(axis=1), signal.shape[1:])
+        good = best.max(axis=1, initial=0) > POSSIBLE
+        return self._at(own[good], places[0][row[good]], places[1][column[good]])
+
+    def _around(self, body: Table, orbits: Table) -> tuple[Table, NDArray[np.intp], Table]:
+        """Return the orbits that can show a body, and their signals at the places close to it.
+
+        The places are rows and columns of the raster. The signals have the axes orbit, row, column.
+        """
         own = orbits[self.visit.apart(orbits, body) < BESIDE]
         side = self.weight.shape[1]
         near = np.arange(-AROUND, AROUND + 1)
-        middle = np.rint(body[:2] / self.step).astype(int) + self.middle
+        places = np.rint(body[:2] / self.step).astype(int)[:, None] + self.middle + near
         shifts = np.rint(self.visit.paths(own) / self.step).astype(int)
-        rows, columns = np.moveaxis(middle[:, None] + near + shifts[..., None], 2, 0)
+        rows, columns = np.moveaxis(places + shifts[..., None], 2, 0)
         shown = ((rows >= 0) & (rows < side))[..., None] & ((columns >= 0) & (columns < side))[
             ..., None, :
         ]
@@ -157,17 +201,12 @@ class Ground:
         light, weight = (
             np.where(shown, one.ravel()[number], 0).sum(axis=1) for one in (self.light, self.weight)
         )
-        signal = light / np.sqrt(np.maximum(weight, self.least))
-        best = np.max(signal, axis=0, initial=FIRST_LOOK)
-        inside = [(place + near >= edge) & (place + near < side - edge) for place in middle]
-        best[~(inside[0][:, None] & inside[1])] = FIRST_LOOK
-        high = (best > FIRST_LOOK) & (best == maximum_filter(best, 3))
-        high[[0, -1]] = high[:, [0, -1]] = False
-        row, column = np.nonzero(high)
-        starts = own[np.argmax(signal[:, row, column], axis=0)] if len(row) else np.empty((0, 5))
-        starts[:, 0] = self.step * (middle[0] + near[row] - self.middle)
-        starts[:, 1] = self.step * (middle[1] + near[column] - self.middle)
-        return starts
+        return own, places, light / np.sqrt(np.maximum(weight, self.least))
+
+    def _at(self, bodies: Table, rows: NDArray[np.intp], columns: NDArray[np.intp]) -> Table:
+        """Return bodies at other places of the raster."""
+        places = self.step * (np.column_stack([rows, columns]) - self.middle)
+        return np.column_stack([places, bodies[:, 2:]])
 
     def measure(self, bodies: Table) -> tuple[Table, Table]:
         """Return the signal along the exact paths of bodies in σ, and their average light."""
@@ -201,8 +240,30 @@ class Ground:
         weight = np.einsum("bmrc,bmr,bmc->bm", around, *lines)
         light, weight = np.where(shown, light, 0), np.where(shown, weight, 0)
         change = np.where(shown[..., None], change, 0) / self.step
+        if self.detectors is not None:
+            return self._by_detector(self.detectors, light, weight, change)
         signal = light.sum(1) / np.sqrt(np.maximum(weight.sum(1), self.least))
         return signal, light, weight, change
+
+    def _by_detector(
+        self, detectors: NDArray[np.intp], light: Table, weight: Table, change: Table
+    ) -> tuple[Table, Table, Table, Table]:
+        """Return the numbers of `_along` for bodies whose brightness each detector tells alone.
+
+        The images of a detector then count for the orbit by the light that it has seen. The sum of
+        the weights stays the same.
+        """
+        whole = np.maximum(weight.sum(1), self.least)
+        square, bright = np.zeros(len(light)), np.zeros_like(light)
+        for detector in np.unique(detectors):
+            own = detectors == detector
+            total = light[:, own].sum(1).clip(0)
+            average = total / np.maximum(weight[:, own].sum(1), self.least * LITTLE)
+            square += total * average
+            bright[:, own] = average[:, None]
+        signal = np.sqrt(np.maximum(square, 1e-12))
+        bright *= (np.sqrt(whole) / signal)[:, None]
+        return signal, light, weight * bright**2, change * bright[..., None]
 
     def unsure(self, bodies: Table, signal: Table) -> Table:
         """Return the uncertainty of 1 / distance of bodies with a certain signal in σ."""
@@ -310,8 +371,9 @@ class Found:
     """In σ of the noise along the orbits of this search."""
     bodies: Table
     """North, west, motion to the north and to the west, and 1 / distance, as in `tracks`."""
-    unsure: Table
-    """Uncertainty of 1 / distance."""
+    close: Table
+    """Smallest and largest 1 / distance, with a certainty of 68 %. The smallest one is below 0 if the
+    images do not show any swing."""
     light: Table
     """Average light in the images, in their unit."""
     visit: Visit
@@ -323,12 +385,10 @@ class Found:
     def distances(self) -> tuple[Table, Table]:
         """Return the nearest and the farthest distance in AU, with a certainty of 68 %.
 
-        This holds for bodies that reflect all colours equally. The farthest one is infinite if the
-        images do not show any swing.
+        The farthest one is infinite if the images do not show any swing.
         """
-        close = self.bodies[:, 4]
         with np.errstate(divide="ignore"):
-            return 1 / (close + self.unsure), 1 / np.maximum(close - self.unsure, 0)
+            return 1 / self.close[:, 1], 1 / np.maximum(self.close[:, 0], 0)
 
 
 @dataclass(frozen=True)
@@ -381,7 +441,41 @@ class OrbitSearch:
         order = order[np.argsort(-signal[order])]
         signal, bodies = signal[order] / noise, bodies[order]
         unsure = usual.unsure(bodies, signal)
-        return Found(signal, bodies, unsure, average[order], usual.visit, len(orbits), noise)
+        close = np.stack([bodies[:, 4] - unsure, bodies[:, 4] + unsure], axis=1)
+        for number in np.flatnonzero(signal > WORTH):
+            bodies[number], close[number] = self._fit_again(ground, bodies[number], orbits, noise)
+        return Found(signal, bodies, close, average[order], usual.visit, len(orbits), noise)
+
+    def _fit_again(
+        self,
+        ground: Callable[[float], tuple[Ground, NDArray[np.intp]]],
+        body: Table,
+        orbits: Table,
+        noise: float,
+    ) -> tuple[Table, tuple[float, float]]:
+        """Return the best orbit of a candidate, and the smallest and largest 1 / distance.
+
+        Two things are done better than in the search, which has to look everywhere. It climbs from
+        every orbit nearby and not only from the best one, because several can have a top of their own.
+        And each detector tells how bright the body is. The search assumes that it reflects all colours
+        equally. If it does not, some images hardly show it, and an orbit that is close to it only in
+        the others can win.
+        """
+        most = MOST
+        while (
+            ground(BRIGHTER * most)[0].measure(body[None])[0]
+            > MORE * ground(most)[0].measure(body[None])[0]
+        ):
+            most *= BRIGHTER
+        maps, detectors = ground(most)
+        own = maps.with_own_light(detectors)
+        starts = np.vstack([body, maps.all_around(body, orbits)])
+        tops = own.climb(starts, (1 / self.farthest, 1 / self.nearest))
+        # It has to stay the same light. Another candidate can be close.
+        same = shows(maps.light, self.step, maps.visit.paths(tops), maps.visit.paths(body[None]))
+        tops = tops[same[:, 0]] if same.any() else body[None]
+        signal = own.measure(tops)[0] / noise
+        return tops[np.argmax(signal)], likely(signal, tops[:, 4], own.unsure(tops, signal))
 
     def around(
         self,
@@ -429,6 +523,7 @@ class OrbitSearch:
         It also returns the detectors of the images, after those of one moment were added.
         """
 
+        @cache
         def limited(most: float) -> tuple[Ground, NDArray[np.intp]]:
             shown, whole, moments, kinds = together(
                 limit(light, weight, most), weight, views, detectors
@@ -489,6 +584,60 @@ class OrbitSearch:
             best[higher], which[higher] = other[higher], own[number[higher]]
         noise = [width for _, _, own in each for width in own]
         return best, which, float(np.median(noise)) if noise else 1.0
+
+
+def shows(images: Maps, step: float, candidates: Table, planets: Table) -> NDArray[np.bool_]:
+    """Return which candidate (row) is which planet (column): most of its light is from there.
+
+    The place in the middle of the visit is not enough. Some images hardly show a planet with a
+    strong colour, and then an orbit can win that is close to the planet only in the others.
+
+    Parameters
+    ----------
+    images
+        Light times weight, as for the search.
+    step
+        Distance between two places of the raster in arcseconds.
+    candidates, planets
+        Their paths in arcseconds, with the axes body, image and direction.
+    """
+    side = images.shape[1]
+    at = np.rint(candidates / step).astype(int) + side // 2
+    inside = ((at >= 0) & (at < side)).all(axis=-1)
+    row, column = np.moveaxis(at.clip(0, side - 1), -1, 0)
+    light = np.where(inside, images[np.arange(len(images)), row, column], 0)
+    near = np.linalg.norm(candidates[:, None] - planets, axis=-1) < SAME
+    return np.einsum("ci,cpi->cp", light, near) > light.sum(axis=1).clip(0)[:, None] / 2
+
+
+def likely(signal: Table, close: Table, unsure: Table) -> tuple[float, float]:
+    """Return the smallest and largest 1 / distance of a body, with a certainty of 68 %.
+
+    Each 1 / distance counts by how well the best orbit there fits, exp(signal² / 2). So several
+    tops with nearly the same signal give a wide range, although each of them is narrow.
+
+    Parameters
+    ----------
+    signal
+        Of all tops, in σ.
+    close, unsure
+        Their 1 / distance, and how much it can be changed until 0.5 is lost in signal² / 2.
+    """
+    lost = (signal.max() ** 2 - signal**2) / 2
+    good = np.flatnonzero((lost < 10) & np.isfinite(unsure) & (unsure > 0))
+    best = float(close[np.argmax(signal)])
+    if not len(good):
+        return -np.inf, np.inf
+    lost, middle, width = lost[good], close[good], unsure[good]
+    at = np.unique(
+        np.append(0, (middle[:, None] + width[:, None] * np.linspace(-4, 4, 81)).clip(0))
+    )
+    fit = np.exp(-np.min(lost + ((at[:, None] - middle) / width) ** 2 / 2, axis=1))
+    parts = np.append(0, np.cumsum(np.diff(at) * (fit[1:] + fit[:-1]) / 2))
+    low, high = np.interp([0.16, 0.84], parts / parts[-1], at).tolist()
+    if fit[0] > np.exp(-0.5):
+        low = -np.inf
+    return min(low, best), max(high, best)
 
 
 def limit(light: Maps, weight: Maps, most: float) -> Maps:
