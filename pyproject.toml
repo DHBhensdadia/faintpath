@@ -85,8 +85,8 @@ extend-select = [
     "UP",   # outdated Python
 ]
 
-# Greek sigma and the real minus sign are meant.
-allowed-confusables = ["σ", "−"]
+# Greek letters, the real minus sign and the signs of angles are meant.
+allowed-confusables = ["σ", "−", "–", "‐", "‑", "﹣", "－", "＋", "′", "’", "‘", "´", "‵", "×", "α", "γ", "ι", "ν", "ο", "ρ", "υ", "ʹ", "ʻ"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S101", "S603"]
@@ -137,6 +137,7 @@ source_modules = [
     "faintpath.environment",
     "faintpath.exposure",
     "faintpath.field",
+    "faintpath.find_command",
     "faintpath.fixedsky",
     "faintpath.flags",
     "faintpath.focal_plane",
@@ -154,22 +155,28 @@ source_modules = [
     "faintpath.marks",
     "faintpath.measurement",
     "faintpath.motion",
+    "faintpath.names",
     "faintpath.noise",
     "faintpath.options",
     "faintpath.orbit_search",
     "faintpath.orbits",
+    "faintpath.pace",
     "faintpath.pictures",
     "faintpath.planet",
     "faintpath.planting",
+    "faintpath.positions",
+    "faintpath.reach",
     "faintpath.reader",
     "faintpath.reflection",
     "faintpath.reorder",
+    "faintpath.services",
     "faintpath.shapes",
     "faintpath.spectra",
     "faintpath.square",
     "faintpath.stack",
     "faintpath.stars",
     "faintpath.subtraction",
+    "faintpath.target",
     "faintpath.tracks",
     "faintpath.trial",
     "faintpath.visits",

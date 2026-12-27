@@ -18,6 +18,7 @@ from faintpath.field import FieldImages, load_field
 from faintpath.light import Light, measure
 from faintpath.motion import Viewpoints
 from faintpath.options import add_place, find, say
+from faintpath.pace import Progress
 from faintpath.shapes import StarShapes
 from faintpath.stars import Stars, field_stars, isolated
 
@@ -79,16 +80,16 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
 def execute(options: argparse.Namespace) -> int:
     """Do what the command line asks for and return the exit code."""
     try:
-        field, entries = find(options)
+        found = find(options)
+        field, entries = found.field, found.entries
         stars = isolated(field_stars(field)[0], BRIGHTEST, FAINTEST)
         if not entries or not len(stars):
             print("No image shows this place." if not entries else "There is no isolated star.")
             return 0
         names = [entry.name for entry in entries]
-        images = load_field(names, field, lambda n: say(f"\r{n} of {len(names)}", end=""))
-        say("")
+        images = load_field(names, field, Progress(len(names), field.size, say))
         compared, missing = compare(images, stars)
-    except ArchiveError as problem:
+    except (ArchiveError, ValueError) as problem:
         say(str(problem))
         return 1
     for name, reason in images.failed.items():

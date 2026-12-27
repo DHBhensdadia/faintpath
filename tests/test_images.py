@@ -198,9 +198,13 @@ def test_command_asks_for_what_the_user_wants(monkeypatch: pytest.MonkeyPatch):
     }
 
 
-@pytest.mark.parametrize(
-    "wrong", ["400 2", "10 -91", "10 2 --size 90", "10 2 --detectors 7", "10 2 --from soon"]
-)
+@pytest.mark.parametrize("wrong", ["400 2", "10 -91", "10 -91d 5m", "-07d14m 10"])
+def test_command_refuses_impossible_places(wrong: str, capsys: pytest.CaptureFixture[str]):
+    assert cli.main(["images", *wrong.split()]) == 2
+    assert capsys.readouterr().err.strip()
+
+
+@pytest.mark.parametrize("wrong", ["10 2 --size 90", "10 2 --detectors 7", "10 2 --from soon"])
 def test_command_refuses_impossible_questions(wrong: str, capsys: pytest.CaptureFixture[str]):
     with pytest.raises(SystemExit):
         cli.main(["images", *wrong.split()])

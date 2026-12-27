@@ -11,7 +11,7 @@ ones. Then the code changes, and results that were made with the old image can b
 import os
 import re
 import zlib
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from functools import cached_property
 from hashlib import blake2b
@@ -160,18 +160,74 @@ class ImageList:
         first, last
             Start and end of a time range, MJD.
         """
-        e = self.exposures
         middle = directions(np.array(field.ra), np.array(field.dec))
-        far = REACH + np.radians(field.size / 3600)
-        wanted = self._middles @ middle > np.cos(far)
-        wanted &= e["mjd"] + EXPOSURE_TIME >= (-np.inf if first is None else first)
-        wanted &= e["mjd"] <= (np.inf if last is None else last)
-        near = np.flatnonzero(wanted)
+        near = self._near(middle, field.size, first, last)
         steps = OUTLINE if field.size else 1
         places = np.vstack([directions(*field.grid(steps)), middle])
+        return self._shown(near, places, steps, detectors)
+
+    def follow(
+        self,
+        places: Callable[[NDArray[np.float64]], tuple[NDArray[np.float64], NDArray[np.float64]]],
+        *,
+        detectors: Collection[int] = DETECTORS,
+        first: float | None = None,
+        last: float | None = None,
+    ) -> Seen:
+        """Return the images that show a moving target.
+
+        Parameters
+        ----------
+        places
+            Returns right ascensions and declinations in degrees for moments (MJD, UTC).
+        detectors, first, last
+            As in `find`.
+        """
+        if not len(self):
+            return self._shown(np.zeros(0, np.intp), np.zeros((0, 1, 3)), 1, detectors)
+        times = self.exposures["mjd"]
+        # One place a day is enough to leave out nearly all exposures.
+        days = np.arange(np.floor(times.min()), np.ceil(times.max()) + 1)
+        path = directions(*places(days))
+        step = np.linalg.norm(np.diff(path, axis=0), axis=1).max(initial=0)
+        about = np.stack([np.interp(times, days, axis) for axis in path.T], axis=1)
+        near = self._near(about, float(np.degrees(step)) * 3600, first, last)
+        exact = directions(*places(times[near] + EXPOSURE_TIME / 2))
+        return self._shown(near, exact[:, None], 1, detectors)
+
+    def _near(
+        self, place: NDArray[np.float64], size: float, first: float | None, last: float | None
+    ) -> NDArray[np.intp]:
+        """Return the exposures that can show an area around one place, or one for each exposure."""
+        times = self.exposures["mjd"]
+        far = REACH + np.radians(size / 3600)
+        wanted = np.sum(self._middles * place, axis=1) > np.cos(far)
+        wanted &= times + EXPOSURE_TIME >= (-np.inf if first is None else first)
+        wanted &= times <= (np.inf if last is None else last)
+        return np.flatnonzero(wanted)
+
+    def _shown(
+        self,
+        near: NDArray[np.intp],
+        places: NDArray[np.float64],
+        steps: int,
+        detectors: Collection[int],
+    ) -> Seen:
+        """Return the images of these exposures that show an area.
+
+        Parameters
+        ----------
+        near
+            Numbers of the exposures.
+        places
+            Directions of steps × steps places that fill the area, and of its middle, if this is
+            another one. The same for all exposures, or a table for each.
+        """
+        e = self.exposures
         axes = frames(e["ra"][near], e["dec"][near], e["roll"][near])
         found = pixels(places @ axes.swapaxes(-1, -2)).swapaxes(1, 2)
-        shown = _touches(found[:, :, :-1].reshape(len(near), DETECTOR_COUNT, steps, steps, 2))
+        area = found[:, :, : steps**2].reshape(len(near), DETECTOR_COUNT, steps, steps, 2)
+        shown = _touches(area)
         shown &= (e["folder"][near] >= 0) & np.isin(DETECTORS, list(detectors))
         line, detector = np.nonzero(shown)
         order = np.lexsort([detector, e["mjd"][near[line]]])

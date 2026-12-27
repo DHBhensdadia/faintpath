@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs
 
 import numpy as np
@@ -126,6 +127,14 @@ def plan(
         return definition
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def paces(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return the file for the times of earlier runs. The one of the user is never touched."""
+    path = tmp_path_factory.mktemp("paces") / "pace.json"
+    monkeypatch.setattr("faintpath.pace._path", lambda: path)
+    return path
 
 
 SIDE = 210

@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Version 0.1 is a science engine for the command line. It finds Pluto, Eris, Makemake and Haumea without any hint, and every search says which planets it would have found. A web application follows later.
 
-Seven things work today. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
+Eight things work today. `faintpath find` [finds any star, planet or position](#find-a-target) and the images that show it. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
 
 ## Install
 
@@ -28,9 +28,50 @@ faintpath --version
 
 To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Find a target
+
+Type a name or a position. `faintpath find` says what it is, where it is in every visit of the telescope, and how many images show it:
+
+```console
+$ faintpath find Eris
+136199 Eris: minor planet, place and motion from JPL
+
+Visit                                RA       Dec   moves      AU   D1   D2   D3   D4   D5   D6
+  1  2025-07-10 to 2025-07-25   27.3754   -0.1160   80.5″   95.54   19   19   18   19   19   19
+  2  2025-12-26 to 2026-01-16   26.3305   -0.4383    3.3′   95.40   18   18   19   18   19   18
+  3  2026-07-11 to 2026-07-22   27.5031   +0.1481   57.6″   95.49   18   18   20   18   18   20
+335 images show it.
+Its place is known to 0.037″ (3 σ).
+
+To search visit 1 there (2025-07-10 to 2025-07-25):
+  Size  holds every body beyond     time
+    4′  124 AU                     2 min
+    6′  75 AU                      3 min
+    8′  55 AU                      4 min
+   10′  44 AU                      5 min
+   12′  37 AU                      6 min
+   15′  31 AU                      9 min
+…
+```
+
+All commands take the same names and positions, so `faintpath search Eris --visit 2` searches the place where Eris was in that visit.
+
+- **Names.** 29,067 nearby stars, brown dwarfs, planets of other stars and well-known objects of the deep sky are part of the software, and it knows how 30,677 named asteroids and comets are written. For any other name it asks JPL, NASA's Exoplanet Archive, Wikidata and NED. Short forms like "WISE 0855" work too. If a name has several meanings or a typing error, you get a list to choose from, never a silent guess. In a shell, a name or position with brackets needs quotes: `faintpath find "Mars (planet)"`.
+- **Positions.** Degrees or hours, with or without units, in J2000, B1950, galactic or ecliptic coordinates: `1h49m24s -00d09m25s`, `RA(J2000) = 27.35, Dec = -0.157`, `l=151.6 b=-59.5`. The first line of the answer says how the text was understood.
+- **Motion.** Stars move with their own motion and parallax, and worlds on their orbits, seen from the spacecraft. The uncertainty grows with time.
+- **Old coordinates.** The closest brown dwarfs move several arcseconds in a year, and many lists still have their old places. If a fast star was at your position once, you get a note:
+
+```console
+$ faintpath find 133.7881 -7.2442
+Position: right ascension 133.7881°, declination -7.2442° (J2000)
+Note: WISE 0855-0714 was here in 2013. Today it is 112″ away. To follow it, type its name.
+```
+
+The last table helps to choose the size of a search. A body near the Sun crosses a small field in days. The table tells from which distance on every body that starts in the middle stays inside, on any orbit around the Sun, and how long the search takes with everything it loads and measures. The times are learned from earlier runs on your computer.
+
 ## Look at a place
 
-Which images show a position (right ascension and declination in degrees), and when were they taken?
+Which images show a place, and when were they taken?
 
 ```console
 $ faintpath images 25.9 -1.9
@@ -300,7 +341,7 @@ What the limits do not tell: the own heat of a planet is left out, and a planet 
 
 ### Stored files
 
-The list of images, stars and paths are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
+The list of images, stars, paths and the times of earlier runs are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## How bright would a planet look?
 
@@ -363,6 +404,8 @@ SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Sci
 The brightness scale rests on the [CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/) standard stars of the Hubble telescope. `faintpath stars` compares with [2MASS](https://irsa.ipac.caltech.edu/Missions/2mass.html), [WISE](https://irsa.ipac.caltech.edu/Missions/wise.html) and [Gaia DR3](https://www.cosmos.esa.int/web/gaia/data-release-3), with filter curves from the [SVO Filter Profile Service](http://svo2.cab.inta-csic.es/theory/fps/). These pages say how to cite them.
 
 The table of reflectivities ([reflectivity.csv](src/faintpath/reflectivity.csv)) contains data from two collections with the licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), averaged over small steps of wavelength, together with our own measurements: [Payne et al. (2025)](https://doi.org/10.5281/zenodo.17470005) for Uranus, Neptune, Mercury and Mars, and [Madden & Kaltenegger (2018)](https://doi.org/10.5281/zenodo.3930987) for Pluto, Enceladus, the Moon and Ceres. The sunlight is the CALSPEC spectrum of the Sun. Sizes, temperatures and heat follow [Fortney et al. (2016)](https://arxiv.org/abs/1604.07424), [Linder & Mordasini (2016)](https://arxiv.org/abs/1602.07465), [Zeng et al. (2016)](https://arxiv.org/abs/1512.08827) and [Zeng et al. (2019)](https://arxiv.org/abs/1906.04253).
+
+The names of objects ([names.npz](src/faintpath/names.npz)) come from several sources. Cold dwarfs are from the [UltracoolSheet](https://doi.org/10.5281/zenodo.15802304) (Best et al., version 2.1.0, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), with their places calculated for the year 2000. The fastest stars are from Gaia DR3, and bright stars that Gaia does not list are from [Hipparcos](https://www.cosmos.esa.int/web/hipparcos) (ESA). Names of stars, galaxies and nebulae are from [Wikidata](https://www.wikidata.org) (public domain), and those of asteroids and comets from JPL. Planets of other stars are from the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu), which is operated by the California Institute of Technology under contract with NASA. Some places were corrected with NED. Other names are looked up at Wikidata, in the Exoplanet Archive with its list of candidates of TESS, and in the [NASA/IPAC Extragalactic Database](https://ned.ipac.caltech.edu) (NED), which is funded by NASA and operated by the California Institute of Technology.
 
 The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory, and the list of known bodies in a field from its [Small-Body Identification](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) service.
 

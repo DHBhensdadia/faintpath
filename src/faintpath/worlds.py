@@ -6,6 +6,7 @@ The path of a world comes from JPL's Horizons system, once, and is kept on this 
 import json
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -40,6 +41,11 @@ FAR_CLASSES = "TNO,CEN"
 class UnknownWorldError(ValueError):
     """JPL knows no world, or more than one, with this name."""
 
+    def __init__(self, message: str, designations: Sequence[str] = ()) -> None:
+        """Remember the designations of the worlds that have this name."""
+        super().__init__(message)
+        self.designations = tuple(designations)
+
 
 @dataclass(frozen=True)
 class World:
@@ -52,6 +58,9 @@ class World:
     """From the centre of the Sun in AU, along the ICRS axes."""
     speed: NDArray[np.float64]
     """AU per day."""
+    error: NDArray[np.float64]
+    """Uncertainty of each place in AU (1 σ), seen from the Sun: across and along the direction.
+    NaN if JPL does not tell it, as for the large planets."""
 
     def seen_from(
         self, views: Viewpoints
@@ -61,14 +70,28 @@ class World:
         away, distance = np.zeros_like(views.place), np.zeros(len(views.mjd))
         for _ in range(4):  # each round makes the travel time of light 10,000 times more exact
             left = views.mjd - distance / LIGHT
-            if left.min() < self.mjd[0] or left.max() > self.mjd[-1]:
+            if np.any((left < self.mjd[0]) | (left > self.mjd[-1])):
                 raise ValueError(f"the path of {self.name} does not cover all images")
             away = path(left) + sun(left) - views.place
             distance = np.linalg.norm(away, axis=1)
         return *sky(away), distance
 
+    def uncertainty(self, views: Viewpoints) -> NDArray[np.float64]:
+        """Return how far the world can be from its path on the sky, in arcseconds (1 σ).
 
-def known_world(name: str, mjd: NDArray[np.float64]) -> World:
+        The distance of a body is known much less well than its direction. From the Earth, a small
+        part of this can be seen too.
+        """
+        place = CubicHermiteSpline(self.mjd, self.place, self.speed)(views.mjd)
+        away = place + sun(views.mjd) - views.place
+        distance = np.linalg.norm(away, axis=1)
+        turn = np.linalg.norm(np.cross(place, away), axis=1)
+        turn /= np.linalg.norm(place, axis=1) * distance
+        across, along = (np.interp(views.mjd, self.mjd, error) for error in self.error.T)
+        return np.degrees(np.hypot(across, along * turn) / distance) * 3600
+
+
+def known_world(name: str, mjd: NDArray[np.float64], ahead: float = 0) -> World:
     """Return a world with its path during these images.
 
     Parameters
@@ -77,6 +100,8 @@ def known_world(name: str, mjd: NDArray[np.float64]) -> World:
         Name, number or provisional designation, like Eris, 136199 or 2003 UB313.
     mjd
         Moments of the images, in TDB.
+    ahead
+        Days after these moments that a new path covers too, so that it is still enough tomorrow.
     """
     first = float(np.floor(mjd.min() - BEFORE))
     last = float(np.ceil(mjd.max() + AFTER))
@@ -86,12 +111,12 @@ def known_world(name: str, mjd: NDArray[np.float64]) -> World:
         if time.time() - path.stat().st_mtime < FRESH * 86400:
             return stored
         try:
-            return _fetch(name, first, last, path)
+            return _fetch(name, first, last + ahead, path)
         except ArchiveError:
             return stored
     if stored:  # one path for all images so far
         first, last = min(first, stored.mjd[0]), max(last, stored.mjd[-1])
-    return _fetch(name, first, last, path)
+    return _fetch(name, first, last + ahead, path)
 
 
 @dataclass(frozen=True)
@@ -169,11 +194,13 @@ def _load(path: Path) -> World | None:
     if not path.exists():
         return None
     with np.load(path, allow_pickle=False) as file:
-        return World(str(file["name"]), file["mjd"], file["place"], file["speed"])
+        mjd = file["mjd"]
+        error = file["error"] if "error" in file else np.full((len(mjd), 2), np.nan)
+        return World(str(file["name"]), mjd, file["place"], file["speed"], error)
 
 
 def _fetch(name: str, first: float, last: float, path: Path) -> World:
-    official, command = _identify(name)
+    official, command = identify(name)
     question = {
         "COMMAND": command,
         "OBJ_DATA": "NO",
@@ -185,7 +212,7 @@ def _fetch(name: str, first: float, last: float, path: Path) -> World:
         "REF_PLANE": "FRAME",
         "REF_SYSTEM": "ICRF",
         "OUT_UNITS": "AU-D",
-        "VEC_TABLE": "2",
+        "VEC_TABLE": "2p",  # with the uncertainty of right ascension, declination and distance
         "TIME_TYPE": "TDB",
         "CSV_FORMAT": "YES",
     }
@@ -200,18 +227,35 @@ def _fetch(name: str, first: float, last: float, path: Path) -> World:
     mjd = values[:, 0] - 2400000.5
     if not np.array_equal(mjd, np.arange(first, last + 1)):
         raise ArchiveError(f"the path of {official} from JPL is not complete")
-    world = World(official, mjd, values[:, 1:4], values[:, 4:])
+    errors = np.array(
+        [[_number(value) for value in (*line[8:11], *3 * [""])][:3] for line in lines]
+    )
+    error = np.column_stack([errors[:, :2].max(axis=1), errors[:, 2]])
+    world = World(official, mjd, values[:, 1:4], values[:, 4:], error)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as unfinished:
         np.savez_compressed(
-            unfinished, name=official, mjd=mjd, place=world.place, speed=world.speed
+            unfinished,
+            name=official,
+            mjd=mjd,
+            place=world.place,
+            speed=world.speed,
+            error=error,
         )
     Path(unfinished.name).replace(path)
     return world
 
 
-def _identify(name: str) -> tuple[str, str]:
+def _number(text: str) -> float:
+    """Return a value of a table, or NaN if there is none."""
+    try:
+        return float(text)
+    except ValueError:
+        return np.nan
+
+
+def identify(name: str) -> tuple[str, str]:
     """Return the official name of a world and how JPL wants it to be asked for."""
     wanted = _simple(name)
     # JPL finds "136199" and "Eris", but not "136199 Eris".
@@ -225,6 +269,7 @@ def _identify(name: str) -> tuple[str, str]:
 
     # Moons and spacecraft circle too fast for a path with one place a day.
     same = [e for e in found if e["type"].startswith(KINDS) and wanted in _names(e)]
+    same = list({entry["spkid"]: entry for entry in same}.values())  # some comets are there twice
     planets = [e for e in same if e["type"] == "planet"]
     match planets or same:
         case [world] if world["type"] == "planet":
@@ -238,7 +283,9 @@ def _identify(name: str) -> tuple[str, str]:
                 f"JPL has no planet, asteroid or comet called {name!r}. It has: {similar}"
             )
     several = ", ".join(f"{entry['name']} ({entry['pdes']})" for entry in same)
-    raise UnknownWorldError(f"{name!r} can be {several}. Use the designation")
+    raise UnknownWorldError(
+        f"{name!r} can be {several}. Use the designation", [entry["pdes"] for entry in same]
+    )
 
 
 def _names(entry: dict) -> set[str]:

@@ -7,9 +7,10 @@ from NASA's archive with the release before it.
 
 import csv
 import io
+import warnings
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Self
@@ -72,9 +73,21 @@ class Release:
     """Year for which the places are given."""
 
 
+MAST = "https://mast.stsci.edu/vo-tap/api/v0.1/"
+"""Archive of the Hubble telescope, with a copy of Gaia DR3. It needs one second for one star."""
 DR4 = Release("DR4", "https://gea.esac.esa.int/tap-server/tap/sync", "gaiadr4.gaia_source", 2017.5)
 DR3 = Release("DR3", "https://irsa.ipac.caltech.edu/TAP/sync", "gaia_dr3_source", 2016.0)
 RELEASES = (DR4, DR3)
+SINGLE = {
+    "DR2": [Release("DR2", DR4.address, "gaiadr2.gaia_source", 2015.5)],
+    "DR3": [
+        Release("DR3", MAST + "gaiadr3/sync", "dbo.gaia_source", 2016.0),
+        Release("DR3", DR4.address, "gaiadr3.gaia_source", 2016.0),
+        DR3,
+    ],
+    "DR4": [DR4],
+}
+"""Archives for a single star, the fastest one first. NASA's needs 40 seconds for it."""
 
 
 @dataclass(frozen=True)
@@ -130,6 +143,49 @@ class Stars:
             views.place,
         )
         return sky(towards)
+
+    def in_year(self, year: float) -> Self:
+        """Return the same stars, with their places and motions in another year, seen from the Sun."""
+        ra, dec, *motion = (
+            np.nan_to_num(np.asarray(value, float))
+            for value in (self.ra, self.dec, self.motion_east, self.motion_north)
+        )
+        ra, dec = np.radians(ra), np.radians(dec)
+        times = 2451545.0, (self.epoch - 2000) * 365.25, 2451545.0, (year - 2000) * 365.25
+        distance = (
+            np.maximum(np.nan_to_num(self.parallax), 0) / 1000,
+            np.nan_to_num(self.speed_away),
+        )
+        # On a great circle, the direction to the north turns a little along the way.
+        with warnings.catch_warnings():  # it tells that it invents distances where there are none
+            warnings.simplefilter("ignore", erfa.ErfaWarning)
+            ra, dec, east, north, *_ = erfa.pmsafe(
+                ra, dec, motion[0] * MAS / np.cos(dec), motion[1] * MAS, *distance, *times
+            )
+        return replace(
+            self,
+            ra=np.degrees(ra) % 360,
+            dec=np.degrees(dec),
+            motion_east=east * np.cos(dec) / MAS,
+            motion_north=north / MAS,
+            epoch=np.full(len(self), year),
+        )
+
+
+def star(number: int, release: str = "DR3") -> Stars | None:
+    """Return the star with this number in a data release, as a list of one, or None.
+
+    Many stars have different numbers in different releases. Papers of the last years use DR3.
+    """
+    problems = []
+    for archive in SINGLE[release]:
+        try:
+            found = _ask(archive, 30.0, [(number, number + 1)])
+        except ArchiveError as problem:
+            problems.append(str(problem))
+        else:
+            return found if len(found) else None
+    raise ArchiveError("; ".join(problems))
 
 
 def field_stars(field: SquareField, faintest: float = USUAL) -> tuple[Stars, set[str]]:

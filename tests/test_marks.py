@@ -34,7 +34,7 @@ def world_at(exposure: Exposure, ra: float, dec: float, distance: float = 50.0) 
     days = np.floor(mjd) + np.arange(-12.0, 13.0)
     # It stands still in space, not beside the Sun.
     place = here + distance * towards - sun(days)
-    return World("a world", days, place, np.gradient(place, days, axis=0))
+    return World("a world", days, place, np.gradient(place, days, axis=0), np.zeros((len(days), 2)))
 
 
 def test_positions_outside_the_piece_are_left_out():

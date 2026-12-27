@@ -14,7 +14,8 @@ from faintpath.calibration import exact_wavelengths
 from faintpath.field import FieldImages, Piece, load_field
 from faintpath.marks import star_tables, whereabouts, world_table
 from faintpath.motion import dynamical_time
-from faintpath.options import add_place, between, find, say
+from faintpath.options import add_place, between, find, say, where
+from faintpath.pace import Progress
 from faintpath.stars import DEPTHS, USUAL, field_stars
 from faintpath.visits import days, visits
 from faintpath.worlds import UnknownWorldError, known_world
@@ -32,6 +33,13 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         "from all of them and store it with the glow of the sky removed.",
     )
     add_place(images)
+    images.add_argument(
+        "--visit",
+        type=int,
+        metavar="NUMBER",
+        help="store only the images of this visit. The first one has the number 1 (default: all, "
+        "or for a target that leaves the field, the visit with the most images)",
+    )
     images.add_argument("--save", type=Path, metavar="FILE", help="FITS file for the pieces")
     images.add_argument(
         "--wavelengths",
@@ -66,13 +74,19 @@ def execute(options: argparse.Namespace) -> int:
         say("--stars and --worlds are stored in a file. Choose its name with --save.")
         return 2
     try:
-        field, entries = find(options)
-    except ArchiveError as problem:
+        found = find(options)
+    except (ArchiveError, ValueError) as problem:
         say(str(problem))
         return 1
-    print(visits_table(entries))
+    field, entries = found.field, found.entries
+    print(visits_table(found.shown))
     if not options.save or not entries:
         return 0
+    if options.visit or not found.stays:
+        entries = [entries[k] for k in found.chosen]
+        print(f"Visit {found.number} of {found.count}: {found.when}")
+    if found.target.moves:
+        print(where(found))
     if len(entries) > MOST_IMAGES:
         say(f"These are too many for one file (at most {MOST_IMAGES}). Use --from and --to.")
         return 2
@@ -85,11 +99,10 @@ def execute(options: argparse.Namespace) -> int:
         say(str(problem))
         return 1
 
-    started = time.monotonic()
     names = [entry.name for entry in entries]
-    images = load_field(names, field, lambda n: say(f"\r{n} of {len(names)}", end=""))
+    started = time.monotonic()
+    images = load_field(names, field, Progress(len(names), field.size, say))
     seconds = time.monotonic() - started
-    say("")
     for name, reason in images.failed.items():
         say(f"not loaded: {name}: {reason}")
     try:

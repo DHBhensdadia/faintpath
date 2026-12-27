@@ -8,7 +8,7 @@ from conftest import DEC, RA, photo
 from test_light import SHAPES
 from test_shapes import NONE, table
 
-from faintpath import cli, known_stars
+from faintpath import cli, known_stars, options
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.catalogues import BANDS
 from faintpath.field import FieldImages, Piece
@@ -73,7 +73,7 @@ def surroundings(monkeypatch: pytest.MonkeyPatch) -> dict[str, float]:
     monkeypatch.setattr(known_stars, "known_brightness", known)
     monkeypatch.setattr(known_stars, "field_stars", lambda _: (three_stars(), {"DR4"}))
     entries = [ImageEntry(60300.0, 1, "1-0")]
-    monkeypatch.setattr(known_stars, "find", lambda _: (FIELD, entries))
+    monkeypatch.setattr(options, "find_images", lambda *_, **__: entries)
     monkeypatch.setattr(known_stars, "load_field", lambda *_: images())
     return catalogue
 
@@ -111,7 +111,7 @@ def test_command_prints_and_stores_the_comparison(
 
     text = capsys.readouterr().out
     assert "typical star" in text
-    assert text.splitlines()[3].split()[:2] == ["7000000000000000", "11.00"]
+    assert text.splitlines()[4].split()[:2] == ["7000000000000000", "11.00"]
     with target.open() as file:
         lines = list(csv.DictReader(file))
     assert len(lines) == 15
@@ -150,13 +150,13 @@ def test_command_without_images_stars_or_archive(
     assert cli.main(["stars", str(RA), str(DEC)]) == 0
     assert "no isolated star" in capsys.readouterr().out
 
-    monkeypatch.setattr(known_stars, "find", lambda _: (FIELD, []))
+    monkeypatch.setattr(options, "find_images", lambda *_, **__: [])
     assert cli.main(["stars", str(RA), str(DEC)]) == 0
     assert "No image shows this place" in capsys.readouterr().out
 
-    def broken(_: object) -> None:
+    def broken(*_: object, **__: object) -> None:
         raise ArchiveError("the archive is closed")
 
-    monkeypatch.setattr(known_stars, "find", broken)
+    monkeypatch.setattr(options, "find_images", broken)
     assert cli.main(["stars", str(RA), str(DEC)]) == 1
     assert "the archive is closed" in capsys.readouterr().err

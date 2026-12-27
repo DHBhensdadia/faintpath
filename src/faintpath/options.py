@@ -1,14 +1,26 @@
-"""Options that several commands share: a place in the sky, detectors and a range of days."""
+"""Options that several commands share: a target, detectors, a range of days and a visit."""
 
 import argparse
+import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
+import numpy as np
 from astropy.time import Time
+from numpy.typing import NDArray
 
-from faintpath.archive import DETECTORS, ImageEntry
-from faintpath.index_update import find_images
+from faintpath import archive
+from faintpath.archive import DETECTORS, ArchiveError, ImageEntry
+from faintpath.index_update import current, find_images
+from faintpath.positions import PositionError
 from faintpath.square import SquareField
+from faintpath.target import Target, TargetError, find_target, today
+from faintpath.visits import days, visits
+from faintpath.worlds import World
+
+STILL = 0.1
+"""A target that moves less than this share of half the field counts as fixed."""
 
 
 def add_place(
@@ -17,9 +29,8 @@ def add_place(
     largest: float = 60.0,
     smallest: float = 1.0,
 ) -> None:
-    """Add a place, a size, detectors and days to a command."""
-    command.add_argument("ra", type=between(0, 360), help="right ascension in degrees")
-    command.add_argument("dec", type=between(-90, 90), help="declination in degrees")
+    """Add a target, a size, detectors and days to a command."""
+    add_target(command)
     command.add_argument(
         "--size",
         type=between(smallest, largest),
@@ -37,14 +48,153 @@ def add_place(
     command.add_argument("--to", dest="last", type=_day, help="last day")
 
 
-def find(options: argparse.Namespace) -> tuple[SquareField, list[ImageEntry]]:
-    """Return the field that was asked for, and the images that show it."""
-    field = SquareField(options.ra, options.dec, options.size * 60)
-    last = None if options.last is None else options.last + 1  # to the end of that day
-    entries = find_images(
-        field, detectors=options.detectors, first=options.first, last=last, say=say
+def add_target(command: argparse.ArgumentParser) -> None:
+    """Add a target to a command."""
+    command.add_argument(
+        "target",
+        nargs="+",
+        help="a position like 27.35 -0.157, or the name of a star, a brown dwarf, a galaxy, a "
+        "planet, an asteroid or a comet, like Eris or 'WISE 0855'",
     )
-    return field, entries
+
+
+def add_visit(command: argparse.ArgumentParser, what: str) -> None:
+    """Add the choice of a visit to a command."""
+    command.add_argument(
+        "--visit",
+        type=int,
+        metavar="NUMBER",
+        help=f"the visit {what} (default: the one with the most images). The first one has the "
+        f"number 1",
+    )
+
+
+def with_minus(arguments: Sequence[str]) -> list[str]:
+    """Return arguments in which a declination like -07d14m is not taken for an option."""
+    return ["−" + text[1:] if re.match(r"-\.?\d.*[^\d.]", text) else text for text in arguments]
+
+
+class QuestionError(Exception):
+    """What the user typed has no answer. The message says why, and what to type instead."""
+
+
+@dataclass(frozen=True)
+class Found:
+    """A target, the field around it, and its images."""
+
+    target: Target
+    field: SquareField
+    entries: list[ImageEntry]
+    """All images that show the field or a part of it, from all visits."""
+    shown: list[ImageEntry]
+    """All images that show the target. For a target that does not move, the same as `entries`."""
+    chosen: NDArray[np.intp]
+    """Numbers of the `entries` of one visit."""
+    number: int
+    """Number of this visit, counted from 1."""
+    count: int
+    """Visits of the target."""
+    stays: bool
+    """Whether the target is in the middle of the field in all visits."""
+
+    @property
+    def when(self) -> str:
+        """First and last day of the visit."""
+        return days(*(self.entries[k].mjd for k in self.chosen[[0, -1]]))
+
+
+def find(options: argparse.Namespace) -> Found:
+    """Return the target that was asked for, a field around it, and the images that show it.
+
+    The field of a moving target is where the target is in the middle of the visit.
+    """
+    try:
+        target = find_target(" ".join(options.target))
+    except (TargetError, PositionError) as problem:
+        raise QuestionError(str(problem)) from problem
+    print(introduction(target))
+    for hint in target.hints:
+        print(f"Note: {hint}")
+    size, wanted = options.size * 60, getattr(options, "visit", None)
+    last = None if options.last is None else options.last + 1  # to the end of that day
+    limits = {"detectors": options.detectors, "first": options.first, "last": last}
+    if not target.moves:
+        field = SquareField(*_place(target, today()), size)
+        entries = find_images(field, **limits, say=say)
+        parts = visits([entry.mjd for entry in entries])
+        number = _number(parts, wanted)
+        chosen = parts[number - 1] if parts else np.zeros(0, np.intp)
+        return Found(target, field, entries, entries, chosen, number, len(parts), stays=True)
+
+    listed = current(say)
+    if listed is not None:
+        shown = listed.entries(listed.follow(target.places, **limits))
+    elif isinstance(target.body, World):
+        raise ArchiveError("Without the list of all images, a moving body cannot be found in them.")
+    else:
+        say("Asking NASA's image search instead.")
+        point = SquareField(*_place(target, today()), 0.0)
+        shown = archive.find_images(point, **limits)
+    times = np.array([entry.mjd for entry in shown])
+    parts = visits(times)
+    if not parts:
+        field = SquareField(*_place(target, today()), size)
+        return Found(target, field, [], [], np.zeros(0, np.intp), 0, 0, stays=False)
+    number = _number(parts, wanted)
+    middle = times[parts[number - 1][[0, -1]]].mean()
+    field = SquareField(*_place(target, middle), size)
+    entries = (
+        archive.find_images(field, **limits)
+        if listed is None
+        else listed.entries(listed.find(field, **limits))
+    )
+    around = visits([entry.mjd for entry in entries])
+    spans = [np.array([entries[k].mjd for k in part[[0, -1]]]) for part in around]
+    nearest = int(np.argmin([np.abs(span - middle).max() for span in spans]))
+    away = np.hypot(*field.offsets(*target.places(times)))
+    stays = bool(np.nan_to_num(away, nan=np.inf).max() < STILL * size / 2)
+    return Found(target, field, entries, shown, around[nearest], number, len(parts), stays)
+
+
+def where(found: Found) -> str:
+    """Return where the field of a moving target is, and whether the target leaves it."""
+    field, name = found.field, found.target.name
+    text = (
+        f"Middle of the field: {field.ra:.5f} {field.dec:+.5f}, the place of {name} in the middle "
+        f"of this visit."
+    )
+    times = np.array([found.entries[k].mjd for k in found.chosen])
+    away = np.abs(field.offsets(*found.target.places(times)))
+    inside = np.nan_to_num(away, nan=np.inf).max(axis=0) <= field.size / 2
+    if not inside.all():
+        text += f"\nNote: {name} is in this field in only {inside.sum()} of {len(inside)} images."
+    return text
+
+
+def introduction(target: Target) -> str:
+    """Return what a target is and where its place comes from, in one line."""
+    if target.kind == "position":
+        return f"Position: {target.source}"
+    values = "place and motion" if target.moves else "place"
+    also = f" (also {target.also})" if target.also else ""
+    return f"{target.name}{also}: {target.kind}, {values} from {target.source}"
+
+
+def _place(target: Target, mjd: float) -> tuple[float, float]:
+    ra, dec = target.places(mjd)
+    return float(ra[0]), float(dec[0])
+
+
+def _number(parts: Sequence[NDArray[np.intp]], wanted: int | None) -> int:
+    """Return the number of the wanted visit, or of the one with the most images."""
+    if not parts:
+        return 0
+    if wanted is None:
+        return int(np.argmax([len(part) for part in parts])) + 1
+    if not 1 <= wanted <= len(parts):
+        there = "is only 1 visit" if len(parts) == 1 else f"are {len(parts)} visits"
+        raise QuestionError(f"There {there}.")
+    return wanted
 
 
 def between(low: float, high: float) -> Callable[[str], float]:

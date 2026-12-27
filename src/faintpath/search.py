@@ -16,12 +16,14 @@ from faintpath.engine import Candidate
 from faintpath.limit_drawing import draw_limits
 from faintpath.limits import Limits
 from faintpath.motion import Viewpoints
-from faintpath.options import add_place, between, say
+from faintpath.options import add_place, add_visit, between, say
 from faintpath.orbit_search import EDGE, MOST, Found, OrbitSearch, limit
+from faintpath.pace import remember, work
 from faintpath.pictures import BORDER, write_png
+from faintpath.reach import holds_from
 from faintpath.square import SquareField
 from faintpath.stack import STEP
-from faintpath.study import LARGEST, NoStudyError, Study, add_visit, studies
+from faintpath.study import LARGEST, NoStudyError, Study, studies
 from faintpath.subtraction import candidates
 from faintpath.tracks import Visit
 from faintpath.trial import PLANETS, Trial
@@ -124,6 +126,24 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
     )
 
 
+def usual(options: argparse.Namespace) -> bool:
+    """Tell whether a search has the usual settings, so that its time says something about others."""
+    settings = options.distances, options.planets, options.all_images
+    return settings == ((NEAREST, FARTHEST), PLANETS, False)
+
+
+def leaving(place: Study, distances: Sequence[float]) -> str:
+    """Return which bodies stay in the field during the visit."""
+    field, times = place.field, np.array([exposure.mjd for exposure in place.searched])
+    nearest = holds_from(field.ra, field.dec, times, field.size / 2 - EDGE)
+    if nearest <= distances[0]:
+        return "Every body in the middle of the field stays in it during the whole visit."
+    return (
+        f"During this visit, a body in the middle of the field can leave it if it is nearer than "
+        f"{nearest:.0f} AU.\nThen fewer images show it, and the limits below take that into account."
+    )
+
+
 def count_of_planets(text: str) -> int:
     """Read the number of synthetic planets."""
     number = int(text)
@@ -166,9 +186,12 @@ def execute(options: argparse.Namespace) -> int:
     if nearest >= farthest:
         say("The first distance must be smaller than the second one.")
         return 2
-    searched, remains, trial = [], [], None
+    searched, remains, trial, first = [], [], None, 0.0
     try:
         for place in studies(options, every=options.all_images):
+            if not remains:
+                first = place.started
+                print(leaving(place, options.distances))
             remains.append([m.astype(np.float32) for m in place.sky.for_search(place.searched)])
             searched += place.searched
             say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
@@ -210,11 +233,13 @@ def execute(options: argparse.Namespace) -> int:
     )
     names: dict[int, str] = {}
     if strong:
+        asked = time.monotonic()
         try:
             names, missed = recognise(strong, place.field)
         except ArchiveError as problem:
             missed = []
             say(f"no names of known worlds: {problem}")
+        first += time.monotonic() - asked  # JPL's answer says nothing about this computer
         print(table(strong, names, chance))
         print(answer(strong, chance))
         for world in missed:
@@ -237,6 +262,8 @@ def execute(options: argparse.Namespace) -> int:
     if options.picture and strong:
         write_png(options.picture, pictures(light, weight, views, found, len(strong)), width=240)
         print(f"{options.picture}: added along the path (left), and without motion (right)")
+    if usual(options):
+        remember("search", work(place.images, options.size), time.monotonic() - first)
     if options.save:
         save(options.save, every, chance, names)
         print(f"{options.save}: {len(every)} signals, {len(strong)} of them candidates")
