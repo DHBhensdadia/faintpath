@@ -53,9 +53,16 @@ def add(images: np.ndarray, body: np.ndarray, strength: float, visit: Visit = VI
     return images + strength * np.exp(-away / (4 * WIDTH**2))
 
 
-def light(images: np.ndarray) -> np.ndarray:
+def light(images: np.ndarray, weight: np.ndarray = WEIGHT) -> np.ndarray:
     """Return light times weight, as the model of the fixed sky gives it."""
-    return images * np.sqrt(WEIGHT)
+    return images * np.sqrt(weight)
+
+
+def uneven(body: np.ndarray) -> np.ndarray:
+    """Return a weight that falls towards a hidden star beside the path of a body."""
+    steps = STEP * (np.arange(SIDE) - SIDE // 2)
+    away = np.hypot(steps[:, None] - body[0] - 8, steps - body[1] + 6)
+    return WEIGHT * np.clip(away / 20, 0.02, 1)
 
 
 def away(found: module.Found, body: np.ndarray) -> np.ndarray:
@@ -246,6 +253,26 @@ def test_the_climb_ends_at_the_top():
     steps = np.random.default_rng(2).normal(size=(2000, 5)) * [0.5, 0.5, 0.1, 0.1, 5e-5]
 
     assert ground.measure(found.bodies[0] + steps)[0].max() < top + 0.01
+
+
+@pytest.mark.parametrize("own_light", [False, True])
+def test_the_climb_ends_at_the_top_beside_a_hidden_star(own_light: bool):
+    weight = uneven(BODY)
+    ground = module.Ground(light(add(EMPTY, BODY, 4), weight), weight, VISIT, STEP)
+    if own_light:
+        ground = ground.with_own_light(DETECTORS)
+    steps = np.array([0.02, 0.02, 0.002, 0.002, 1e-6])
+    beside = BODY + np.array([2, 1, 0.1, 0, 0])
+
+    paths, ways = VISIT.paths_and_ways(beside[None])
+    _, _, own, change = ground._along(paths)
+    slope = np.einsum("bma,bmai->i", change, ways) / np.sqrt(own.sum())
+    up, down = (ground.measure(beside + way * np.diag(steps))[0] for way in (1, -1))
+    np.testing.assert_allclose(slope, (up - down) / (2 * steps), rtol=0.01)
+
+    top = ground.climb(beside[None], (1 / 500, 1 / 80))
+    around = np.random.default_rng(2).normal(size=(2000, 5)) * [0.5, 0.5, 0.1, 0.1, 5e-5]
+    assert ground.measure(top + around)[0].max() < ground.measure(top)[0][0] + 0.01
 
 
 def test_noise_alone_gives_no_strong_signal():

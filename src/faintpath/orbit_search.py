@@ -218,7 +218,10 @@ class Ground:
         return signal, light.sum(1) / np.maximum(weight.sum(1), self.least)
 
     def _along(self, paths: Table) -> tuple[Table, Table, Table, Table]:
-        """Return signal, light, weight, and the change of the light per arcsecond along paths."""
+        """Return signal, light, weight, and what each image adds to the slope along paths.
+
+        The slope is the change of the signal per arcsecond, times the root of the whole weight.
+        """
         images, side, _ = self.light.shape
         places = paths / self.step + self.middle
         first = np.floor(places).astype(np.intp)
@@ -238,19 +241,36 @@ class Ground:
             ],
             axis=-1,
         )
-        # The weight hardly changes from place to place, so straight lines are enough.
+        # Straight lines are enough for the weight.
         around = self.weight.ravel()[number[..., 1:3, 1:3]]
-        lines = [np.stack([1 - way[..., axis], way[..., axis]], axis=-1) for axis in (0, 1)]
-        weight = np.einsum("bmrc,bmr,bmc->bm", around, *lines)
+        down, right = (np.stack([1 - way[..., axis], way[..., axis]], axis=-1) for axis in (0, 1))
+        weight = np.einsum("bmrc,bmr,bmc->bm", around, down, right)
+        growth = np.stack(
+            [
+                np.einsum("bmc,bmc->bm", around[..., 1, :] - around[..., 0, :], right),
+                np.einsum("bmr,bmr->bm", around[..., 1] - around[..., 0], down),
+            ],
+            axis=-1,
+        )
         light, weight = np.where(shown, light, 0), np.where(shown, weight, 0)
-        change = np.where(shown[..., None], change, 0) / self.step
+        change, growth = (
+            np.where(shown[..., None], one, 0) / self.step for one in (change, growth)
+        )
         if self.detectors is not None:
-            return self._by_detector(self.detectors, light, weight, change)
-        signal = light.sum(1) / np.sqrt(np.maximum(weight.sum(1), self.least))
-        return signal, light, weight, change
+            return self._by_detector(self.detectors, light, weight, change, growth)
+        whole = np.maximum(weight.sum(1), self.least)
+        average = light.sum(1) / whole
+        # The same light is less signal where the weight is higher.
+        change -= (average * (whole > self.least) / 2)[:, None, None] * growth
+        return average * np.sqrt(whole), light, weight, change
 
     def _by_detector(
-        self, detectors: NDArray[np.intp], light: Table, weight: Table, change: Table
+        self,
+        detectors: NDArray[np.intp],
+        light: Table,
+        weight: Table,
+        change: Table,
+        growth: Table,
     ) -> tuple[Table, Table, Table, Table]:
         """Return the numbers of `_along` for bodies whose brightness each detector tells alone.
 
@@ -258,13 +278,16 @@ class Ground:
         the weights stays the same.
         """
         whole = np.maximum(weight.sum(1), self.least)
-        square, bright = np.zeros(len(light)), np.zeros_like(light)
+        square, bright, falls = np.zeros(len(light)), np.zeros_like(light), np.zeros_like(light)
         for detector in np.unique(detectors):
             own = detectors == detector
             total = light[:, own].sum(1).clip(0)
-            average = total / np.maximum(weight[:, own].sum(1), self.least * LITTLE)
+            sure = np.maximum(weight[:, own].sum(1), self.least * LITTLE)
+            average = total / sure
             square += total * average
             bright[:, own] = average[:, None]
+            falls[:, own] = (average * (sure > self.least * LITTLE) / 2)[:, None]
+        change = change - falls[..., None] * growth
         signal = np.sqrt(np.maximum(square, 1e-12))
         bright *= (np.sqrt(whole) / signal)[:, None]
         return signal, light, weight * bright**2, change * bright[..., None]
