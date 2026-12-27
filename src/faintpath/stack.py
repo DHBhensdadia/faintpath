@@ -64,6 +64,11 @@ def places_across(field: SquareField) -> int:
     return 2 * pixels - pixels % 2
 
 
+def raster_side(field: SquareField) -> int:
+    """Return how many places are in a row of the whole raster, with those outside of the field."""
+    return places_across(field) + 2 * MARGIN
+
+
 class Stack:
     """The pixels of all images, and how points on the sky spread their light over them."""
 
@@ -85,7 +90,7 @@ class Stack:
         self.detector = pieces[0].exposure.detector
         self.shapes = StarShapes.of(pieces[0].exposure)
         self.halo = Halo.of(self.detector)
-        self.side = places_across(field) + 2 * MARGIN
+        self.side = raster_side(field)
         self.sky = field.raster(STEP, self.side)
         half = (self.side - 1) / 2 * STEP
         middle = (self.side // 2) * STEP
@@ -137,10 +142,6 @@ class Stack:
     def __len__(self) -> int:
         """Return the number of images."""
         return len(self.frames)
-
-    def of_image(self, values: NDArray) -> NDArray:
-        """Repeat one value for each image for all of its pixels."""
-        return np.repeat(values, [frame.wavelength.size for frame in self.frames])
 
     def variance(self, light: NDArray[np.floating]) -> NDArray[np.float64]:
         """Return the variance of every pixel if this light falls on it."""
@@ -245,20 +246,19 @@ class Stack:
         """
         brightest = self.halo.table.max()
         chosen = np.flatnonzero(light * brightest > 0.3 * self.noise)
-        rows, columns, values = [], [], []
+        counts = np.zeros((len(self), len(light)), np.int32)
+        # The columns are filled in their order, so the matrix needs no second copy of the lists.
+        rows, values = [np.zeros(0, np.int32)], [np.zeros(0, np.float32)]
         for k, (frame, place) in enumerate(zip(self.frames, places, strict=True)):
             shape = frame.wavelength.shape
             for star in chosen.tolist():
                 down, right, shares = self.halo.light(place[star], shape)
-                rows.append(frame.pixels.start + down * shape[1] + right)
-                columns.append(np.full(len(shares), k * len(light) + star))
+                rows.append((frame.pixels.start + down * shape[1] + right).astype(np.int32))
                 values.append(shares.astype(np.float32))
-        shape = len(self.light), len(self) * len(light)
-        if not rows:
-            return csc_matrix(shape, dtype=np.float32)
-        found = (np.concatenate(part) for part in (values, rows, columns))
-        data, down, right = found
-        return csc_matrix((data, (down.astype(np.int32), right.astype(np.int32))), shape=shape)
+                counts[k, star] = len(shares)
+        limits = np.append(0, np.cumsum(counts)).astype(np.int32)
+        parts = np.concatenate(values), np.concatenate(rows), limits
+        return csc_matrix(parts, shape=(len(self.light), counts.size))
 
 
 def _near(places: NDArray[np.float64]) -> NDArray[np.float64]:

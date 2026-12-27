@@ -148,7 +148,7 @@ def _search(folder: Path, wanted: Iterable[Appearance], images: ImageList) -> in
             world = path_of(one.number, images)
             with redirect_stdout(stderr):
                 result, truth = examine(one, world, question(one, world, images))
-        except (ArchiveError, NoStudyError, ValueError) as problem:
+        except (ArchiveError, MemoryError, NoStudyError, ValueError) as problem:
             say(f"{one.name}, {one.day} failed: {problem}")
             failed += 1
             continue

@@ -1,3 +1,5 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import numpy as np
@@ -456,6 +458,35 @@ def test_a_detector_that_cannot_be_used_is_named(sky: Sky):
 
     assert whole.skipped == {2: "no image of the searched visit"}
     assert told == ["detector 1: 22 images explained"]
+
+
+@pytest.mark.parametrize(("memory", "at_once"), [(1e9, 1), (1e12, os.cpu_count())])
+def test_detectors_share_the_memory(
+    sky: Sky, monkeypatch: pytest.MonkeyPatch, memory: float, at_once: int
+):
+    """Too many at the same time would stop the computer, and the order must not matter."""
+    pieces = sky.images()
+    more = [
+        replace(piece, exposure=replace(piece.exposure, detector=2, name=f"{name} again"))
+        for piece, name in ((piece, piece.exposure.name) for piece in [*pieces, pieces[0]])
+    ]
+    pools, told = [], []
+
+    def pool(workers: int) -> ThreadPoolExecutor:
+        pools.append(workers)
+        return ThreadPoolExecutor(workers)
+
+    monkeypatch.setattr(fixedsky, "ThreadPoolExecutor", pool)
+    monkeypatch.setattr(fixedsky, "memory", lambda: memory)
+    monkeypatch.setattr(fixedsky, "FOR_STAR", 1e6)
+    searched = SEARCHED | {f"{name} again" for name in SEARCHED}
+
+    whole = FixedSky.fit(FIELD, [*more, *pieces], searched, sky.stars(), told.append)
+
+    assert pools == [at_once]
+    assert [part.stack.detector for part in whole.parts] == [1, 2]
+    if at_once == 1:
+        assert told == ["detector 2: 23 images explained", "detector 1: 22 images explained"]
 
 
 def test_a_field_without_known_stars():
