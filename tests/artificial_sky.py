@@ -214,7 +214,7 @@ def offer(
         assert [piece.exposure.name for piece in shown] == names
         return FieldImages(field, shown, failed or {})
 
-    monkeypatch.setattr("faintpath.study.find", lambda _: (FIELD, entries))
+    monkeypatch.setattr("faintpath.options.find_images", lambda *_, **__: entries)
     monkeypatch.setattr("faintpath.study.load_field", load)
     monkeypatch.setattr("faintpath.study.field_stars", lambda *_: (sky.stars(), set()))
     monkeypatch.setattr("faintpath.study.bright_stars", lambda _: sky.stars())

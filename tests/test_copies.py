@@ -147,7 +147,15 @@ def test_the_commands_do_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
     bright = beside_the_middle(pieces[0].exposure)
     monkeypatch.setattr("faintpath.study.bright_stars", lambda _: bright)
 
-    place_of_a_search = study(argparse.Namespace(visit=1))
+    options = argparse.Namespace(
+        target=[str(FIELD.ra), str(FIELD.dec)],
+        size=FIELD.size / 60,
+        detectors=(1, 2, 3),
+        first=None,
+        last=None,
+        visit=1,
+    )
+    place_of_a_search = study(options)
 
     assert isinstance(place_of_a_search, Study)
     assert {e.name for e in place_of_a_search.searched} == SEARCHED

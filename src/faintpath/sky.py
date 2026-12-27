@@ -14,11 +14,11 @@ from numpy.typing import NDArray
 from faintpath.bench.planets import draw, observer, star_image
 from faintpath.exposure import Exposure
 from faintpath.fixedsky import FixedSky, SkyPicture, magnitudes_lost
-from faintpath.options import add_place, say
+from faintpath.options import add_place, add_visit, say
 from faintpath.pictures import shades, write_png
 from faintpath.square import SquareField
 from faintpath.stack import STEP
-from faintpath.study import LARGEST, add_visit, study
+from faintpath.study import LARGEST, study
 
 BADLY_EXPLAINED = 1.0
 """If more than this share of the places (in percent) is beyond 5 σ, the model does not work."""

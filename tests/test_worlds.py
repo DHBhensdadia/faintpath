@@ -110,6 +110,8 @@ def entry(name: str, kind: str, number: str, designation: str | None = None) -> 
     return {"name": name, "type": kind, "spkid": number, "pdes": designation, "alias": []}
 
 
+TWICE = [entry("Hartley 2", "comet (integrated barycenter)", "1000041", "103P")] * 2
+
 ASTEROID, COMET = "asteroid (integrated barycenter)", "comet (integrated barycenter)"
 PLUTO = [
     entry("Pluto Barycenter", "barycenter", "9"),
@@ -134,6 +136,7 @@ VESTA = [entry("Vesta", "other", "2000004"), entry("4 Vesta", ASTEROID, "2000000
         ("55636", TX300, "55636", "55636 (2002 TX300)", "DES=20055636;"),
         ("2002 TX300", TX300, "2002 TX300", "55636 (2002 TX300)", "DES=20055636;"),
         ("55636 (2002 TX300)", TX300, "2002 tx300", "55636 (2002 TX300)", "DES=20055636;"),
+        ("103P", TWICE, "103P", "Hartley 2", "DES=1000041;CAP;NOFRAG"),
         ("1P", HALLEY[1:], "1P", "Halley", "DES=1000036;CAP;NOFRAG"),
         (
             "2018 VG18",
@@ -159,7 +162,7 @@ def test_names_find_the_right_world(
         return 200, {}, json.dumps({"count": len(found), "result": found}).encode()
 
     monkeypatch.setattr(worlds, "ask", answer)
-    assert worlds._identify(name) == (official, command)
+    assert worlds.identify(name) == (official, command)
     assert questions == [asked]
 
 
@@ -178,7 +181,7 @@ def test_unclear_names_are_refused(
     reply = json.dumps({"result": found} if found else {"count": "0"}).encode()
     monkeypatch.setattr(worlds, "ask", lambda *_, **__: (200, {}, reply))
     with pytest.raises(UnknownWorldError, match=problem):
-        worlds._identify(name)
+        worlds.identify(name)
 
 
 def bodies(*rows: list[str]) -> bytes:

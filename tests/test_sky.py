@@ -1,4 +1,3 @@
-import argparse
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -10,8 +9,8 @@ from astropy.io import fits
 from astropy.wcs import WCS
 from conftest import DEC, RA
 
+from faintpath import options, study
 from faintpath import sky as module
-from faintpath import study
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.cli import main
 from faintpath.fixedsky import SkyPicture
@@ -37,7 +36,7 @@ def test_stars_disappear(archive, tmp_path: Path, capsys: pytest.CaptureFixture[
     text = capsys.readouterr().out
     assert code == 0
     assert "Visit 1 of 2: 2023-02-21 to 2023-02-28, 8 of 22 images" in text
-    row = text.splitlines()[2].split()
+    row = text.splitlines()[3].split()
     assert row[:3] == ["1", "22", "48"]  # two stars are too far outside
     assert 0.93 < float(row[5]) < 1.01
     assert row[7] == "0.00"
@@ -135,7 +134,7 @@ def test_only_as_many_images_as_fit_into_memory(
     told = capsys.readouterr()
     assert "8 of 22 images" in told.out
     assert "5 of this visit and 10 others are used" in told.err
-    assert told.out.splitlines()[2].split()[1] == "15"
+    assert told.out.splitlines()[3].split()[1] == "15"
 
 
 def test_images_are_taken_evenly(monkeypatch: pytest.MonkeyPatch):
@@ -194,10 +193,10 @@ def test_problems_are_explained(archive, capsys: pytest.CaptureFixture[str], mon
     assert main([*COMMAND, "--visit", "1"]) == 1
     assert "too few images of other visits" in capsys.readouterr().err
 
-    def broken(_: argparse.Namespace) -> None:
+    def broken(*_: object, **__: object) -> None:
         raise ArchiveError("the server does not answer")
 
-    monkeypatch.setattr(study, "find", broken)
+    monkeypatch.setattr(options, "find_images", broken)
     assert main(COMMAND) == 1
     assert "the server does not answer" in capsys.readouterr().err
 

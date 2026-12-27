@@ -13,11 +13,11 @@ from faintpath.copies import bright_stars, without_copies
 from faintpath.exposure import Exposure
 from faintpath.field import load_field
 from faintpath.fixedsky import FixedSky
-from faintpath.options import find, say
+from faintpath.options import find, say, where
+from faintpath.pace import Progress
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
 from faintpath.stars import field_stars
-from faintpath.visits import days, visits
 
 LARGEST = 15.0
 """Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
@@ -26,6 +26,8 @@ MOST_IMAGES = 60, 90
 ecliptic there are thousands, and no computer can hold them all."""
 FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
+AROUND = 2 * (MARGIN + 6) * STEP
+"""Arcseconds that are loaded in addition to the side of a field. Stars outside also shine into it."""
 
 
 @dataclass(frozen=True)
@@ -42,19 +44,10 @@ class Study:
     """Whether all images could be loaded."""
     started: float
     """When all images were there, in seconds of the clock `time.monotonic`."""
+    images: int
+    """How many images explain the fixed sky, together with those of the visit."""
     parts: int = 1
     """The images of the visit are shared among this many studies."""
-
-
-def add_visit(command: argparse.ArgumentParser, what: str) -> None:
-    """Add the choice of a visit to a command."""
-    command.add_argument(
-        "--visit",
-        type=int,
-        metavar="NUMBER",
-        help=f"the visit {what} (default: the one with the most images). The first one has the "
-        f"number 1",
-    )
 
 
 class NoStudyError(Exception):
@@ -86,22 +79,20 @@ def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Stu
         several, and each has a part of the images from the whole time of the visit.
     """
     try:
-        field, entries = find(options)
+        found = find(options)
+        field, entries, chosen = found.field, found.entries, found.chosen
         if not entries:
             print("No image shows this place.")
             raise NoStudyError(0)
-        times = np.array([entry.mjd for entry in entries])
-        parts = visits(times)
-        if len(parts) < 2:
+        if len(chosen) == len(entries):
             say("All images are from one visit. What moves is only known after a second one.")
             raise NoStudyError(1)
-        number = options.visit or int(np.argmax([len(part) for part in parts])) + 1
-        if not 1 <= number <= len(parts):
-            say(f"There are {len(parts)} visits.")
-            raise NoStudyError(2)
-        chosen = parts[number - 1]
-        when = days(*times[chosen[[0, -1]]])
-        print(f"Visit {number} of {len(parts)}: {when}, {len(chosen)} of {len(entries)} images")
+        when = found.when
+        print(
+            f"Visit {found.number} of {found.count}: {when}, {len(chosen)} of {len(entries)} images"
+        )
+        if found.target.moves:
+            print(where(found))
 
         used = np.array(spread(entries, chosen))
         inside = np.isin(used, chosen)
@@ -116,12 +107,10 @@ def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Stu
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
 
-        # Stars outside also shine into the field.
-        wide = SquareField(field.ra, field.dec, field.size + 2 * (MARGIN + 6) * STEP)
+        wide = SquareField(field.ra, field.dec, field.size + AROUND)
         own = [{entries[k].name for k in group} for group in groups]
         names = [entry.name for entry in entries if entry.name in others.union(*own)]
-        images = load_field(names, wide, lambda n: say(f"\r{n} of {len(names)}", end=""))
-        say("")
+        images = load_field(names, wide, Progress(len(names), wide.size, say))
         for name, reason in images.failed.items():
             say(f"not loaded: {name}: {reason}")
         started = time.monotonic()
@@ -137,7 +126,8 @@ def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Stu
             for detector, reason in sky.skipped.items():
                 say(f"detector {detector} is left out: {reason}")
             shown = [piece.exposure for piece in pieces if piece.exposure.name in searched]
-            yield Study(field, sky, shown, when, not images.failed, started, len(own))
+            complete = not images.failed
+            yield Study(field, sky, shown, when, complete, started, len(pieces), len(own))
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         raise NoStudyError(1) from problem

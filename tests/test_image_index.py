@@ -181,3 +181,38 @@ def test_changed_images_are_recognised(images: ImageList):
     assert not images.differences((name, name) for name in HEADERS)
     with pytest.raises(ValueError, match="unknown kind"):
         images.differences([("picture.png", "")])
+
+
+def test_a_moving_target_is_found_where_it_is_at_each_moment(images: ImageList):
+    """The answer is the same as for a fixed place that is asked for at every single moment."""
+    exposures = np.repeat(images.exposures[:1], 60)
+    exposures["mjd"] = 61000 + np.linspace(0, 30, 60)
+    exposures["ra"] = 30 + np.linspace(0, 9, 60)  # the telescope follows, but not exactly
+    exposures["number"] = np.arange(60)
+    exposures["dec"] = 1.0 + np.arange(60) % 5 - 2
+    exposures["roll"], exposures["folder"] = np.arange(60) % 3 * 60, 0
+    many = replace(images, exposures=exposures)
+
+    def places(mjd: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        days = mjd - 61000
+        return 28 + 0.4 * days + 0.5 * np.sin(days / 5), 0.2 * days - 1
+
+    seen = many.follow(places)
+
+    expected = []
+    for k, start in enumerate(exposures["mjd"].tolist()):
+        ra, dec = places(np.array(start + 115.12 / 2 / 86400))
+        one = replace(many, exposures=exposures[k : k + 1])
+        found = one.find(SquareField(float(ra), float(dec), 0))
+        expected += [
+            (k, d, *p) for d, p in zip(found.detector.tolist(), found.place.tolist(), strict=True)
+        ]
+    ours = np.column_stack([seen.exposure, seen.detector, seen.place])
+    assert 10 < len(expected) < 300
+    assert len({d for _, d, *_ in expected}) > 2
+    np.testing.assert_allclose(ours, expected, atol=1e-6)
+
+    late = many.follow(places, detectors=[2, 3], first=61010, last=61020)
+    chosen = [e for e in expected if e[1] in {2, 3} and 61010 <= exposures["mjd"][e[0]] <= 61020]
+    assert late.exposure.tolist() == [e[0] for e in chosen]
+    assert not len(replace(images, exposures=exposures[:0]).follow(places).exposure)

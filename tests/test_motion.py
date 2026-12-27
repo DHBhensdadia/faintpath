@@ -118,7 +118,8 @@ def path_from_jpl(name: str) -> World:
     table = (JPL / f"{name.lower()}.txt").read_text().split("$$SOE\n")[1].split("$$EOE")[0]
     rows = [line.split(",") for line in table.splitlines()]
     values = np.array([[float(row[k]) for k in (0, 2, 3, 4, 5, 6, 7)] for row in rows])
-    return World(name, values[:, 0] - 2400000.5, values[:, 1:4], values[:, 4:])
+    unknown = np.full((len(values), 2), np.nan)
+    return World(name, values[:, 0] - 2400000.5, values[:, 1:4], values[:, 4:], unknown)
 
 
 def test_a_trial_orbit_follows_eris():

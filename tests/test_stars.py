@@ -242,3 +242,35 @@ def test_only_stars_without_bright_neighbours_are_isolated(start: float):
 
     # The third and the fourth are too close together. The others have faint neighbours or none.
     np.testing.assert_allclose(((chosen.ra - start) % 360) * 3600, [0, 120, 146, 200], atol=1e-6)
+
+
+def test_a_single_star_by_its_number(archives: Archives):
+    wanted = int(ALL.number[5])
+    first, second, third = (release.address for release in module.SINGLE["DR3"])
+
+    found = module.star(wanted)
+
+    assert found is not None
+    assert found.number.tolist() == [wanted]
+    assert found.epoch.tolist() == [2016.0]
+    assert archives.asked == [first], "the fast archive comes first"
+    assert module.star(wanted + 1) is None
+    archives.change[first] = lambda _: (503, "busy")
+    archives.asked.clear()
+    assert module.star(wanted) is not None
+    assert archives.asked == [first, second]
+    archives.change[second] = lambda _: (500, "broken")
+    assert module.star(wanted) is not None
+    archives.change[third] = lambda _: (500, "tired")
+    with pytest.raises(ArchiveError, match=r"busy.*broken.*tired"):
+        module.star(wanted)
+
+
+def test_the_place_in_another_year():
+    star = Stars(*(np.array([v]) for v in (1, 10.0, 60.0, 3600.0, -7200.0, *[np.nan] * 5, 2016.0)))
+    past = star.in_year(2000.0)
+    assert past.epoch.tolist() == [2000.0]
+    assert past.dec[0] == pytest.approx(60 + 16 * 7.2 / 3600, abs=1e-5)  # it follows a great circle
+    assert past.ra[0] == pytest.approx(10 - 16 * 3.6 / 3600 / 0.5, abs=1e-4)
+    again = past.in_year(2016.0)
+    assert (again.ra[0], again.dec[0]) == pytest.approx((10, 60), abs=1e-6)
