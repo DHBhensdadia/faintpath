@@ -263,10 +263,10 @@ class ImageList:
                 result.withdrawn.append(name)
             elif self.folders[folder] != parts["folder"]:
                 result.replaced.append(name)
-            elif version not in {"", None} and (
-                code(version) if isinstance(version, str) else version
-            ) != int(self.exposures["code"][line, detector]):
-                result.exchanged.append(name)
+            elif version not in {"", None}:
+                number = code(version) if isinstance(version, str) else version
+                if number != self.exposures["code"][line, detector]:
+                    result.exchanged.append(name)
         return result
 
     def save(self, path: Path) -> None:

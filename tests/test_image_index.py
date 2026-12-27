@@ -179,6 +179,9 @@ def test_changed_images_are_recognised(images: ImageList):
     assert found.replaced == [older]
     assert found.withdrawn == [unknown, fifth]
     assert not images.differences((name, name) for name in HEADERS)
+    assert not images.differences((name, code(name)) for name in HEADERS)
+    assert images.differences([(first, code(first)), (second, 0)]).exchanged == [second]
+    assert not images.differences([(first, None)])
     with pytest.raises(ValueError, match="unknown kind"):
         images.differences([("picture.png", "")])
 

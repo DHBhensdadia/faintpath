@@ -339,9 +339,46 @@ How exact are the limits? Measured in the twelve test fields, and with real bodi
 
 What the limits do not tell: the own heat of a planet is left out, and a planet unlike all known worlds can be darker or brighter than these ranges. The brightness limits are for planets spread evenly over the logarithm of the distance. `--planets 500` measures with more planets, `--planets 0` leaves the limits out, and `--limits limits.csv` stores them as a table.
 
+## Earlier results
+
+Every search is stored. Ask for the same search again, and the result is there in two seconds, also without internet. `faintpath results` lists all of them, and says what has changed since:
+
+```console
+$ faintpath results
+LISTING
+```
+
+`faintpath results show CODE` shows one again exactly as it was, and takes the options `--picture`, `--save` and `--limits`.
+
+**Can an old result appear for a new question?** No. A result is stored under its recipe, and it is only used again if every part of the recipe is the same:
+
+- the field, the distances and the number of synthetic planets,
+- the images, with a code for the content of each one, and what each one was used for. If NASA exchanges one of them, or adds another, it is another recipe,
+- the stars from Gaia, with all their values,
+- the software: Python, every library, and a code for all files of faintpath. So a single changed line gives another recipe, also between two versions.
+
+If a part has changed, the search runs again, and you are told what is different. Only the names of known worlds are asked for again after 30 days, because JPL adds new ones every week.
+
+**A result is one ordinary ZIP file** that anybody can open without faintpath: the report as text, all signals and limits as tables, the drawing and the picture, the list of images, and all numbers with every digit as JSON.
+
+**Is it really true?** Send the file to a colleague, or do the search again yourself:
+
+```console
+$ faintpath results repeat 73b4e1d0a5bc
+REPEAT
+```
+
+The same images are loaded and searched again, and every number is compared. On the same kind of computer all of them are the same in every digit. OTHERCOMPUTERS
+
 ### Stored files
 
-The list of images, stars, paths and the times of earlier runs are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
+| What | Where | How long |
+|---|---|---|
+| Results, about 50 KB each | `~/.local/share/faintpath/results` | until you delete them with `faintpath results delete CODE` |
+| Pieces of images (about 60 MB for a field of 8′) and stars | `~/.cache/faintpath` | the longest unused ones are deleted when they need more than 1 GB, or when the disk has less than 3 GB left |
+| Calibration (240 MB), the list of images (14 MB) and the paths of worlds | `~/.cache/faintpath` | they stay |
+
+If the variable `FAINTPATH_DATA` names a folder, everything is there. Because the pieces are kept, another visit or another setting at the same place loads nothing. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## How bright would a planet look?
 
