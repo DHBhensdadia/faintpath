@@ -8,6 +8,7 @@ It also remembers a code for the content of every image. NASA sometimes replaces
 ones. Then the code changes, and results that were made with the old image can be found.
 """
 
+import os
 import re
 import zlib
 from collections.abc import Collection, Iterable
@@ -244,7 +245,7 @@ class ImageList:
         file = fits.HDUList([first])
         file.extend(fits.BinTableHDU.from_columns(c, name=name) for name, c in tables)
         path.parent.mkdir(parents=True, exist_ok=True)
-        unfinished = path.with_name(f"unfinished-{path.name}")
+        unfinished = path.with_name(f"unfinished-{os.getpid()}-{path.name}")
         file.writeto(unfinished, overwrite=True)
         unfinished.replace(path)
 

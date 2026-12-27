@@ -6,6 +6,7 @@ the name and a version of each file, and the first part of a new image tells whe
 """
 
 import html
+import os
 import re
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -127,10 +128,11 @@ def current(say: Say = lambda _: None) -> ImageList | None:
         asked_long_ago = time.time() - path.stat().st_mtime > AGAIN
         if datetime.now(UTC) - _moment(stored.date) < FRESH or not asked_long_ago:
             return stored
-        path.touch()
     try:
+        if stored:
+            path.touch()
         return fetch(stored)
-    except ArchiveError as problem:
+    except (ArchiveError, OSError) as problem:
         without = (
             f"The list of images is from {stored.date[:10]}" if stored else "Using NASA's search"
         )
@@ -141,7 +143,7 @@ def current(say: Say = lambda _: None) -> ImageList | None:
 def fetch(stored: ImageList | None = None) -> ImageList:
     """Download the published list, and keep it if it is not older than the stored one."""
     path = list_path()
-    arrived = path.with_name(f"arrived-{path.name}")
+    arrived = path.with_name(f"arrived-{os.getpid()}-{path.name}")
     try:
         download([PUBLISHED], arrived)
         found = ImageList.read(arrived)

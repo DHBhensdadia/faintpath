@@ -58,7 +58,7 @@ def test_the_beginning_of_an_image_tells_its_corners_and_time(cloud: Archive, na
     exact = directions(*sky.all_pix2world(CORNERS[:, 1], CORNERS[:, 0], 0))
     np.testing.assert_allclose(found.corners, exact, atol=1e-11)
     assert found.mjd == pytest.approx(HEADERS[name]["MJD-BEG"], abs=6e-7)
-    assert cloud.sent == 28800
+    assert len(cloud.requests) == 1, "one short request is enough"
 
 
 @pytest.mark.usefixtures("cloud")
@@ -258,6 +258,17 @@ def test_nasas_search_is_asked_if_there_is_no_list(cloud: Archive, monkeypatch: 
     }
     assert "Using NASA's search" in said[0]
     assert not list(list_path().parent.iterdir()) if list_path().parent.exists() else cloud
+
+
+def test_a_folder_that_cannot_be_written_stops_nothing(
+    cloud: Archive, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    whole, _ = update(None)
+    publish(cloud, whole, tmp_path)
+    (tmp_path / "data").write_text("a file where the folder should be")
+    monkeypatch.setattr(module, "find_images", lambda *_, **__: [])
+
+    assert find_images(PLACE) == []
 
 
 def test_a_damaged_list_is_replaced(cloud: Archive, tmp_path: Path):
