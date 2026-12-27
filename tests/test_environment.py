@@ -75,3 +75,11 @@ def test_the_state_of_the_public_code(
     monkeypatch.setattr(environment, "distribution", lambda _: installed)
 
     assert environment.commit() == state
+
+
+def test_knows_the_memory_of_the_computer(monkeypatch: pytest.MonkeyPatch):
+    assert 1e9 < environment.memory() < 1e14
+
+    monkeypatch.delattr(environment.os, "sysconf")
+
+    assert environment.memory() == environment.USUAL_MEMORY

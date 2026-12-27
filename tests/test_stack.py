@@ -116,3 +116,22 @@ def test_faint_stars_have_no_halo():
 
     assert stack.wide_light(places, sky.light).nnz == 0
     assert stack.wide_light(places, 1000 * sky.light).nnz > 0
+
+
+def test_every_star_has_its_own_halo_in_every_image():
+    sky = Sky.random(5)
+    stack = Stack(FIELD, sky.images(TIMES[:2]), SEARCHED)
+    places = stack.places(*sky.stars().seen_from(stack.views))
+    light = 1000 * sky.light
+    light[3] = 0
+
+    halos = stack.wide_light(places, light)
+
+    assert halos.shape == (len(stack.light), 10)
+    for column in range(10):
+        image, star = divmod(column, 5)
+        frame, expected = stack.frames[image], np.zeros(len(stack.light))
+        if star != 3:
+            rows, columns, shares = stack.halo.light(places[image][star], frame.wavelength.shape)
+            expected[frame.pixels.start + rows * frame.wavelength.shape[1] + columns] = shares
+        assert halos[:, [column]].toarray().ravel() == pytest.approx(expected, rel=1e-6)

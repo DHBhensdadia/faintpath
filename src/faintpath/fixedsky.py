@@ -28,6 +28,7 @@ from scipy.ndimage import binary_dilation, minimum_filter
 from scipy.sparse import csc_matrix
 
 from faintpath.blocks import Changes, Model, Spectra, Waves, squares
+from faintpath.environment import memory
 from faintpath.exposure import Exposure
 from faintpath.field import Piece
 from faintpath.glow import glow_waves
@@ -35,7 +36,7 @@ from faintpath.light import TO_MICROJANSKY
 from faintpath.noise import around, middle_of_images, noise_of_images, noise_of_visits
 from faintpath.spectra import Curves
 from faintpath.square import SquareField
-from faintpath.stack import MARGIN, STEP, Stack, places_across
+from faintpath.stack import MARGIN, STEP, Stack, places_across, raster_side
 from faintpath.stars import Stars
 from faintpath.visits import visits
 
@@ -87,6 +88,12 @@ rule, chance looks like a planet equally often everywhere. It was measured in 68
 kinds of searches that no planet can follow, and all of them gave the same number."""
 MOST_LOST = 5.0
 """Magnitudes from which on no more noise is added. Nothing is seen there anyway."""
+FOR_STAR, FOR_PLACE = 3000, 300
+"""Bytes of memory that the fit needs for each star and for each place of the raster, in every image.
+Measured in a field with 32,000 stars and in an empty one. In a nebula it is up to 2.4 times as
+much."""
+SHARE = 0.6
+"""The detectors are fitted at the same time if they need less than this share of the memory."""
 
 
 @dataclass(frozen=True)
@@ -138,6 +145,8 @@ class DetectorSky:
         clear = self._explains_well()
         for _ in range(2 if clear else 0):
             self._measure_condition()
+            # The next ones need the memory.
+            del self.model, self.star_light, self.star_changes, self._star_shares, self._halos
             self._smear_stars()
             self._fit()
         del self._sharp, self._star_changes[2:]  # they fill much memory
@@ -162,11 +171,13 @@ class DetectorSky:
 
     def _smear_stars(self) -> None:
         """Bring the stars into the condition of each image known so far, and add their halos."""
-        image = self.stack.of_image(np.arange(len(self.stack), dtype=np.int32))[self._sharp.indices]
         light = self._sharp.data.copy()
         ways = [self._sharp, *self._star_changes]
-        for way, amounts in zip(ways, self.condition.T.astype(np.float32), strict=True):
-            light += amounts[image] * way.data
+        # One image after the other, so that no other list as long as this one is needed.
+        for k, amounts in enumerate(self.condition.astype(np.float32)):
+            own = slice(*self._sharp.indptr[[k * len(self.stars), (k + 1) * len(self.stars)]])
+            for way, amount in zip(ways, amounts, strict=True):
+                light[own] += amount * way.data[own]
         smeared = csc_matrix(
             (light, self._sharp.indices, self._sharp.indptr), shape=self._sharp.shape
         )
@@ -561,8 +572,12 @@ class FixedSky:
             report(f"detector {detector}: {len(stack)} images explained")
             return sky
 
-        with ThreadPoolExecutor(os.cpu_count()) as pool:
-            found = dict(zip(sorted(by_detector), pool.map(one, sorted(by_detector)), strict=True))
+        # The one with the most images comes first. It needs the most memory, also while it is fitted.
+        order = sorted(by_detector, key=lambda detector: -len(by_detector[detector]))
+        images = sum(map(len, by_detector.values()))
+        needed = images * (FOR_STAR * len(near) + FOR_PLACE * raster_side(field) ** 2)
+        with ThreadPoolExecutor(os.cpu_count() if needed < SHARE * memory() else 1) as pool:
+            found = dict(sorted(zip(order, pool.map(one, order), strict=True)))
         skipped = {k: reason for k, reason in found.items() if isinstance(reason, str)}
         parts = [part for part in found.values() if isinstance(part, DetectorSky)]
         if not parts:

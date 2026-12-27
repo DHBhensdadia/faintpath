@@ -1,12 +1,15 @@
-"""The software a result was made with."""
+"""The software a result was made with, and the computer."""
 
 import hashlib
 import json
+import os
 import platform
 import re
 from functools import cache
 from importlib.metadata import distribution, requires, version
 from pathlib import Path
+
+USUAL_MEMORY = 16 * 1024**3
 
 
 def software_versions() -> dict[str, str]:
@@ -43,6 +46,14 @@ def code_of(package: Path) -> str:
         whole.update(f"{inside.as_posix()} {len(content)}\n".encode())
         whole.update(content)
     return whole.hexdigest()[:12]
+
+
+def memory() -> int:
+    """Return the memory of this computer in bytes, or a usual size if the system does not tell."""
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, OSError, ValueError):  # for example on Windows
+        return USUAL_MEMORY
 
 
 def commit() -> str:

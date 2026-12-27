@@ -98,7 +98,10 @@ jobs:
         env:
           PART: ${{ matrix.part }}/${{ needs.plan.outputs.count }}
         # An archive can be busy for a while. The second time only what has failed is searched.
+        # Without the limit of 15 GB, a search that needs more would stop the whole computer, and
+        # everything that it has found would be lost.
         run: |
+          ulimit -v 15000000
           mkdir worlds
           cp plan/plan.json worlds/
           uv run faintpath bench worlds run worlds --part "$PART" ||

@@ -648,7 +648,9 @@ def test_impossible_parts(part: str, capsys: pytest.CaptureFixture[str]):
     assert "must be like 2/10" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("problem", [ArchiveError("no answer"), NoStudyError(1), ValueError("x")])
+@pytest.mark.parametrize(
+    "problem", [ArchiveError("no answer"), MemoryError(), NoStudyError(1), ValueError("x")]
+)
 def test_a_failed_search_does_not_stop_the_others(
     bench, tmp_path: Path, capsys, problem: Exception
 ):
