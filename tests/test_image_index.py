@@ -56,12 +56,16 @@ def test_places_are_found_in_the_same_images_as_with_nasas_sky_maps(
     assert inside > 30
 
 
-def test_an_image_with_a_strange_sky_map_is_found_where_it_is(images: ImageList):
-    ra, dec = sky_map("2026W16_1A_0108_4", 6).all_pix2world(2030, 2030, 0)
+def test_a_wrong_sky_map_does_not_move_the_place(images: ImageList):
+    """NASA's map of one of these images is up to ten pixels off, and stars agree with ours."""
+    wrong, good = (sky_map("2026W16_1A_0108_4", detector) for detector in (6, 3))
+    ra, dec = good.all_pix2world(2030, 2030, 0)
 
-    found = images.find(SquareField(float(ra), float(dec), 0), detectors=[6])
+    found = images.find(SquareField(float(ra), float(dec), 0), detectors=[3, 6])
 
-    np.testing.assert_allclose(found.place, [[2030, 2030]], atol=0.5)
+    assert found.detector.tolist() == [3, 6], "both see the same part of the sky"
+    np.testing.assert_allclose(found.place[0], [2030, 2030], atol=0.5)
+    assert np.hypot(*(found.place[1] - wrong.all_world2pix(ra, dec, 0)[::-1])) > 3
 
 
 def test_every_image_that_shows_a_part_of_a_field_is_found(images: ImageList):

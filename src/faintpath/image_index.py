@@ -23,7 +23,7 @@ from astropy.io import fits
 from numpy.typing import NDArray
 
 from faintpath.archive import DETECTORS, ArchiveError, ImageEntry, data_folder
-from faintpath.focal_plane import DETECTOR_COUNT, EDGES, directions, frames, pixels, shifted
+from faintpath.focal_plane import DETECTOR_COUNT, EDGES, directions, frames, pixels
 from faintpath.square import SquareField
 
 NAME = re.compile(
@@ -68,8 +68,8 @@ STRANGE = np.dtype(
         ("shift", np.float32, (4, 2)),
     ]
 )
-"""An image that differs from the map of the detectors, and how far its corners are off. See
-`faintpath.focal_plane.shifted`."""
+"""An image whose sky map from NASA differs from the map of the detectors, and how far its corners
+are off. Stars show that the map of the detectors is right there, so places are never moved."""
 
 
 class Seen(NamedTuple):
@@ -171,19 +171,12 @@ class ImageList:
         places = np.vstack([directions(*field.grid(steps)), middle])
         axes = frames(e["ra"][near], e["dec"][near], e["roll"][near])
         found = pixels(places @ axes.swapaxes(-1, -2)).swapaxes(1, 2)
-        self._repair(found, near)
         shown = _touches(found[:, :, :-1].reshape(len(near), DETECTOR_COUNT, steps, steps, 2))
         shown &= (e["folder"][near] >= 0) & np.isin(DETECTORS, list(detectors))
         line, detector = np.nonzero(shown)
         order = np.lexsort([detector, e["mjd"][near[line]]])
         line, detector = line[order], detector[order]
         return Seen(near[line], detector + 1, found[line, detector, -1])
-
-    def _repair(self, found: NDArray[np.float64], near: NDArray[np.intp]) -> None:
-        """Move the pixels of the images that differ from the map."""
-        strange = self.strange[np.isin(self.strange["exposure"], near)]
-        at = np.searchsorted(near, strange["exposure"]), strange["detector"] - 1
-        found[at] = shifted(found[at], strange["shift"])
 
     def entries(self, seen: Seen) -> list[ImageEntry]:
         """Return the time, the detector and the name of images."""

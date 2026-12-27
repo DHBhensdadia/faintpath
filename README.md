@@ -105,7 +105,7 @@ A [program on GitHub](.github/workflows/images.yml) compares the list with NASA'
 | 20,785 images of stars in six fields, detectors 1 to 3 | Gaia DR4, moved to the date | half of the images are off by less than 0.11″, the worst of 739 by 0.40″ |
 | Light of Pluto, Makemake and Haumea | their predicted places | 0.05″, 0.06″ and 0.12″ on average |
 
-A pixel is 6.15″ wide, so nearly all of the difference in real images comes from the positions that NASA measures for each image, and not from the calculation. Images whose positions NASA could not measure well are left out.
+A pixel is 6.15″ wide, so nearly all of the difference in real images comes from the positions that NASA measures for each image, and not from the calculation. Images whose positions NASA could not measure well are left out. So are images whose sky map from NASA is wrong at one side, by 1 to 40 pixels. That happens in 0.3 % of the images, and nothing in the file says it. But a detector cannot change its shape, and that gives them away: all of 150 such images were recognised, and none of 1,000 good ones was refused.
 
 ### How exact is the brightness?
 

@@ -72,6 +72,16 @@ def test_images_with_bad_positions_are_left_out(archive: Archive, stored: bytes,
     assert "could not measure the positions" in result.unusable[IMAGE]
 
 
+@pytest.mark.usefixtures("filled")
+def test_images_with_a_bent_sky_map_are_left_out(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("faintpath.field.bend", lambda e: 1.5 if e.name == OTHER else 0.3)
+
+    result = load_field([IMAGE, OTHER], FIELD)
+
+    assert [p.exposure.name for p in result.pieces] == [IMAGE]
+    assert "could not measure the positions" in result.unusable[OTHER]
+
+
 def test_visits_are_separated_by_long_gaps():
     days = [60000, 60001, 60180, 60181.5]
     entries = [ImageEntry(d, 1 + k % 2, "") for k, d in enumerate(days)]

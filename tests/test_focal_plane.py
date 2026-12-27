@@ -1,9 +1,14 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
+from conftest import photo
 from real_sky_maps import SKY_MAPS, sky_map
 
 from faintpath.focal_plane import (
+    BENT,
     CORNERS,
+    bend,
     detector_map,
     directions,
     frames,
@@ -17,6 +22,8 @@ ROWS, COLUMNS = (g.ravel() for g in np.meshgrid(*[np.linspace(-0.5, 2039.5, 9)] 
 PLACES = np.stack([ROWS, COLUMNS], axis=-1)
 STRANGE = "2026W16_1A_0108_4", 6
 """NASA's sky map of this image is up to ten pixels off."""
+SLIGHTLY = "2025W25_1B_0140_4", 6
+"""And this one by one pixel."""
 
 
 def corners(exposure: str) -> np.ndarray:
@@ -55,6 +62,18 @@ def test_an_image_with_a_strange_sky_map_gets_its_own_shift():
     before, after = (np.hypot(*(p - PLACES).T).max() for p in (found, repaired))
     assert after < before / 2
     np.testing.assert_allclose(repaired[[0, 8, 80, 72]], CORNERS, atol=0.06)
+
+
+@pytest.mark.parametrize("exposure", SKY_MAPS)
+def test_only_a_wrong_sky_map_is_bent(exposure: str):
+    for detector in range(1, 7):
+        header = sky_map(exposure, detector).to_header(relax=True).tostring()
+        image = replace(photo(60000, 1, detector), header=header)
+
+        if (exposure, detector) in {STRANGE, SLIGHTLY}:
+            assert bend(image) > 2 * BENT
+        else:
+            assert bend(image) < 0.7 * BENT
 
 
 def test_the_pointing_is_found_everywhere_in_the_sky():
