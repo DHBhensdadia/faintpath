@@ -16,7 +16,8 @@ node_modules/
 *.fits
 *.fits.gz
 *.npz
-# The only exceptions: two small files that the software needs
+# The only exceptions: small files that the software needs
+!src/faintpath/focal_plane.npz
 !src/faintpath/star_shapes.npz
 !src/faintpath/halo.npz
 
