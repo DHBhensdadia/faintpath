@@ -286,7 +286,7 @@ A search without a candidate only means something if we know what it could have 
 
 ```console
 What this search would have found, measured with 78 synthetic planets:
-- half of the planets with V 20.16 ± 0.03, and nine of ten with V 19.96 ± 0.04,
+- half of the planets with V 20.16 ± 0.03, and nine of ten with V 19.96 ± 0.05,
   if they reflect all colours equally
 - nine of ten planets with the colours of known worlds, up to these distances
   (from the darkest to the brightest planet):
