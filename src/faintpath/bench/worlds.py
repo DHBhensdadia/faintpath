@@ -69,9 +69,11 @@ class Appearance:
     first: float
     """When the first image was taken, MJD."""
     last: float
+    middle: float
+    """Average time of the images. Brightness, distances and the searched field are for this moment."""
     images: int
     magnitude: float
-    """V in the middle of the visit, from H and both distances. The angle to the Sun is left out: it
+    """V from H and both distances. The angle to the Sun is left out: it
     makes bodies at this distance up to 0.2 mag fainter."""
     sun: float
     """Distance from the Sun in AU."""
@@ -152,7 +154,8 @@ def appearances(body: Body, images: ImageList) -> list[Appearance]:
     found = []
     for part in visits(times):
         first, last = times[part[[0, -1]]].tolist()
-        moment = dynamical_time(np.array([(first + last) / 2]))
+        middle = float(times[part].mean())
+        moment = dynamical_time(np.array([middle]))
         view = Viewpoints(moment, earth(moment))
         sun = float(np.interp(moment, world.mjd, np.linalg.norm(world.place, axis=1))[0])
         distance = float(world.seen_from(view)[2][0])
@@ -162,6 +165,7 @@ def appearances(body: Body, images: ImageList) -> list[Appearance]:
             name=world.name,
             first=first,
             last=last,
+            middle=middle,
             images=len(part),
             magnitude=float(body.brightness + 5 * np.log10(sun * distance)),
             sun=sun,
@@ -247,7 +251,7 @@ def question(one: Appearance, world: World, images: ImageList) -> list[str]:
     """
     chance = np.random.default_rng(zlib.crc32(f"{one.number} {one.day}".encode()))
     north, west = chance.uniform(-MOVED, MOVED, (2, 1))
-    moment = dynamical_time(np.array([(one.first + one.last) / 2]))
+    moment = dynamical_time(np.array([one.middle]))
     ra, dec, _ = world.seen_from(Viewpoints(moment, earth(moment)))
     (ra,), (dec,) = SquareField(ra[0], dec[0], 0).places(north, west)
     ra, dec = round(float(ra), DIGITS), round(float(dec), DIGITS)

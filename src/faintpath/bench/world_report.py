@@ -99,8 +99,10 @@ class Row:
     def others(self) -> int:
         """How many candidates are neither this body nor another known world."""
         known = self.result.outcome.names.known
+        places = zip(self.truth.away, self.truth.same, strict=True)
         return sum(
-            away >= SAME and number not in known for number, away in enumerate(self.truth.away)
+            away >= SAME and not same and number not in known
+            for number, (away, same) in enumerate(places)
         )
 
     @property
@@ -118,6 +120,12 @@ class Row:
         if self.found:
             return ""
         level = self.result.outcome.chance.level()
+        if any(truth.same):
+            number = truth.same.index(True)
+            signal, away = self.result.outcome.candidates[number].signal, truth.away[number]
+            return (
+                f"its light is a candidate of {signal:.1f} σ, but on a wrong orbit: {away:.0f}″ off"
+            )
         if np.isnan(truth.signal):
             return "no image shows its path"
         if truth.signal > level:

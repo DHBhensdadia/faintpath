@@ -8,6 +8,7 @@ images. In the other visits of the body it tells how likely the body is found.
 import argparse
 import json
 import zipfile
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -17,8 +18,9 @@ from scipy.ndimage import map_coordinates
 
 from faintpath import results, search
 from faintpath.bench.worlds import Appearance
+from faintpath.engine import Candidate
 from faintpath.limits import light_of_a_unit
-from faintpath.motion import Viewpoints, dynamical_time, earth
+from faintpath.motion import Viewpoints, directions, dynamical_time, earth, sky
 from faintpath.options import with_minus
 from faintpath.orbit_search import MOST, SAME, Maps, limit
 from faintpath.outcome import Outcome, plain
@@ -27,6 +29,7 @@ from faintpath.results import Result
 from faintpath.square import SquareField
 from faintpath.stack import STEP
 from faintpath.study import Study, plan
+from faintpath.trial import shows
 from faintpath.worlds import World
 
 type Table = NDArray[np.float64]
@@ -59,7 +62,10 @@ class Truth:
     hidden: float
     """Share of the usual weight that is missing along the path, most often because of a star."""
     away: tuple[float, ...]
-    """How far each candidate is from the body, in arcseconds."""
+    """How far each candidate is from the body in the middle of the visit, in arcseconds."""
+    same: tuple[bool, ...]
+    """Whether most of the light of each candidate comes from the body. With a wrong orbit it can still
+    be far away in the middle of the visit."""
 
     @property
     def found(self) -> int | None:
@@ -69,7 +75,7 @@ class Truth:
 
 
 class AlongPath:
-    """Measures the light along a known path while a search runs."""
+    """Measures the light along a known path while a search runs, and knows it again afterwards."""
 
     def __init__(self, world: World) -> None:
         """Remember whose path it is."""
@@ -77,6 +83,7 @@ class AlongPath:
         self.shown = 0
         self.light = self.error = self.signal = np.nan
         self.hidden = 1.0
+        self._study: tuple[SquareField, Viewpoints, Maps, Table] | None = None
 
     def __call__(self, study: Study, light: Maps, weight: Maps) -> None:
         """Measure the body in what remains without the fixed sky."""
@@ -89,6 +96,7 @@ class AlongPath:
         more = study.sky.for_search(plant(images, places, list(planted)))[0] - light
 
         path = np.stack(study.field.offsets(ra, dec), axis=-1)[None]
+        self._study = study.field, views, light, path
         beside = path + _beside()[:, None]
         # As in the search, a single image cannot make a signal alone.
         calm = limit(light, weight, MOST)
@@ -110,6 +118,27 @@ class AlongPath:
             own = _along(light, path, 3)[0]
             self.light = PLANTED * float(np.sum(left * own)) / strength
             self.error = PLANTED * noise / float(np.sqrt(strength))
+
+    def same(self, found: Sequence[Candidate]) -> tuple[bool, ...]:
+        """Return for each candidate whether most of its light comes from the body."""
+        if self._study is None or not found:
+            return (False,) * len(found)
+        field, views, light, path = self._study
+        ways = np.array([np.stack(_seen(one, field, views), axis=-1) for one in found])
+        return tuple(shows(light, ways, path)[:, 0].tolist())
+
+
+def _seen(one: Candidate, field: SquareField, views: Viewpoints) -> tuple[Table, Table]:
+    """Return how far north and west of the middle of the field a candidate is in each image.
+
+    During one visit it moves in a straight line.
+    """
+    moment = dynamical_time(np.array([one.mjd]))
+    here, there = directions([one.ra, one.ra + 90], [one.dec, 0.0])
+    ways = np.array([there, np.cross(here, there)])
+    speed = np.radians(np.array(one.motion or (0, 0)) / 3600) @ ways
+    place = earth(moment) + one.distance * (here + speed * (views.mjd - moment)[:, None])
+    return field.offsets(*sky(place - views.place))
 
 
 def _beside() -> Table:
@@ -158,6 +187,7 @@ def examine(one: Appearance, world: World, question: list[str]) -> tuple[Result,
         signal=along.signal,
         hidden=along.hidden,
         away=distances(result.outcome, world),
+        same=along.same(result.outcome.candidates),
     )
     return result, truth
 
@@ -192,6 +222,7 @@ def read(path: Path) -> tuple[Result, Truth]:
             | {
                 "appearance": Appearance(**numbers["appearance"]),
                 "away": tuple(numbers["away"]),
+                "same": tuple(numbers["same"]),
             }
         )
     except (KeyError, TypeError, ValueError, zipfile.BadZipFile) as problem:

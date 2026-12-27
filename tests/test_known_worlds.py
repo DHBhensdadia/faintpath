@@ -27,7 +27,7 @@ from faintpath.archive import ArchiveError
 from faintpath.bench import world_command, world_report, world_search, worlds
 from faintpath.bench.world_drawing import FAINT, brighter, draw
 from faintpath.bench.world_report import Report, Row, expected_light, spread, unlikely, usual_range
-from faintpath.bench.world_search import Truth, examine, read, store
+from faintpath.bench.world_search import AlongPath, Truth, examine, read, store
 from faintpath.bench.worlds import Appearance, Body, Plan, appearances, bodies, question
 from faintpath.chance import Chance
 from faintpath.cli import main
@@ -35,11 +35,14 @@ from faintpath.engine import Candidate
 from faintpath.image_index import Differences, ImageList
 from faintpath.limits import COLOURS, Limits, light_of_a_unit
 from faintpath.measurement import Recipe
-from faintpath.motion import Viewpoints
+from faintpath.motion import Viewpoints, dynamical_time, earth
+from faintpath.orbit_search import Found
 from faintpath.outcome import Names
 from faintpath.results import Result, ResultError
 from faintpath.square import SquareField
 from faintpath.study import NoStudyError
+from faintpath.subtraction import candidates
+from faintpath.tracks import Visit
 from faintpath.worlds import World
 
 pytestmark = pytest.mark.usefixtures("artificial")
@@ -111,8 +114,27 @@ def test_every_visit_is_searched_or_has_a_reason(images: ImageList):
     assert first.unsure is not None
     assert second.left_out == f"only {second.images} images"
     assert third.left_out == "this visit is not finished"
+    assert first.first < first.middle < first.last
     assert first.day == "2025-06-24"
     assert first.key == "eris-2025-06-24"
+
+
+@pytest.mark.usefixtures("images")
+def test_the_search_counts_from_the_average_time():
+    late = images_around(seen_from_earth("Eris"), counts=(400, 15, 400), late=0.3)
+
+    one = appearances(bright(20), late)[0]
+
+    half_way = (one.first + one.last) / 2
+    assert one.middle > half_way + 1.5
+    fields = [
+        np.array(question(replace(one, middle=when), world("Eris"), late)[:2], float)
+        for when in (one.middle, half_way)
+    ]
+    moved = np.hypot(*SquareField(*fields[0], 0).offsets(*fields[1]))
+    places = seen_from_earth("Eris")(np.array([one.middle, half_way]))
+    steps = SquareField(places[0][0], places[1][0], 0).offsets(places[0][1], places[1][1])
+    assert moved == pytest.approx(np.hypot(*steps), abs=0.7)
 
 
 def test_faint_and_near_bodies_are_not_mentioned(
@@ -149,8 +171,8 @@ def test_the_question_does_not_tell_where_the_body_is(images: ImageList):
         ra, dec, *others = asked
         assert "Eris" not in asked
         assert others[:3] == ["--size", "8", "--visit"]
-        ends = np.array([(one.first + one.last) / 2])
-        place = SquareField(float(ra), float(dec), 0).offsets(*seen_from_earth("Eris")(ends))
+        middle = np.array([one.middle])
+        place = SquareField(float(ra), float(dec), 0).offsets(*seen_from_earth("Eris")(middle))
         assert np.abs(place).max() < worlds.MOVED + 0.5
         assert np.abs(place).max() > 5
         middles.append(np.ravel(place))
@@ -197,7 +219,7 @@ def roles(result: Result) -> list[str]:
     return list(result.recipe.inputs.values())
 
 
-SEEN = Appearance("1", "1 World", 60000.0, 60007.0, 30, 20.0, 95.0, 95.0, 0.1)
+SEEN = Appearance("1", "1 World", 60000.0, 60007.0, 60004.0, 30, 20.0, 95.0, 95.0, 0.1)
 ASKED = [f"{FIELD.ra}", f"{FIELD.dec}", "--size", f"{FIELD.size / 60}", "--visit", "1"]
 FAST = [*ASKED, "--distances", "80", "500", "--planets", "0"]
 
@@ -225,6 +247,7 @@ def test_a_body_is_searched_and_measured(sky, tmp_path: Path, monkeypatch: pytes
 
     assert truth.found == 0
     assert truth.away[0] < 3
+    assert truth.same == (True,)
     own = result.outcome.signals[0]
     assert truth.signal == pytest.approx(own.signal, rel=0.2)
     # The model of the sky takes a part of the light away, and this is corrected.
@@ -241,6 +264,46 @@ def test_a_body_is_searched_and_measured(sky, tmp_path: Path, monkeypatch: pytes
     assert again[1] == truth
     assert again[0].outcome.numbers() == result.outcome.numbers()
     assert results.read(file).code == result.code, "it is an ordinary result"
+
+
+def test_the_light_of_a_body_is_known_again(sky, monkeypatch: pytest.MonkeyPatch):
+    kept: list[AlongPath] = []
+
+    class Kept(AlongPath):
+        def __init__(self, world: World) -> None:
+            super().__init__(world)
+            assert self.same([]) == ()
+            kept.append(self)
+
+    monkeypatch.setattr(world_search, "AlongPath", Kept)
+    sky(moving(SKY.images(), path, 0.15))
+
+    result, truth = examine(SEEN, OnPath(), FAST)
+
+    own = result.outcome.candidates[0]
+    beside = replace(own, dec=own.dec + 40 / 3600)
+    assert truth.same[0] is True
+    assert kept[0].same([beside, own]) == (False, True)
+    assert Kept(OnPath()).same([own]) == (False,), "nothing was searched yet"
+
+
+def test_a_candidate_is_followed_on_its_own_orbit():
+    """The path from the numbers in the table is the path that the search has added up."""
+    rng = np.random.default_rng(3)
+    days = np.sort(rng.uniform(61000, 61030, 40))
+    moments = dynamical_time(days)
+    views = Viewpoints(moments, earth(moments) + rng.normal(0, 4e-5, (40, 3)))
+    field = SquareField(219.5, 14.9, 600)
+    visit = Visit(field, views, rng.uniform(0.5, 1, 40))
+    bodies = np.array([[60, -40, 3, -2, 1 / 40], [-90, 20, 0, 0, 1 / 74], [0, 0, -1, 1, 1 / 400]])
+    nothing = np.zeros(3)
+    found = Found(nothing + 9, bodies.astype(float), nothing + 1e-3, nothing, visit, 1)
+
+    told = candidates(found, [SKY.images()[0].exposure])
+
+    for one, true in zip(told, visit.paths(found.bodies), strict=True):
+        way = np.stack(world_search._seen(one, field, views), axis=-1)
+        assert np.abs(way - true).max() < 0.5
 
 
 def test_an_empty_place_shows_no_light(sky):
@@ -298,6 +361,7 @@ def seen(first: float = 60000.0, **other: Any) -> Truth:
         "hidden": 0.0,
         "away": (),
     }
+    other.setdefault("same", tuple(away < 15.4 for away in other.get("away", ())))
     own = {k: other.pop(k) for k in ("number", "sun", "distance", "magnitude") if k in other}
     return Truth(replace(SEEN, first=first, last=first + 9, **own), **(values | other))
 
@@ -388,6 +452,10 @@ def test_only_planets_like_the_body_count():
             "3.0 σ on its path, 5.0 are needed. In its other visits it is brighter",
         ),
         ({"signal": np.nan}, "no image shows its path"),
+        (
+            {"signal": 7.0, "away": (99.0, 33.4), "same": (False, True), "signals": (OWN, OWN)},
+            "its light is a candidate of 9.0 σ, but on a wrong orbit: 33″ off",
+        ),
         ({"signal": 3.0, "away": (2.0,), "signals": (OWN,)}, ""),
     ],
 )
@@ -403,6 +471,9 @@ def test_candidates_that_are_something_else():
     assert one.others == 1
     assert one.away == 3
     assert one.right_distance is True
+    turned = row(away=(200.0, 33.0), same=(False, True), signals=(OWN, OWN))
+    assert not turned.found
+    assert turned.others == 1, "the light of the body on a wrong orbit is not something else"
     far = replace(OWN, distances=(96.0, 99.0))
     assert row(away=(3.0,), signals=(far,)).right_distance is False
     assert row(away=(3.0,), signals=(replace(OWN, distances=None),)).right_distance is None
@@ -512,7 +583,7 @@ def bench(images: ImageList, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace
         if here.problem:
             raise here.problem
         found = len(here.asked) % 2 == 1
-        truth = replace(seen(), appearance=one, away=(1.0,) * found)
+        truth = replace(seen(), appearance=one, away=(1.0,) * found, same=(True,) * found)
         return searched(truth, signals=(OWN,) * found)
 
     monkeypatch.setattr(worlds, "bodies", lambda _: ([bright(20)], 0))
