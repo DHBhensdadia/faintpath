@@ -261,14 +261,67 @@ def test_noise_alone_gives_no_strong_signal():
     assert louder.signal[0] == pytest.approx(found.signal[0], abs=0.2)
 
 
+def without_the_look_at_bright_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave out the second check for motion, to see what the first one does alone."""
+    monkeypatch.setattr(OrbitSearch, "_moving", lambda *these: np.ones(len(these[2]), bool))
+
+
 def test_what_stands_still_is_no_candidate(monkeypatch: pytest.MonkeyPatch):
     still = np.array([30.0, 20, 0, 0, 1e-9])
     images = light(add(EMPTY, still, 1.8))
     far = replace(SEARCH, farthest=1e5)  # so far away that nothing moves
 
     assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] < 6
+    without_the_look_at_bright_ones(monkeypatch)
+    assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] < 6
     monkeypatch.setattr(module, "MOVES", -np.inf)
     assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] > 7
+
+
+def short(days: float) -> Viewpoints:
+    """Return the same images during fewer days."""
+    single = views(IMAGES // 2, days)
+    mjd = np.repeat(single.mjd, 2) + np.tile([0, 2 / 1440], IMAGES // 2)
+    return Viewpoints(mjd, np.repeat(single.place, 2, axis=0))
+
+
+@pytest.mark.parametrize("days", [1, 3, 8, 24])
+@pytest.mark.parametrize("strength", [6, 20])
+def test_a_bright_star_that_changes_is_no_candidate(
+    monkeypatch: pytest.MonkeyPatch, days: float, strength: float
+):
+    """Each image shows it far above the limit for single images, so its places look flat."""
+    moments = short(days)
+    visit = Visit(FIELD, moments, WEIGHT.sum(axis=(1, 2)))
+    between = np.array([31.5, 19.5, 0, 0, 1e-9])  # as far as possible from the places of the raster
+    still = light(add(EMPTY, between, strength, visit))
+    noise_alone = SEARCH(light(EMPTY), WEIGHT, moments, DETECTORS).signal.max(initial=4)
+
+    found = SEARCH(still, WEIGHT, moments, DETECTORS)
+    assert found.signal.max(initial=0) < noise_alone + 1.5
+    without_the_look_at_bright_ones(monkeypatch)
+    if (days, strength) != (24, 6):  # there the first check is enough
+        assert SEARCH(still, WEIGHT, moments, DETECTORS).signal[0] > noise_alone + 4
+
+
+def test_a_planet_is_found_beside_a_brighter_star_that_changes():
+    star = np.array([-60.0, 45, 0, 0, 1e-9])
+    found = SEARCH(light(add(add(EMPTY, BODY, 2.5), star, 20)), WEIGHT, VIEWS, DETECTORS)
+
+    assert found.signal[0] > 12
+    assert away(found, BODY)[0] < 3
+
+
+@pytest.mark.parametrize("days", [1, 3, 8])
+@pytest.mark.parametrize("distance", [100, 480])
+def test_a_bright_planet_that_creeps_is_still_a_candidate(days: float, distance: float):
+    slow = np.array([20.0, -30, 0, 0, 1 / distance])
+    moments = short(days)
+    visit = Visit(FIELD, moments, WEIGHT.sum(axis=(1, 2)))
+
+    found = SEARCH(light(add(EMPTY, slow, 20, visit)), WEIGHT, moments, DETECTORS)
+    assert found.signal[0] > 20
+    assert away(found, slow)[0] < 1
 
 
 @pytest.mark.parametrize("strength", [4, 8])
@@ -281,6 +334,9 @@ def test_what_stands_still_in_one_detector_is_no_candidate(
     images[DETECTORS == 2] = star[DETECTORS == 2]
     noise_alone = SEARCH(light(EMPTY), WEIGHT, VIEWS, DETECTORS).signal[0]
 
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
+    assert found.signal[0] == pytest.approx(noise_alone, abs=0.1)
+    without_the_look_at_bright_ones(monkeypatch)
     found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
     assert found.signal[0] == pytest.approx(noise_alone, abs=0.1)
     monkeypatch.setattr(module, "MORE_THAN_ONE", -np.inf)

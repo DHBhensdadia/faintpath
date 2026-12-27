@@ -7,7 +7,8 @@
    distance with the most signal, without any grid.
 4. What stands still is no candidate. Beside a star or galaxy that is a little brighter than usual,
    the signal must need the motion. The same holds for something that only one detector shows, for
-   example a very red star that changes.
+   example a very red star that changes. If it is bright, this is asked once more without a limit for
+   single images.
 5. A bright body also gives signal on wrong orbits beside it. Only what does not share its light with
    a stronger candidate is kept.
 6. The orbit of each candidate is fitted once more, from every orbit nearby, and now each detector
@@ -56,6 +57,9 @@ MORE_THAN_ONE = 4.75
 few days of the visit, so an orbit can pass there at the right time, and noise does the rest."""
 STILL = 3.5
 """Signal in σ of something that stands still."""
+ALIKE = 0.8
+"""A bright candidate is compared exactly with something that stands still and has this share of its
+signal."""
 WIDTH = 2.9
 """Two places see the same noise as if their signal was a bell curve with this width in arcseconds."""
 EDGE = 50.0
@@ -344,6 +348,35 @@ class Ground:
             left = np.minimum(left, np.where(shared > 0, alone, np.inf))
         return left
 
+    def fixed(self, body: Table) -> Table | None:
+        """Return the place of the brightest light that stands still and could be a body's.
+
+        Most of the light of the body has to be close to it, and it needs a similar signal.
+        """
+        light, weight = self.light.sum(axis=0), self.weight.sum(axis=0)
+        still = light / np.sqrt(np.maximum(weight, self.least))
+        bright = np.argwhere(still > ALIKE * self.measure(body[None])[0])
+        places = self.step * (bright - self.middle)
+        path = self.visit.paths(body[None])
+        same = shows(self.light, self.step, path, self._staying(places))[0]
+        if not same.any():
+            return None
+        return places[np.argmax(np.where(same, still[tuple(bright.T)], 0))]
+
+    def fixed_signal(self, place: Table) -> tuple[float, Table]:
+        """Return the most signal in σ of light that stands still close to a place, and where it is."""
+        around = np.stack(np.meshgrid(*2 * [np.arange(-2, 3)], indexing="ij"), axis=-1)
+        size, signal = self.step / 2, np.zeros(1)
+        while size > PLACES / 4:
+            places = place + size * around.reshape(-1, 2)
+            signal = self._along(self._staying(places))[0]
+            place, size = places[np.argmax(signal)], size / 2
+        return float(signal.max()), place
+
+    def _staying(self, places: Table) -> Table:
+        """Return the paths of something that stands still."""
+        return np.repeat(places[:, None].astype(float), len(self.light), axis=1)
+
     def apart(self, bodies: Table) -> Table:
         """Return the signal of each body without the light that belongs to stronger ones.
 
@@ -438,6 +471,7 @@ class OrbitSearch:
         order = order[usual.needs_motion(signal[order], bodies[order], kinds, noise)]
         signal[order] = usual.apart(bodies[order])
         order = order[signal[order] > LOWEST]
+        order = order[self._moving(ground, signal[order], bodies[order], noise)]
         order = order[np.argsort(-signal[order])]
         signal, bodies = signal[order] / noise, bodies[order]
         unsure = usual.unsure(bodies, signal)
@@ -477,6 +511,45 @@ class OrbitSearch:
         signal = own.measure(tops)[0] / noise
         return tops[np.argmax(signal)], likely(signal, tops[:, 4], own.unsure(tops, signal))
 
+    def _moving(
+        self,
+        ground: Callable[[float], tuple[Ground, NDArray[np.intp]]],
+        signal: Table,
+        bodies: Table,
+        noise: float,
+    ) -> NDArray[np.bool_]:
+        """Return which signals come from something that moves, if they are bright.
+
+        With the usual limit for single images, a bright star that changes is as bright some pixels
+        beside its place as in the middle. Then an orbit that creeps across it loses nothing, and
+        `Ground.needs_motion` cannot notice it.
+        """
+        moving = np.ones(len(signal), bool)
+        for number in np.flatnonzero(signal > STRONG * noise):
+            place = ground(MOST)[0].fixed(bodies[number])
+            if place is not None:
+                moving[number] = self._leaves(ground, bodies[number], place, noise)
+        return moving
+
+    def _leaves(
+        self,
+        ground: Callable[[float], tuple[Ground, NDArray[np.intp]]],
+        body: Table,
+        place: Table,
+        noise: float,
+    ) -> bool:
+        """Return whether a body explains its light better than something that stays at a place."""
+        most, before = MOST, 0.0
+        still, place = ground(most)[0].fixed_signal(place)
+        while still > MORE * before:
+            most, before = BRIGHTER * most, still
+            still, place = ground(most)[0].fixed_signal(place)
+        # The orbit is not the best one yet if the place is not exact with the usual limit.
+        maps, _ = ground(most)
+        starts = np.array([body, [*place, *body[2:]]])
+        tops = maps.climb(starts, (1 / self.farthest, 1 / self.nearest))
+        return bool(maps.measure(tops)[0].max() ** 2 > still**2 + (MOVES * noise) ** 2)
+
     def around(
         self,
         light: Maps,
@@ -511,6 +584,7 @@ class OrbitSearch:
         away = np.hypot(*(tops[:, :2] - bodies[owner, :2]).T)
         good = np.flatnonzero((signal > LOWEST) & (away < SAME))
         good = good[usual.needs_motion(signal[good], tops[good], kinds, noise)]
+        good = good[self._moving(ground, signal[good], tops[good], noise)]
         found = np.zeros(len(bodies))
         np.maximum.at(found, owner[good], signal[good] / noise)
         return found
