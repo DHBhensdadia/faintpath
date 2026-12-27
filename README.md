@@ -345,13 +345,13 @@ Every search is stored. Ask for the same search again, and the result is there i
 
 ```console
 $ faintpath results
-0c24a555789d  01:49:30.1 -00:06:58  6′  2025-07-10 to 2025-07-25  136199 Eris
-              1 candidate: 136199 Eris (2003 UB313), limit V 20.15
-              made on 2026-12-27, nothing has changed since
-32219a630344  01:49:24.0 -00:09:25  8′  2025-12-26 to 2026-01-20  27.35000 -0.15700
+5fe8dfef6869  01:49:24.0 -00:09:25  8′  2025-12-26 to 2026-01-20  27.35000 -0.15700
               no candidate, limit V 20.23
-              made on 2026-12-27, made by other software
-b490565e1a10  01:49:24.0 -00:09:25  8′  2025-07-10 to 2025-07-25  27.35000 -0.15700
+              made on 2026-12-27, nothing has changed since
+f633890fcfce  01:49:30.1 -00:06:58  6′  2025-07-10 to 2025-07-25  136199 Eris
+              1 candidate: 136199 Eris (2003 UB313), limit V 20.16
+              made on 2026-12-27, nothing has changed since
+6afe1e895cf2  01:49:24.0 -00:09:25  8′  2025-07-10 to 2025-07-25  27.35000 -0.15700
               1 candidate: 136199 Eris (2003 UB313), limit V 20.16
               made on 2026-12-27, made by other software
 3 results in /Users/you/.local/share/faintpath/results
@@ -373,7 +373,7 @@ If a part has changed, the search runs again, and you are told what is different
 **Is it really true?** Send the file to a colleague, or do the search again yourself:
 
 ```bash
-faintpath results repeat 0c24a555789d
+faintpath results repeat f633890fcfce
 ```
 
 The same images are loaded and searched again, and the candidates and the limits are compared. On the same computer every number is the same in every digit. Another kind of processor rounds the last digits differently, and then the numbers differ a little. We let Linux repeat a search from a Mac: Eris was found with 19.40 σ instead of 19.38 σ, at the same place within 0.03″, and every limit differed by less than its uncertainty ([all numbers](benchmarks/README.md#the-same-result-on-other-computers)).
