@@ -16,10 +16,18 @@ VISITS = 60850.0, 61030.0, 61215.0
 SMALL = "test/level2/2026W01_1A/l2b-v20-2026-001"
 
 
-def images_around(path, counts: tuple[int, ...] = (30, 50, 40), days: float = 12) -> ImageList:
-    """Return a list whose exposures look at places around a path, 10 minutes after each other."""
+def images_around(
+    path, counts: tuple[int, ...] = (30, 50, 40), days: float = 12, late: float = 1
+) -> ImageList:
+    """Return a list whose exposures look at places around a path, during three visits.
+
+    With `late` below 1, most images are at the end of each visit.
+    """
     times = np.concatenate(
-        [visit + np.linspace(0, days, count) for visit, count in zip(VISITS, counts, strict=True)]
+        [
+            visit + days * np.linspace(0, 1, count) ** late
+            for visit, count in zip(VISITS, counts, strict=True)
+        ]
     )
     table = np.zeros(len(times), EXPOSURE)
     ra, dec = path(times)
@@ -93,6 +101,28 @@ def test_the_field_of_a_moving_target_follows_the_visit():
         usual.number
         == int(np.argmax([sum(abs(e.mjd - v) < 20 for e in usual.shown) for v in VISITS])) + 1
     )
+
+
+def test_a_few_early_images_do_not_move_the_field(monkeypatch: pytest.MonkeyPatch, capsys):
+    """The search counts from the average time. Half-way between first and last is another place."""
+    late = images_around(seen_from_earth("Eris"), (300, 300, 300), days=36, late=0.2)
+    monkeypatch.setattr(options, "current", lambda _: late)
+    parser = cli.argparse.ArgumentParser()
+    options.add_place(parser)
+    options.add_visit(parser, "")
+
+    found = options.find(parser.parse_args(["Eris", "--visit", "2"]))
+
+    times = np.array([found.entries[k].mjd for k in found.chosen])
+    average, half_way = times.mean(), times[[0, -1]].mean()
+    assert average > half_way + 5
+    away = np.hypot(*found.field.offsets(*found.target.places([average, half_way])))
+    assert away[0] < 10
+    assert away[1] > 60
+    assert cli.main(["find", "Eris"]) == 0
+    second = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("  2  "))
+    place = np.array(second.split()[4:6], float)
+    assert np.hypot(*found.field.offsets(*place))[()] < 10
 
 
 def test_a_target_that_leaves_the_field_gets_a_note():

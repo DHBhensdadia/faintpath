@@ -111,7 +111,7 @@ class Found:
 def find(options: argparse.Namespace) -> Found:
     """Return the target that was asked for, a field around it, and the images that show it.
 
-    The field of a moving target is where the target is in the middle of the visit.
+    The field of a moving target is where the target is at the average time of the images.
     """
     try:
         target = find_target(" ".join(options.target))
@@ -148,7 +148,9 @@ def find(options: argparse.Namespace) -> Found:
         field = SquareField(*_place(target, today()), size)
         return Found(target, field, [], [], np.zeros(0, np.intp), 0, 0, False, limits)
     number = _number(parts, wanted)
-    middle = times[parts[number - 1][[0, -1]]].mean()
+    # The search counts from the average time of the images. In a visit with a few early images this
+    # is many days after the time half-way, and a near body is in another field then.
+    middle = times[parts[number - 1]].mean()
     # JPL improves the orbits all the time. Without rounding, each time would give another field.
     field = SquareField(*(round(value, DIGITS) for value in _place(target, middle)), size)
     entries = (

@@ -5,7 +5,7 @@ orbit itself. Both are smaller the farther away it is.
 """
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 
 from faintpath.motion import GRAVITY, Orbits, Viewpoints, directions, dynamical_time, earth
 from faintpath.square import SquareField
@@ -20,8 +20,8 @@ ROUNDS = 25
 def farthest_move(ra: float, dec: float, mjd: ArrayLike, distance: float) -> float:
     """Return the longest way to the north, south, east or west during a visit, in arcseconds.
 
-    It is counted from the place in the middle of the visit, for the fastest orbits that are bound
-    to the Sun, and for a body that stands still.
+    It is counted from the place at the average time of the images, for the fastest orbits that are
+    bound to the Sun, and for a body that stands still.
 
     Parameters
     ----------
@@ -33,7 +33,7 @@ def farthest_move(ra: float, dec: float, mjd: ArrayLike, distance: float) -> flo
         From the Earth, in AU.
     """
     moments = dynamical_time(np.asarray(mjd, float))
-    middle = (moments.min() + moments.max()) / 2
+    middle = moments.mean()
     centre = Viewpoints(np.array([middle]), earth(middle)[None])
     towards = directions(ra, dec)
     place = centre.place[0] + distance * towards
@@ -63,20 +63,3 @@ def holds_from(ra: float, dec: float, mjd: ArrayLike, room: float) -> float:
         else:
             high = middle
     return float(np.exp(high))
-
-
-def safe_area(field: SquareField, mjd: NDArray[np.float64], distance: float, edge: float) -> float:
-    """Return the side of the inner square whose bodies stay in the searched area, in arcseconds.
-
-    Parameters
-    ----------
-    field
-        The field.
-    mjd
-        Moments of the images, in UTC.
-    distance
-        Of the bodies, in AU.
-    edge
-        Border of the field that is not searched, in arcseconds.
-    """
-    return max(field.size - 2 * edge - 2 * farthest_move(field.ra, field.dec, mjd, distance), 0.0)
