@@ -1,9 +1,9 @@
 """Which planets a search would have found, as brightness, and as size and distance."""
 
 import csv
+import io
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
@@ -182,14 +182,15 @@ class Limits:
             return "none"
         return names[0] + (" AU" if names[0] == names[1] else f" to {names[1]} AU")
 
-    def save(self, path: Path) -> None:
-        """Write the smallest planets that are found at each distance to a CSV file."""
+    def table(self) -> str:
+        """Return the smallest planets that are found at each distance, as the text of a CSV file."""
         distance = np.geomspace(*self.searched, TRIED)
-        with path.open("w", newline="", encoding="utf-8") as file:
-            lines = csv.writer(file)
-            lines.writerow(["kind", "planet", "share_found", "distance_au", "radius_earth"])
-            for colour in COLOURS[1:]:
-                for share in (HALF, MOST):
-                    radius = self.smallest(colour, distance, share)
-                    for d, r in zip(distance.tolist(), radius.tolist(), strict=True):
-                        lines.writerow([*colour.split(", "), share, f"{d:.2f}", f"{r:.3f}"])
+        text = io.StringIO(newline="")
+        lines = csv.writer(text)
+        lines.writerow(["kind", "planet", "share_found", "distance_au", "radius_earth"])
+        for colour in COLOURS[1:]:
+            for share in (HALF, MOST):
+                radius = self.smallest(colour, distance, share)
+                for d, r in zip(distance.tolist(), radius.tolist(), strict=True):
+                    lines.writerow([*colour.split(", "), share, f"{d:.2f}", f"{r:.3f}"])
+        return text.getvalue()

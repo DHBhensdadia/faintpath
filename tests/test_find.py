@@ -81,6 +81,11 @@ def test_the_field_of_a_moving_target_follows_the_visit():
         ra, dec = found.target.places(VISITS[int(number) - 1] + 6)
         assert max(np.abs(found.field.offsets(ra, dec)))[0] < 200
         middles.append(found.field.ra)
+        # A slightly better orbit from JPL must not give another field.
+        assert (found.field.ra, found.field.dec) == (
+            round(found.field.ra, 4),
+            round(found.field.dec, 4),
+        )
     assert np.ptp(middles) > 0.5
     usual = options.find(parser.parse_args(["Eris"]))
     assert len(usual.chosen) > 0

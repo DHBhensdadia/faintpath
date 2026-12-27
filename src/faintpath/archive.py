@@ -11,7 +11,7 @@ import re
 import ssl
 from collections.abc import Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -36,6 +36,7 @@ QUESTIONS = 16
 RETRIES = urllib3.Retry(
     backoff_factor=0.5,
     backoff_jitter=0.5,
+    backoff_max=5,
     status_forcelist=(429, 500, 502, 503, 504),
     raise_on_status=False,
     respect_retry_after_header=False,  # it could ask us to wait for hours
@@ -73,6 +74,8 @@ class ImageEntry:
     detector: int
     name: str
     """Path in the cloud copy."""
+    code: int | None = field(default=None, compare=False)
+    """A code for the content of the file, if it is known (see `faintpath.image_index.code`)."""
 
 
 def find_images(
@@ -133,13 +136,25 @@ def ask(
     headers: Mapping[str, str] | None = None,
     patience: float = 30,
     repeat: int = 4,
+    refused: int = 0,
 ) -> tuple[int, urllib3.HTTPHeaderDict, bytes]:
     """Send a request. It is repeated when the connection breaks or the server is busy.
 
-    `patience` is the longest silence of the server in seconds.
+    Parameters
+    ----------
+    url, fields, headers
+        The request.
+    patience
+        Longest silence of the server in seconds.
+    repeat
+        How often it is repeated.
+    refused
+        How often it is repeated if the server itself answers that it is busy. This can be more
+        than `repeat`, because such an answer comes at once.
     """
     limit = urllib3.Timeout(connect=10, read=patience)
-    retries = RETRIES.new(total=repeat)
+    most = max(repeat, refused)
+    retries = RETRIES.new(total=most, connect=repeat, read=repeat, other=repeat, status=most)
     try:
         answer = _http.request(
             "GET", url, fields=fields, headers=headers, timeout=limit, retries=retries

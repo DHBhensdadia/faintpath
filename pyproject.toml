@@ -63,6 +63,7 @@ log_level = "INFO"
 run.source = ["faintpath"]
 run.branch = true
 report.fail_under = 95
+report.precision = 2  # without it, 94.5 is enough
 report.show_missing = true
 
 [tool.ruff]
@@ -160,8 +161,10 @@ source_modules = [
     "faintpath.options",
     "faintpath.orbit_search",
     "faintpath.orbits",
+    "faintpath.outcome",
     "faintpath.pace",
     "faintpath.pictures",
+    "faintpath.pieces",
     "faintpath.planet",
     "faintpath.planting",
     "faintpath.positions",
@@ -169,12 +172,15 @@ source_modules = [
     "faintpath.reader",
     "faintpath.reflection",
     "faintpath.reorder",
+    "faintpath.results",
+    "faintpath.results_command",
     "faintpath.services",
     "faintpath.shapes",
     "faintpath.spectra",
     "faintpath.square",
     "faintpath.stack",
     "faintpath.stars",
+    "faintpath.storage",
     "faintpath.subtraction",
     "faintpath.target",
     "faintpath.tracks",

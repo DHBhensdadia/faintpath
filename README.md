@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Version 0.1 is a science engine for the command line. It finds Pluto, Eris, Makemake and Haumea without any hint, and every search says which planets it would have found. A web application follows later.
 
-Eight things work today. `faintpath find` [finds any star, planet or position](#find-a-target) and the images that show it. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
+Nine things work today. `faintpath find` [finds any star, planet or position](#find-a-target) and the images that show it. `faintpath search` [looks for moving bodies](#search-for-moving-bodies) at any place in the sky, and [measures what it would have found](#what-would-have-been-found) there. `faintpath results` [keeps every result](#earlier-results), says when it is outdated, and does a search again to compare every number. `faintpath images` [loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use. `faintpath index` [keeps the list of all images](#the-list-of-all-images) and tells when NASA has replaced one. `faintpath sky` [subtracts everything that does not move](#subtract-everything-that-does-not-move) and shows what remains. `faintpath stars` [measures the brightness of known stars](#how-exact-is-the-brightness) and compares it with other telescopes. `faintpath planet` [calculates how bright a planet would look](#how-bright-would-a-planet-look), as a range. `faintpath bench` plants synthetic planets into real SPHEREx images and counts how many a search engine finds. [The scores](benchmarks/README.md) are measured in twelve fields: outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. The simple engine we started with reached 19.4 at best for planets on any orbit, and in one field of the Milky Way it never found half of them.
 
 ## Install
 
@@ -195,7 +195,7 @@ A planet we look for is fainter than most stars and galaxies in the same images.
 
 ```console
 $ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
-Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
+Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 228 images
 Detector  images  stars       noise     rest      > 5σ    weaker
        1      69    134    6.43 µJy   0.97 σ    0.00 %     1.7 %
        2      60    134    6.04 µJy   0.96 σ    0.00 %     2.5 %
@@ -205,7 +205,7 @@ rest:   68 % of all places in single images are below this value. 1.00 σ means 
 > 5σ:   places in the whole visit where more than noise remains
 weaker: places where a planet must be more than 0.5 mag brighter than in empty sky
 A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 16 % (20 planets tested).
-With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.8 % of the field, and more than 2 mag in 0.1 %.
+With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.9 % of the field, and more than 2 mag in 0.1 %.
 …
 ```
 
@@ -286,7 +286,7 @@ A search without a candidate only means something if we know what it could have 
 
 ```console
 What this search would have found, measured with 78 synthetic planets:
-- half of the planets with V 20.16 ± 0.03, and nine of ten with V 19.96 ± 0.04,
+- half of the planets with V 20.16 ± 0.03, and nine of ten with V 19.96 ± 0.05,
   if they reflect all colours equally
 - nine of ten planets with the colours of known worlds, up to these distances
   (from the darkest to the brightest planet):
@@ -339,9 +339,54 @@ How exact are the limits? Measured in the twelve test fields, and with real bodi
 
 What the limits do not tell: the own heat of a planet is left out, and a planet unlike all known worlds can be darker or brighter than these ranges. The brightness limits are for planets spread evenly over the logarithm of the distance. `--planets 500` measures with more planets, `--planets 0` leaves the limits out, and `--limits limits.csv` stores them as a table.
 
+## Earlier results
+
+Every search is stored. Ask for the same search again, and the result is there in two seconds, also without internet. `faintpath results` lists all of them, and says what has changed since:
+
+```console
+$ faintpath results
+5fe8dfef6869  01:49:24.0 -00:09:25  8′  2025-12-26 to 2026-01-20  27.35000 -0.15700
+              no candidate, limit V 20.23
+              made on 2026-12-27, nothing has changed since
+f633890fcfce  01:49:30.1 -00:06:58  6′  2025-07-10 to 2025-07-25  136199 Eris
+              1 candidate: 136199 Eris (2003 UB313), limit V 20.16
+              made on 2026-12-27, nothing has changed since
+6afe1e895cf2  01:49:24.0 -00:09:25  8′  2025-07-10 to 2025-07-25  27.35000 -0.15700
+              1 candidate: 136199 Eris (2003 UB313), limit V 20.16
+              made on 2026-12-27, made by other software
+3 results in /Users/you/.local/share/faintpath/results
+```
+
+`faintpath results show CODE` shows one again exactly as it was, and takes the options `--picture`, `--save` and `--limits`.
+
+**Can an old result appear for a new question?** No. A result is stored under its recipe, and it is only used again if every part of the recipe is the same:
+
+- the field, the distances and the number of synthetic planets,
+- the images, with a code for the content of each one, and what each one was used for. If NASA exchanges one of them, or adds another, it is another recipe,
+- the stars from Gaia, with all their values,
+- the software: Python, every library, and a code for all files of faintpath. So a single changed line gives another recipe, also between two versions.
+
+If a part has changed, the search runs again, and you are told what is different. Only the names of known worlds are asked for again after 30 days, because JPL adds new ones every week.
+
+**A result is one ordinary ZIP file** that anybody can open without faintpath: the report as text, all signals and limits as tables, the drawing and the picture, the list of images, and all numbers with every digit as JSON.
+
+**Is it really true?** Send the file to a colleague, or do the search again yourself:
+
+```bash
+faintpath results repeat f633890fcfce
+```
+
+The same images are loaded and searched again, and the candidates and the limits are compared. On the same computer every number is the same in every digit. Another kind of processor rounds the last digits differently, and then the numbers differ a little. We let Linux repeat a search from a Mac: Eris was found with 19.40 σ instead of 19.38 σ, at the same place within 0.03″, and every limit differed by less than its uncertainty ([all numbers](benchmarks/README.md#the-same-result-on-other-computers)).
+
 ### Stored files
 
-The list of images, stars, paths and the times of earlier runs are stored on your computer (in `~/.cache/faintpath`, or where `FAINTPATH_DATA` points), so a second look at a place does not ask for them again. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
+| What | Where | How long |
+|---|---|---|
+| Results, about 50 KB each | `~/.local/share/faintpath/results` | until you delete them with `faintpath results delete CODE` |
+| Pieces of images (about 60 MB for a field of 8′) and stars | `~/.cache/faintpath` | the longest unused ones are deleted when they need more than 1 GB, or when the disk has less than 3 GB left |
+| Calibration (240 MB), the list of images (14 MB) and the paths of worlds | `~/.cache/faintpath` | they stay |
+
+If the variable `FAINTPATH_DATA` names a folder, everything is there. Because the pieces are kept, another visit or another setting at the same place loads nothing. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
 
 ## How bright would a planet look?
 

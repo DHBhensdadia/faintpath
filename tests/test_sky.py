@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, TIMES, Sky, moving, offer, place
+from artificial_sky import FIELD, PIXEL, TIMES, Sky, moving, name_of, offer, place
 from astropy.io import fits
 from astropy.wcs import WCS
 from conftest import DEC, RA
@@ -202,10 +202,23 @@ def test_problems_are_explained(archive, capsys: pytest.CaptureFixture[str], mon
 
 
 def test_missing_images_and_detectors_are_named(archive, capsys: pytest.CaptureFixture[str]):
-    archive(SKY.images(), failed={"test/lost.fits": "no answer"})
+    lost = name_of(TIMES[12])
+    archive(SKY.images(), failed={lost: "no answer"})
 
     assert main(COMMAND) == 1
-    assert "not loaded: test/lost.fits: no answer" in capsys.readouterr().err
+    assert f"not loaded: {lost}: no answer" in capsys.readouterr().err
+
+
+def test_older_stars_are_mentioned(
+    archive, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    archive(SKY.images())
+    assert main(COMMAND) == 0
+    assert "Gaia DR3" not in capsys.readouterr().err
+
+    monkeypatch.setattr(study, "field_stars", lambda *_: (SKY.stars(), "DR3"))
+    assert main(COMMAND) == 0
+    assert "some stars are from the older Gaia DR3" in capsys.readouterr().err
 
 
 def test_large_fields_are_refused(capsys: pytest.CaptureFixture[str]):
