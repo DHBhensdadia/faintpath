@@ -800,6 +800,8 @@ def test_how_far_two_results_differ(capsys: pytest.CaptureFixture[str]):
         text = capsys.readouterr().out
         assert "THE RESULT IS NOT THE SAME." in text
         assert f"faintpath@{commit} faintpath results repeat 'a file.zip'" in text
+    results_command.verdict(old, result(limits=None), file)
+    assert re.search(r"half of the planets found +V [0-9.]+ +- +-\n", capsys.readouterr().out)
     assert results_command.verdict(old, replace(old, outcome=other.outcome), file) == 1
     assert "uvx" not in capsys.readouterr().out, "the software is the same already"
 

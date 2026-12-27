@@ -27,7 +27,7 @@ CLOSE = Compared(identical=False, signals=0.2, places=1.0, level=0.1, limits=1.0
 
 Another kind of processor rounds the last digit differently. Then single pixels fall to the other side
 of a border, for example of the one for outliers, and a synthetic planet beside them needs up to 10 %
-more or less light. Measured between macOS and Linux: 0.02 σ, 0.01″, 0.013 σ, and 0.85 of the
+more or less light. Measured between macOS and Linux: at most 0.02 σ, 0.03″, 0.013 σ, and 0.85 of the
 uncertainty of a limit."""
 
 
@@ -226,15 +226,16 @@ def rows(old: Result, new: Result, found: Compared) -> Sequence[tuple[str, str, 
             f"{found.level:.2g} σ",
         ),
     ]
-    if before.measured and now.measured:
-        for name, share in (("half", HALF), ("nine of ten", MOST)):
-            (first, doubt), (second, _) = (
-                one.magnitude(share) for one in (before.measured, now.measured)
-            )
-            change = f"{abs(first - second) if first != second else 0:.3f} mag (± {doubt:.2f})"
-            table.append(
-                (f"{name} of the planets found", f"V {first:.2f}", f"V {second:.2f}", change)
-            )
+    for name, share in (("half", HALF), ("nine of ten", MOST)):
+        first, second = (
+            one.measured.magnitude(share) if one.measured else None for one in (before, now)
+        )
+        change = "-"
+        if first and second:
+            apart = abs(first[0] - second[0]) if first[0] != second[0] else 0
+            change = f"{apart:.3f} mag (± {first[1]:.2f})"
+        old_limit, new_limit = (f"V {limit[0]:.2f}" if limit else "-" for limit in (first, second))
+        table.append((f"{name} of the planets found", old_limit, new_limit, change))
     return table
 
 
