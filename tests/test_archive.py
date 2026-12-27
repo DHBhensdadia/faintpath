@@ -6,7 +6,7 @@ import urllib3
 from conftest import Archive
 
 from faintpath import archive as module
-from faintpath.archive import ArchiveError, RemoteFile, download, find_images
+from faintpath.archive import ArchiveError, RemoteFile, ask, download, find_images
 from faintpath.square import SquareField
 
 PATH = "https://irsa.ipac.caltech.edu/ibe/data/spherex/dr1/level2_2025W41_1A_0144_1D{}_spx.fits"
@@ -81,6 +81,26 @@ def test_a_short_failure_is_repaired_by_asking_again(archive: Archive, fault: st
 
     assert RemoteFile(f"{archive.address}/file").read(10, 5) == bytes([10, 11, 12, 13, 14])
     assert len(archive.requests) == 4
+
+
+def test_a_busy_server_is_asked_more_often_than_a_silent_one(
+    archive: Archive, monkeypatch: pytest.MonkeyPatch
+):
+    pauses = []
+    monkeypatch.setattr("urllib3.util.retry.time.sleep", pauses.append)
+    archive.files["/file"] = b"stars"
+    archive.fault = lambda _, number: "503" if number <= 9 else ""
+
+    assert ask(f"{archive.address}/file", repeat=2, refused=9)[2] == b"stars"
+    assert len(archive.requests) == 10
+    assert max(pauses) <= 5
+    assert 20 < sum(pauses) < 40
+
+    archive.requests.clear()
+    archive.fault = lambda *_: "drop"
+    with pytest.raises(ArchiveError, match="no connection"):
+        ask(f"{archive.address}/file", repeat=2, refused=9)
+    assert len(archive.requests) == 3
 
 
 @pytest.mark.parametrize(

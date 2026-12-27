@@ -42,6 +42,9 @@ TOGETHER = 6
 """Cells in one question. ESA needs about 10 seconds for a question, however small it is."""
 QUESTIONS = 4
 """Questions to an archive at the same time."""
+REFUSED = 8
+"""How often a question is repeated that an archive refuses, because it is busy. In December 2026 ESA
+refused 6 of 10, each within a second."""
 MAS = np.pi / 180 / 3.6e6
 
 COLUMNS = (
@@ -345,7 +348,7 @@ def _ask(release: Release, depth: float, ranges: Ranges) -> Stars:
         f"WHERE ({places}) AND phot_g_mean_mag <= {depth}"
     )
     question = {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": query}
-    status, _, data = ask(release.address, fields=question, patience=90, repeat=2)
+    status, _, data = ask(release.address, fields=question, patience=90, repeat=2, refused=REFUSED)
     text = data.decode(errors="replace")
     head, *lines = [*csv.reader(io.StringIO(text))] or [[]]
     if status != 200 or head != list(COLUMNS) or not text.endswith("\n"):
