@@ -22,14 +22,13 @@ from faintpath.engine import Candidate
 from faintpath.limits import light_of_a_unit
 from faintpath.motion import Viewpoints, directions, dynamical_time, earth, sky
 from faintpath.options import with_minus
-from faintpath.orbit_search import MOST, SAME, Maps, limit
+from faintpath.orbit_search import MOST, SAME, Maps, limit, shows
 from faintpath.outcome import Outcome, plain
 from faintpath.planting import Places, plant
 from faintpath.results import Result
 from faintpath.square import SquareField
 from faintpath.stack import STEP
 from faintpath.study import Study, plan
-from faintpath.trial import shows
 from faintpath.worlds import World
 
 type Table = NDArray[np.float64]
@@ -125,7 +124,7 @@ class AlongPath:
             return (False,) * len(found)
         field, views, light, path = self._study
         ways = np.array([np.stack(_seen(one, field, views), axis=-1) for one in found])
-        return tuple(shows(light, ways, path)[:, 0].tolist())
+        return tuple(shows(light, STEP, ways, path)[:, 0].tolist())
 
 
 def _seen(one: Candidate, field: SquareField, views: Viewpoints) -> tuple[Table, Table]:
