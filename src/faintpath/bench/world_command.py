@@ -168,7 +168,10 @@ def _show(folder: Path, out: Path | None) -> int:
         say(str(problem))
         return 1
     searches = []
-    for path in sorted(folder.glob("*.zip")):
+    # A visit can get another first day when NASA exchanges images. Its old result does not count.
+    for path in (file_of(folder, one) for one in plan.searched):
+        if not path.exists():
+            continue
         try:
             searches.append(read(path))
         except ResultError as problem:

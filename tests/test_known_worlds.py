@@ -25,7 +25,7 @@ from test_target import world
 from faintpath import results, search
 from faintpath.archive import ArchiveError
 from faintpath.bench import world_command, world_report, world_search, worlds
-from faintpath.bench.world_drawing import draw
+from faintpath.bench.world_drawing import FAINT, brighter, draw
 from faintpath.bench.world_report import Report, Row, expected_light, spread, unlikely, usual_range
 from faintpath.bench.world_search import Truth, examine, read, store
 from faintpath.bench.worlds import Appearance, Body, Plan, appearances, bodies, question
@@ -488,9 +488,11 @@ def test_the_drawing_shows_every_visit():
             away=(1.0,) * int(k > 0),
             signals=(OWN,) * int(k > 0),
         )
-        for k in np.linspace(-2, 3, 60).tolist()
+        for k in np.linspace(-2, 3, 60).tolist()[1:]
     ]
-    tree = read_xml(draw([*many, row(limits=None)]))
+    hopeless = row(needed=np.inf)
+    assert brighter(hopeless) == brighter(row(limits=None)) == FAINT
+    tree = read_xml(draw([*many, row(limits=None), hopeless]))
     titles = [title.text or "" for title in tree.iter("{http://www.w3.org/2000/svg}title")]
     assert sum(text.endswith(": found") for text in titles) == 36
     assert sum(text.endswith("not found") for text in titles) == 24
@@ -589,6 +591,7 @@ def test_a_search_is_done_again_if_its_images_are_not_the_same(
 ):
     assert main(["bench", "worlds", "run", str(tmp_path)]) == 0
     first, second, third = sorted(tmp_path.glob("*.zip"))
+    shutil.copy(third, tmp_path / "eris-2025-06-01.zip")
     first.write_bytes(b"damaged")
     assert main(["bench", "worlds", "show", str(tmp_path)]) == 0
     assert "2 of 3 visits were searched" in capsys.readouterr().out
