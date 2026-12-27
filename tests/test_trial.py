@@ -108,7 +108,7 @@ def test_a_failed_check_is_told(
     def nothing(_: np.ndarray, candidates: np.ndarray, planets: np.ndarray) -> np.ndarray:
         return np.zeros((len(candidates), len(planets)), bool)
 
-    monkeypatch.setattr(module, "_shows", nothing)
+    monkeypatch.setattr(module, "shows", nothing)
 
     _, limits = visit.measure()
 
@@ -200,6 +200,9 @@ def test_a_candidate_is_the_planet_that_gives_most_of_its_light():
 
     touched = np.array([[0.0, 0], [0, 30], [0, 30], [0, 30]])
 
-    shows = module._shows(images, np.array([right, turned, beside, touched]), planets)
+    shows = module.shows(images, np.array([right, turned, beside, touched]), planets)
 
     assert shows.tolist() == [[True, False], [True, False], [False, False], [False, False]]
+    dark = module.shows(-images, np.array([right, right + 24]), planets)
+    assert not dark[0].any(), "less than nothing is no light"
+    assert not dark[1, 0]

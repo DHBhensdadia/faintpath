@@ -3,7 +3,7 @@
 import argparse
 import os
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -20,7 +20,7 @@ from faintpath.image_index import code
 from faintpath.measurement import Recipe
 from faintpath.motion import Viewpoints
 from faintpath.options import add_place, add_visit, between, say
-from faintpath.orbit_search import EDGE, MOST, Found, OrbitSearch, limit
+from faintpath.orbit_search import EDGE, MOST, Found, Maps, OrbitSearch, limit
 from faintpath.outcome import Names, Outcome
 from faintpath.pace import remember, work
 from faintpath.pictures import BORDER, png
@@ -28,7 +28,7 @@ from faintpath.reach import holds_from
 from faintpath.results import Result
 from faintpath.square import SquareField
 from faintpath.stack import STEP
-from faintpath.study import LARGEST, NoStudyError, Order, plan, studies
+from faintpath.study import LARGEST, NoStudyError, Order, Study, plan, studies
 from faintpath.subtraction import candidates
 from faintpath.tracks import Visit
 from faintpath.trial import PLANETS, Trial
@@ -188,14 +188,26 @@ def recipe(order: Order, wish: Wish, loaded: FieldImages | None = None) -> Recip
     )
 
 
-def calculate(order: Order, wish: Wish) -> Result:
-    """Search a place and measure the limits of the search."""
+def calculate(
+    order: Order, wish: Wish, look: Callable[[Study, Maps, Maps], None] = lambda *_: None
+) -> Result:
+    """Search a place and measure the limits of the search.
+
+    Parameters
+    ----------
+    order, wish
+        What is searched, and how.
+    look
+        Gets each study with everything that remains of its images, light and weight, before the
+        search. It is for tests that want to measure something at a place that they know.
+    """
     begin = time.monotonic()
     searched, remains, trial, first = [], [], None, 0.0
     for place in studies(order):
         first = first or place.started
         remains.append([m.astype(np.float32) for m in place.sky.for_search(place.searched)])
         searched += place.searched
+        look(place, *remains[-1])
         say(f"fixed sky explained in {time.monotonic() - place.started:.0f} s")
         if wish.planets:
             if trial is None:

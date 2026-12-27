@@ -186,20 +186,24 @@ def path_of(code: str) -> Path:
 
 def keep(result: Result, say: Say) -> None:
     """Store a result. If this is impossible, say so: the search itself is not lost."""
-    path = path_of(result.code)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=path.parent, delete=False) as unfinished:
-            try:
-                with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED) as file:
-                    for name, content in result.files().items():
-                        file.writestr(name, content)
-            except OSError:
-                Path(unfinished.name).unlink()
-                raise
-        Path(unfinished.name).replace(path)
+        write(path_of(result.code), result.files())
     except OSError as problem:
         say(f"The result cannot be stored: {problem}")
+
+
+def write(path: Path, files: Mapping[str, bytes]) -> None:
+    """Write some files into one ZIP file. It is there completely, or not at all."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as unfinished:
+        try:
+            with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED) as file:
+                for name, content in files.items():
+                    file.writestr(name, content)
+        except OSError:
+            Path(unfinished.name).unlink()
+            raise
+    Path(unfinished.name).replace(path)
 
 
 def read(path: Path) -> Result:

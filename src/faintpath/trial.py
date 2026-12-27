@@ -212,7 +212,7 @@ class Trial:
         for one, copy in zip(again, self.copies, strict=False):
             result = search(light + one, weight, views, detectors)
             strong = visit.paths(result.bodies[result.signal > level])
-            hits.append(_shows(light + one, strong, paths[copy]).any(axis=0))
+            hits.append(shows(light + one, strong, paths[copy]).any(axis=0))
         numbers = np.concatenate(self.copies[: len(again)])
         least = needed[self._colour[numbers], numbers]
         clear = ~np.isnan(least)
@@ -276,7 +276,7 @@ def _needed(job: tuple[_Place, Maps, Table, Table, Table, Table]) -> Table:
     return needed
 
 
-def _shows(images: Maps, candidates: Table, planets: Table) -> NDArray[np.bool_]:
+def shows(images: Maps, candidates: Table, planets: Table) -> NDArray[np.bool_]:
     """Return which candidate (row) is which planet (column): most of its light is from there.
 
     The place in the middle of the visit is not enough. Some images hardly show a planet with a
@@ -295,7 +295,7 @@ def _shows(images: Maps, candidates: Table, planets: Table) -> NDArray[np.bool_]
     row, column = np.moveaxis(at.clip(0, side - 1), -1, 0)
     light = np.where(inside, images[np.arange(len(images)), row, column], 0)
     near = np.linalg.norm(candidates[:, None] - planets, axis=-1) < SAME
-    return np.einsum("ci,cpi->cp", light, near) > light.sum(axis=1)[:, None] / 2
+    return np.einsum("ci,cpi->cp", light, near) > light.sum(axis=1).clip(0)[:, None] / 2
 
 
 def _nearest(paths: Table, side: int) -> NDArray[np.intp]:

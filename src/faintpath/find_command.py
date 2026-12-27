@@ -66,7 +66,7 @@ def visits_table(found: Found) -> str:
         + "".join(f"{f'D{d}':>5s}" for d in DETECTORS)
     ]
     for number, part in enumerate(visits(times), 1):
-        ra, dec = found.target.places(times[part[[0, -1]]].mean())
+        ra, dec = found.target.places(times[part].mean())
         line = f"{number:3d}  {days(*times[part[[0, -1]]])}{ra[0]:10.4f}{dec[0]:+10.4f}"
         line += f"{_angle(moved(found.target, times[part])):>8s}"
         if distances is not None:
