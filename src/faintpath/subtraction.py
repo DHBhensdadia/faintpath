@@ -86,7 +86,7 @@ class SubtractionSearch:
         distances: tuple[float, float],
     ) -> None:
         """Explain the fixed sky."""
-        exposures = without_copies([*searched, *others], bright_stars(field))
+        exposures = without_copies([*searched, *others], bright_stars(field)[0])
         pieces = with_known_glow(exposures)
         stars, _ = field_stars(field, FAINTEST)
         self.sky = FixedSky.fit(field, pieces, {e.name for e in searched}, stars)

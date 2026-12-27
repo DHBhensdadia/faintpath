@@ -71,7 +71,7 @@ def surroundings(monkeypatch: pytest.MonkeyPatch) -> dict[str, float]:
     monkeypatch.setattr("faintpath.light.exact_wavelengths", exact)
     monkeypatch.setattr(StarShapes, "of", lambda _: SHAPES)
     monkeypatch.setattr(known_stars, "known_brightness", known)
-    monkeypatch.setattr(known_stars, "field_stars", lambda _: (three_stars(), {"DR4"}))
+    monkeypatch.setattr(known_stars, "field_stars", lambda _: (three_stars(), "DR4"))
     entries = [ImageEntry(60300.0, 1, "1-0")]
     monkeypatch.setattr(options, "find_images", lambda *_, **__: entries)
     monkeypatch.setattr(known_stars, "load_field", lambda *_: images())
@@ -146,7 +146,7 @@ def test_command_without_images_stars_or_archive(
     assert cli.main(["stars", str(RA), str(DEC)]) == 0
     assert "No band of a catalogue" in capsys.readouterr().out
 
-    monkeypatch.setattr(known_stars, "field_stars", lambda _: (three_stars()[:0], {"DR4"}))
+    monkeypatch.setattr(known_stars, "field_stars", lambda _: (three_stars()[:0], "DR4"))
     assert cli.main(["stars", str(RA), str(DEC)]) == 0
     assert "no isolated star" in capsys.readouterr().out
 

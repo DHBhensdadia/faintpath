@@ -183,7 +183,9 @@ def recipe(order: Order, wish: Wish, loaded: FieldImages | None = None) -> Recip
         "planets": wish.planets,
     }
     images = {name: results.role(part[name], number) for name, number in codes.items()}
-    return Recipe.now("search", settings, {"stars": order.stars.code, **images})
+    return Recipe.now(
+        "search", settings, {**dict(zip(results.STARS, order.stars.codes, strict=True)), **images}
+    )
 
 
 def calculate(order: Order, wish: Wish) -> Result:

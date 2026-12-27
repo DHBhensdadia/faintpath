@@ -216,7 +216,7 @@ def test_older_stars_are_mentioned(
     assert main(COMMAND) == 0
     assert "Gaia DR3" not in capsys.readouterr().err
 
-    monkeypatch.setattr(study, "field_stars", lambda *_: (SKY.stars(), {"DR3", "DR4"}))
+    monkeypatch.setattr(study, "field_stars", lambda *_: (SKY.stars(), "DR3"))
     assert main(COMMAND) == 0
     assert "some stars are from the older Gaia DR3" in capsys.readouterr().err
 

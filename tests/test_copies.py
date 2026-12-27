@@ -93,9 +93,9 @@ def test_a_star_beside_the_detector_has_no_copy():
 def test_stars_far_outside_of_the_field_are_known(monkeypatch: pytest.MonkeyPatch):
     asked = []
 
-    def stars(field: object, faintest: float) -> tuple[Stars, set[str]]:
+    def stars(field: object, faintest: float, _: str) -> tuple[Stars, str]:
         asked.append((field, faintest))
-        return Sky.empty().stars(), set()
+        return Sky.empty().stars(), "DR4"
 
     monkeypatch.setattr(module, "field_stars", stars)
     bright_stars(PLACE)
@@ -131,7 +131,7 @@ def test_the_engine_does_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
     glow = {piece.exposure.name: piece.glow for piece in pieces}
     monkeypatch.setattr("faintpath.subtraction.sky_glow", lambda e: glow[e.name])
     monkeypatch.setattr("faintpath.subtraction.field_stars", lambda *_: (sky.stars(), None))
-    monkeypatch.setattr("faintpath.subtraction.bright_stars", lambda _: bright)
+    monkeypatch.setattr("faintpath.subtraction.bright_stars", lambda _: (bright, ""))
 
     engine = Subtraction().prepare(FIELD, searched, others)
 
@@ -145,7 +145,7 @@ def test_the_commands_do_not_look_at_copies(monkeypatch: pytest.MonkeyPatch):
     pieces = sky.images()
     offer(monkeypatch, sky, pieces)
     bright = beside_the_middle(pieces[0].exposure)
-    monkeypatch.setattr("faintpath.study.bright_stars", lambda _: bright)
+    monkeypatch.setattr("faintpath.study.bright_stars", lambda *_: (bright, "DR4"))
 
     options = argparse.Namespace(
         target=[str(FIELD.ra), str(FIELD.dec)],

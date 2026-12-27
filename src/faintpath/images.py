@@ -94,7 +94,7 @@ def execute(options: argparse.Namespace) -> int:
     try:  # first, because a wrong name should not cost a minute
         moments = dynamical_time([entry.mjd for entry in entries])
         worlds = [known_world(name, moments) for name in options.worlds]
-        stars, releases = field_stars(field, options.stars) if options.stars else (None, set())
+        stars, release = field_stars(field, options.stars) if options.stars else (None, "")
     except (ArchiveError, UnknownWorldError) as problem:
         say(str(problem))
         return 1
@@ -109,7 +109,7 @@ def execute(options: argparse.Namespace) -> int:
         file = to_fits(images, wavelengths=options.wavelengths)
         exposures = [piece.exposure for piece in images.pieces]
         if stars is not None:
-            file.extend(star_tables(exposures, stars, releases))
+            file.extend(star_tables(exposures, stars, release))
         if worlds:
             file.append(world_table(exposures, worlds))
         file.writeto(options.save, overwrite=True)
@@ -123,7 +123,7 @@ def execute(options: argparse.Namespace) -> int:
     )
     if stars is not None:
         seen = len(set(file["STAR_PLACES"].data["ID"]))
-        print(f"{seen} stars marked, from Gaia {' and '.join(sorted(releases))}.")
+        print(f"{seen} stars marked, from Gaia {release}.")
     for world in worlds:
         print(whereabouts(world, exposures))
     return 1 if images.failed else 0

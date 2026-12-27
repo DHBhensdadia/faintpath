@@ -3,7 +3,7 @@
 X and Y count the pixels of the stored piece from 1, as FITS files and their viewers do.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 from astropy.io import fits
@@ -15,7 +15,7 @@ from faintpath.worlds import World
 
 
 def star_tables(
-    exposures: Sequence[Exposure], stars: Stars, releases: Collection[str]
+    exposures: Sequence[Exposure], stars: Stars, release: str
 ) -> list[fits.BinTableHDU]:
     """Return a list of the stars, and a list of the places of each one in the images."""
     numbers, chosen, places = [], [], []
@@ -44,7 +44,7 @@ def star_tables(
         ],
         name="STARS",
     )
-    catalogue.header["CATALOG"] = " and ".join(f"Gaia {name}" for name in sorted(releases))
+    catalogue.header["CATALOG"] = f"Gaia {release}"
     moved = fits.BinTableHDU.from_columns(
         [
             fits.Column("NUMBER", "J", array=number),

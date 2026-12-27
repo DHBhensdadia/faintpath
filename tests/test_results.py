@@ -32,6 +32,7 @@ from faintpath.image_index import Differences, code
 from faintpath.limits import COLOURS, Limits
 from faintpath.outcome import Compared, Names, Outcome, plain
 from faintpath.results import Result
+from faintpath.stars import Stars
 from faintpath.study import StarLists
 from faintpath.worlds import Seen
 
@@ -279,9 +280,18 @@ def test_other_software_gives_another_result(
     assert told in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("which", ["field_stars", "bright_stars"])
+@pytest.mark.parametrize(
+    ("which", "release", "told"),
+    [
+        ("field_stars", "DR4", "the list of stars"),
+        ("bright_stars", "DR4", "the list of bright stars"),
+        ("bright_stars", "DR3", "the bright stars are from Gaia DR3 instead of DR4"),
+    ],
+)
 def test_other_stars_give_another_result(
     which: str,
+    release: str,
+    told: str,
     counted: Counted,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -289,12 +299,11 @@ def test_other_stars_give_another_result(
     main(PLACE)
     stars = SKY.stars()
     moved = replace(stars, motion_east=np.full(len(stars), 1e-9))
-    answer = (moved, {"DR3"}) if which == "field_stars" else moved
-    monkeypatch.setattr(f"faintpath.study.{which}", lambda *_: answer)
+    monkeypatch.setattr(f"faintpath.study.{which}", lambda *_: (moved, release))
     main(PLACE)
 
     assert len(set(counted.codes)) == 2
-    assert "the list of stars" in capsys.readouterr().err
+    assert told in capsys.readouterr().err
 
 
 def test_without_the_list_of_images_nothing_is_reused(
@@ -697,6 +706,36 @@ def test_a_search_can_be_repeated(
     assert len(stored()) == 2
 
 
+def test_a_search_is_only_repeated_with_the_same_release_of_gaia(
+    archive, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    asked = []
+
+    def answer(release: str) -> Callable:
+        def stars(*question: object) -> tuple[Stars, str]:
+            asked.append(question[-1])
+            return SKY.stars(), release
+
+        return stars
+
+    archive(EMPTY)
+    monkeypatch.setattr("faintpath.study.bright_stars", answer("DR3"))
+    main(PLACE)
+    (file,) = stored()
+    assert results.read(file).releases == ("DR4", "DR3")
+
+    assert main(["results", "repeat", str(file)]) == 0
+    assert asked == ["DR4", "DR3"], "the release of the old result is wanted"
+
+    monkeypatch.setattr("faintpath.study.bright_stars", answer("DR4"))
+    capsys.readouterr()
+    assert main(["results", "repeat", str(file)]) == 1
+    said = capsys.readouterr()
+    assert "same release of Gaia does not answer" in said.err
+    assert "NOT THE SAME" not in said.out
+    assert len(stored()) == 1
+
+
 def test_images_that_are_gone_are_named(archive, kept: Path, capsys: pytest.CaptureFixture[str]):
     archive(EMPTY)
     main(SEARCH)
@@ -711,7 +750,10 @@ def test_images_that_are_gone_are_named(archive, kept: Path, capsys: pytest.Capt
 
 def test_how_far_two_results_differ(capsys: pytest.CaptureFixture[str]):
     recipe = module.Recipe(
-        "search", SETTINGS, {"stars": "1"}, {"faintpath": "0.2", "python": "3.14"}
+        "search",
+        SETTINGS,
+        {"stars": "DR4 1", "bright stars": "DR4 2"},
+        {"faintpath": "0.2", "python": "3.14"},
     )
     commit, file = "0123456789" * 4, Path("a file.zip")
     old = Result(recipe, example(), commit=commit)
@@ -751,7 +793,7 @@ SETTINGS = {"ra": 40.0, "dec": 5.0, "size": 246.0, "distances": [80.0, 500.0], "
 
 
 def test_two_searches_at_the_same_time_leave_one_complete_file():
-    recipe = module.Recipe("search", SETTINGS, {"stars": "1"}, {})
+    recipe = module.Recipe("search", SETTINGS, {"stars": "DR4 1", "bright stars": "DR4 2"}, {})
     with pytest.MonkeyPatch.context() as patch:
         # The other program stores the same result while this one is still writing.
         write = zipfile.ZipFile.writestr
@@ -770,14 +812,15 @@ def test_two_searches_at_the_same_time_leave_one_complete_file():
 
 def test_the_code_of_the_stars_depends_on_every_value():
     stars = SKY.stars()
-    usual = StarLists(stars, stars[:3]).code
+    usual = StarLists(stars, stars[:3]).codes
     others = [
-        StarLists(stars[:3], stars).code,
-        StarLists(replace(stars, ra=stars.ra + 1e-12), stars[:3]).code,
-        StarLists(stars, stars[:4]).code,
+        StarLists(stars[:3], stars).codes,
+        StarLists(replace(stars, ra=stars.ra + 1e-12), stars[:3]).codes,
+        StarLists(stars, stars[:4]).codes,
+        StarLists(stars, stars[:3], ("DR4", "DR3")).codes,
     ]
-    assert len({usual, *others}) == 4
-    assert StarLists(SKY.stars(), SKY.stars()[:3]).code == usual
+    assert len({usual, *others}) == 5
+    assert StarLists(SKY.stars(), SKY.stars()[:3]).codes == usual
 
 
 def test_where_results_are_kept(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

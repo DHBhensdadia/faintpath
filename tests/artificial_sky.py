@@ -241,5 +241,5 @@ def offer(
 
     monkeypatch.setattr("faintpath.options.find_images", find)
     monkeypatch.setattr("faintpath.pieces.load_field", load)
-    monkeypatch.setattr("faintpath.study.field_stars", lambda *_: (sky.stars(), set()))
-    monkeypatch.setattr("faintpath.study.bright_stars", lambda _: sky.stars())
+    monkeypatch.setattr("faintpath.study.field_stars", lambda *_: (sky.stars(), "DR4"))
+    monkeypatch.setattr("faintpath.study.bright_stars", lambda *_: (sky.stars(), "DR4"))

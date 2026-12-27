@@ -189,8 +189,12 @@ def star(number: int, release: str = "DR3") -> Stars | None:
     raise ArchiveError("; ".join(problems))
 
 
-def field_stars(field: SquareField, faintest: float = USUAL) -> tuple[Stars, set[str]]:
-    """Return the stars in and around a field, and the data releases they come from.
+def field_stars(
+    field: SquareField, faintest: float = USUAL, release: str = DR4.name
+) -> tuple[Stars, str]:
+    """Return the stars in and around a field, and the data release they come from.
+
+    They are sorted by their numbers, so the same question always has the same answer.
 
     Parameters
     ----------
@@ -198,6 +202,8 @@ def field_stars(field: SquareField, faintest: float = USUAL) -> tuple[Stars, set
         The area of the sky.
     faintest
         G magnitude of the faintest stars, at most 20.
+    release
+        The release that is wanted. If its archive does not answer, it is another one.
     """
     if faintest > DEPTHS[-1]:
         raise ValueError(f"stars fainter than magnitude {DEPTHS[-1]:g} are not available")
@@ -205,10 +211,11 @@ def field_stars(field: SquareField, faintest: float = USUAL) -> tuple[Stars, set
     cells = HEALPix(2**LEVEL, order="nested").cone_search_lonlat(
         field.ra * units.deg, field.dec * units.deg, radius * units.deg
     )
-    stars, releases = _load(sorted(cells.tolist()), faintest)
+    wanted = sorted(RELEASES, key=lambda one: one.name != release)
+    stars, release = _load(sorted(cells.tolist()), faintest, wanted)
     middle = directions(field.ra, field.dec)
     near = directions(stars.ra, stars.dec) @ middle > np.cos(np.radians(radius))
-    return stars[near & (stars.g <= faintest)], releases
+    return stars[near & (stars.g <= faintest)], release
 
 
 def isolated(stars: Stars, brightest: float, faintest: float) -> Stars:
@@ -229,34 +236,40 @@ def isolated(stars: Stars, brightest: float, faintest: float) -> Stars:
     return stars[np.array(chosen, int)]
 
 
-def _load(cells: Sequence[int], faintest: float) -> tuple[Stars, set[str]]:
-    """Return the stars of some cells from this computer. What is missing is fetched first."""
-    found: dict[int, Path] = {}
-    releases, problems = set(), []
+def _load(cells: Sequence[int], faintest: float, releases: Sequence[Release]) -> tuple[Stars, str]:
+    """Return the stars of some cells from the first release that has all of them.
+
+    What is not on this computer is fetched first. Two releases are never mixed: a star can have
+    another number and another place in each of them, and nobody could say what was used.
+    """
     depths = [depth for depth in DEPTHS if depth >= faintest]
-
-    def look(release: Release) -> None:
-        for cell in cells:
-            stored = [f for depth in depths if (f := _file(release, depth, cell)).exists()]
-            if stored and cell not in found:
-                found[cell] = stored[0]
-                releases.add(release.name)
-
-    for release in RELEASES:
-        look(release)
+    problems = []
+    for release in releases:
+        found = _stored(release, depths, cells)
         try:
             _fetch(release, depths[0], [cell for cell in cells if cell not in found])
         except ArchiveError as problem:
             problems.append(str(problem))
-        look(release)
-    if len(found) < len(cells):
-        raise ArchiveError(f"no archive has sent the stars: {'; '.join(problems)}")
-    parts = []
+            continue
+        parts = []
+        for path in _stored(release, depths, cells).values():
+            used(path)
+            with np.load(path, allow_pickle=False) as file:
+                parts.append(Stars(**file))
+        stars = _together(parts)
+        return stars[np.argsort(stars.number)], release.name  # archives have no fixed order
+    raise ArchiveError(f"no archive has sent the stars: {'; '.join(problems)}")
+
+
+def _stored(release: Release, depths: Sequence[float], cells: Sequence[int]) -> dict[int, Path]:
+    """Return the file of each cell that is on this computer, the one with the fewest stars."""
+    found = {}
     for cell in cells:
-        used(found[cell])
-        with np.load(found[cell], allow_pickle=False) as stored:
-            parts.append(Stars(**stored))
-    return _together(parts), releases
+        paths = (_file(release, depth, cell) for depth in depths)
+        path = next((path for path in paths if path.exists()), None)
+        if path:
+            found[cell] = path
+    return found
 
 
 def _file(release: Release, depth: float, cell: int) -> Path:
@@ -270,17 +283,15 @@ def _fetch(release: Release, depth: float, cells: Sequence[int]) -> None:
     ranges = [(cell * IDS, (cell + 1) * IDS) for cell in cells]
     questions = [ranges[k : k + TOGETHER] for k in range(0, len(ranges), TOGETHER)]
     parts = []
-    with ThreadPoolExecutor(QUESTIONS) as pool:
-        while questions:
-            answers = list(pool.map(lambda question: _ask(release, depth, question), questions))
-            smaller = []
-            for question, stars in zip(questions, answers, strict=True):
-                # A round number of stars can be the limit of a server, which it does not mention.
-                if len(stars) and (len(stars) >= MANY or len(stars) % 1000 == 0):
-                    smaller += _split(question)
-                else:
-                    parts.append(stars)
-            questions = smaller
+    while questions:
+        smaller = []
+        for question, stars in zip(questions, _ask_all(release, depth, questions), strict=True):
+            # A round number of stars can be the limit of a server, which it does not mention.
+            if len(stars) and (len(stars) >= MANY or len(stars) % 1000 == 0):
+                smaller += _split(question)
+            else:
+                parts.append(stars)
+        questions = smaller
     stars = _together(parts)
     places = stars.number // IDS
     for cell in cells:
@@ -301,6 +312,29 @@ def _store(path: Path, stars: Stars) -> None:
     with NamedTemporaryFile(dir=path.parent, delete=False) as unfinished:
         np.savez_compressed(unfinished, **{f.name: getattr(stars, f.name) for f in fields(stars)})
     Path(unfinished.name).replace(path)
+
+
+def _ask_all(release: Release, depth: float, questions: Sequence[Ranges]) -> list[Stars]:
+    """Ask several questions at the same time.
+
+    A busy archive answers some of them and refuses the others. Those are asked again, alone.
+    """
+
+    def attempt(question: Ranges) -> Stars | ArchiveError:
+        try:
+            return _ask(release, depth, question)
+        except ArchiveError as problem:
+            return problem
+
+    with ThreadPoolExecutor(QUESTIONS) as pool:
+        answers = list(pool.map(attempt, questions))
+    refused = [answer for answer in answers if isinstance(answer, ArchiveError)]
+    if len(refused) == len(answers):
+        raise refused[0]
+    return [
+        _ask(release, depth, question) if isinstance(answer, ArchiveError) else answer
+        for question, answer in zip(questions, answers, strict=True)
+    ]
 
 
 def _ask(release: Release, depth: float, ranges: Ranges) -> Stars:

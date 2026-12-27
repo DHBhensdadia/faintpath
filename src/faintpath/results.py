@@ -37,8 +37,8 @@ LARGEST = 50_000_000
 """Bytes of one file inside a result. More cannot be one, whoever made it."""
 SAME_PLACE = 5.0
 """Arcseconds between the middles of two fields that are the same place."""
-STARS = "stars"
-"""Name of the input that is not an image."""
+STARS = "stars", "bright stars"
+"""Names of the inputs that are not images."""
 SEARCHED, FIXED = "searched", "fixed sky"
 """What an image is used for."""
 CONTROL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
@@ -89,10 +89,16 @@ class Result:
         """Name of each image, the part that searched it (0 for none), and the code of its content."""
         found = []
         for name, text in self.recipe.inputs.items():
-            if name != STARS:
+            if name not in STARS:
                 part, number = _use(text)
                 found.append((name, part, number))
         return found
+
+    @property
+    def releases(self) -> tuple[str, str]:
+        """Data releases of Gaia that the stars and the bright stars come from."""
+        first, second = (self.recipe.inputs[name].partition(" ")[0] for name in STARS)
+        return first, second
 
     def report(self) -> str:
         """Return the complete text of the result."""
@@ -219,7 +225,8 @@ def read(path: Path) -> Result:
             commit=numbers["commit"],
             **about,
         )
-        if result.code != numbers["code"] or not all(NAME.fullmatch(i[0]) for i in result.images):
+        fits = result.code == numbers["code"] and all(result.releases)
+        if not fits or not all(NAME.fullmatch(image[0]) for image in result.images):
             raise ResultError(f"{path} is damaged: its recipe does not fit to its code")
     except (KeyError, TypeError, AttributeError, OverflowError, ValueError) as problem:
         if isinstance(problem, ResultError):
@@ -261,7 +268,7 @@ def every() -> tuple[list[Result], list[str]]:
 
 def stored(recipe: Recipe) -> Result | None:
     """Return the result of a recipe, if there is one."""
-    if any(_use(text)[1] is None for name, text in recipe.inputs.items() if name != STARS):
+    if any(_use(text)[1] is None for name, text in recipe.inputs.items() if name not in STARS):
         return None  # nobody knows whether these images are still the same
     path = path_of(recipe.code)
     if not path.exists():
@@ -295,7 +302,7 @@ def changes(old: Recipe, new: Recipe) -> list[str]:
         f"the {text}" for name, text in names.items() if old.settings[name] != new.settings[name]
     ]
     before, after = (
-        {name: _use(text) for name, text in recipe.inputs.items() if name != STARS}
+        {name: _use(text) for name, text in recipe.inputs.items() if name not in STARS}
         for recipe in (old, new)
     )
     both = before.keys() & after.keys()
@@ -310,8 +317,12 @@ def changes(old: Recipe, new: Recipe) -> list[str]:
         for what, count in counts.items()
         if count
     ]
-    if old.inputs[STARS] != new.inputs[STARS]:
-        found.append("the list of stars")
+    for name in STARS:
+        first, now = (recipe.inputs[name].partition(" ")[0] for recipe in (old, new))
+        if first != now:
+            found.append(f"the {name} are from Gaia {now} instead of {first}")
+        elif old.inputs[name] != new.inputs[name]:
+            found.append(f"the list of {name}")
     return found + software_changes(old.software, new.software)
 
 

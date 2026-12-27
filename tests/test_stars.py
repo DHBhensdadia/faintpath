@@ -1,4 +1,6 @@
+import itertools
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -75,11 +77,11 @@ def expected(field: SquareField, faintest: float) -> set[int]:
 
 
 def test_all_stars_of_a_field_are_found_and_stored(archives: Archives):
-    stars, releases = field_stars(FIELD)
+    stars, release = field_stars(FIELD)
     asked = len(archives.asked)
     fewer, _ = field_stars(SquareField(83.05, -5.02, 600), 15)
 
-    assert releases == {"DR4"}
+    assert release == "DR4"
     assert set(stars.number.tolist()) == expected(FIELD, 18)
     assert len(stars) > 100
     assert set(fewer.number.tolist()) == expected(SquareField(83.05, -5.02, 600), 15)
@@ -120,17 +122,69 @@ def test_no_star_is_lost_when_an_answer_is_cut(
 
 def test_nasa_helps_out_when_esa_is_silent(archives: Archives, tmp_path: Path):
     archives.change[DR4.address] = lambda _: (503, "busy")
-    stars, releases = field_stars(FIELD)
-    assert releases == {"DR3"}
+    stars, release = field_stars(FIELD)
+    assert release == "DR3"
     assert set(stars.number.tolist()) == expected(FIELD, 18)
     assert set(stars.epoch) == {2016.0}
 
     archives.change[DR3.address] = lambda _: (503, "busy")
-    assert field_stars(FIELD)[1] == {"DR3"}  # stored
+    assert field_stars(FIELD)[1] == "DR3"  # stored
 
     archives.change.clear()
-    assert field_stars(FIELD)[1] == {"DR4"}  # ESA is back
+    assert field_stars(FIELD)[1] == "DR4"  # ESA is back
     assert {path.name for path in (tmp_path / "gaia").iterdir()} == {"DR3", "DR4"}
+
+
+def test_two_releases_are_never_mixed(archives: Archives):
+    """A star can have another number and another place in each of them."""
+    small = SquareField(FIELD.ra, FIELD.dec, 60)
+    field_stars(small)
+    archives.change[DR4.address] = lambda _: (503, "busy")
+
+    stars, release = field_stars(FIELD)
+
+    assert release == "DR3"
+    assert set(stars.epoch) == {2016.0}
+    assert set(stars.number.tolist()) == expected(FIELD, 18)
+    assert field_stars(small)[1] == "DR4"
+    archives.change.clear()
+    assert field_stars(FIELD, release="DR3")[1] == "DR3"
+    assert field_stars(small, release="DR3")[1] == "DR3"
+
+
+def test_the_order_of_an_answer_does_not_matter(archives: Archives, tmp_path: Path):
+    def mixed(text: str) -> tuple[int, str]:
+        head, *lines = text.splitlines()
+        return 200, "\n".join([head, *sorted(lines, key=lambda line: line[::-1])]) + "\n"
+
+    usual, _ = field_stars(FIELD)
+    shutil.rmtree(tmp_path / "gaia")
+    archives.change[DR4.address] = mixed
+    other, _ = field_stars(FIELD)
+
+    assert np.all(np.diff(usual.number) > 0)
+    for name in Stars.__dataclass_fields__:
+        np.testing.assert_array_equal(getattr(usual, name), getattr(other, name))
+
+
+def test_a_busy_archive_is_asked_again(
+    archives: Archives, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """It refuses all questions but one, if they come at the same time."""
+    monkeypatch.setattr(module, "TOGETHER", 1)
+    field_stars(FIELD)
+    questions = len(archives.asked)
+    shutil.rmtree(tmp_path / "gaia")
+    count = itertools.count()
+    archives.change[DR4.address] = lambda text: (
+        (503, "busy") if next(count) in {1, 2} else (200, text)
+    )
+
+    stars, release = field_stars(FIELD)
+
+    assert release == "DR4"
+    assert set(stars.number.tolist()) == expected(FIELD, 18)
+    assert len(archives.asked) == 2 * questions + 2
 
 
 def test_without_any_archive_nothing_is_stored(archives: Archives, tmp_path: Path):

@@ -20,7 +20,7 @@ from faintpath.options import find, introduction, say, where
 from faintpath.pieces import load_pieces
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
-from faintpath.stars import Stars, field_stars
+from faintpath.stars import DR4, Stars, field_stars
 
 LARGEST = 15.0
 """Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
@@ -52,25 +52,30 @@ class StarLists:
     """In and around the field."""
     bright: Stars
     """Bright ones in a wider area. Their light makes copies elsewhere on the detector."""
-    releases: frozenset[str] = frozenset()
-    """Data releases of Gaia that the stars come from."""
+    releases: tuple[str, str] = (DR4.name, DR4.name)
+    """Data release of Gaia that each of the two lists comes from."""
 
     @classmethod
-    def around(cls, field: SquareField) -> Self:
-        """Fetch the stars for a field. Those that are stored need no internet."""
+    def around(cls, field: SquareField, releases: tuple[str, str] = (DR4.name, DR4.name)) -> Self:
+        """Fetch the stars for a field. Those that are stored need no internet.
+
+        `releases` are the ones that are wanted.
+        """
         wide = _wide(field)
-        stars, releases = field_stars(wide, FAINTEST)
-        return cls(stars, bright_stars(wide), frozenset(releases))
+        stars, first = field_stars(wide, FAINTEST, releases[0])
+        bright, second = bright_stars(wide, releases[1])
+        return cls(stars, bright, (first, second))
 
     @property
-    def code(self) -> str:
-        """A short code for all their values. Another release of Gaia has another one."""
-        whole = hashlib.sha256()
-        for stars in (self.field, self.bright):
-            whole.update(f"{len(stars)} stars".encode())
+    def codes(self) -> tuple[str, str]:
+        """For each list its release, and a short code for all values of its stars."""
+        found = []
+        for stars, release in zip((self.field, self.bright), self.releases, strict=True):
+            whole = hashlib.sha256()
             for value in fields(stars):
                 whole.update(np.ascontiguousarray(getattr(stars, value.name)).tobytes())
-        return whole.hexdigest()[:12]
+            found.append(f"{release} {whole.hexdigest()[:12]}")
+        return found[0], found[1]
 
 
 @dataclass(frozen=True)
@@ -185,7 +190,7 @@ def plan(options: argparse.Namespace, *, every: bool = False) -> Order:
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
         stars = StarLists.around(field)
-        if "DR3" in stars.releases:
+        if set(stars.releases) != {DR4.name}:
             say("ESA's archive does not answer, so some stars are from the older Gaia DR3.")
         return Order(
             field=field,

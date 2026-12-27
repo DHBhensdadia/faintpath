@@ -142,11 +142,18 @@ def _repeat(path: Path) -> int:
     wish = Wish((settings["distances"][0], settings["distances"][1]), settings["planets"])
     print(f"Doing result {old.code} from {old.made} UTC again: {old.target}, {old.outcome.when}")
     try:
+        stars = StarLists.around(field, old.releases)
+        if stars.releases != old.releases:
+            say(
+                "The archive with the same release of Gaia does not answer, so the same search is "
+                "not possible now. Try it again later."
+            )
+            return 1
         order = Order(
             field=field,
             when=old.outcome.when,
             images=tuple(Used(*image) for image in old.images),
-            stars=StarLists.around(field),
+            stars=stars,
             target=old.target,
             opening=old.opening,
             shown=old.shown,

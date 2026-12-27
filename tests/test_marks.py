@@ -53,7 +53,7 @@ def test_positions_outside_the_piece_are_left_out():
 def test_stars_are_marked_where_a_viewer_expects_them():
     exposure = photo(60000.0, 1)
     ra, dec = (v.tolist() for v in exposure.wcs.all_pix2world([1000, 985.25], [1000, 1030.5], 0))
-    tables = star_tables([exposure, exposure], stars_at([*ra, 41.0], [*dec, 5.0]), {"DR4"})
+    tables = star_tables([exposure, exposure], stars_at([*ra, 41.0], [*dec, 5.0]), "DR4")
 
     catalogue, places = (fits.BinTableHDU.from_columns(t.columns) for t in tables)
 
@@ -93,7 +93,7 @@ def test_a_world_that_is_elsewhere_is_not_marked():
 
 def test_without_images_there_are_empty_tables():
     world = world_at(photo(60000.0, 1), 40, 5)
-    assert [len(t.data) for t in star_tables([], stars_at([40.0], [5.0]), {"DR3"})] == [0, 0]
+    assert [len(t.data) for t in star_tables([], stars_at([40.0], [5.0]), "DR3")] == [0, 0]
     assert len(world_table([], [world]).data) == 0
     assert "no images" in whereabouts(world, [])
 
@@ -106,10 +106,10 @@ def filled(archive: Archive, stored: bytes, monkeypatch: pytest.MonkeyPatch) -> 
     entries = [ImageEntry(60900.5, 2, IMAGE), ImageEntry(60900.5, 2, OTHER)]
     monkeypatch.setattr(options, "find_images", lambda *_, **__: entries)
 
-    def stars(field: SquareField, faintest: float) -> tuple[Stars, set[str]]:
+    def stars(field: SquareField, faintest: float) -> tuple[Stars, str]:
         assert field == FIELD
         assert faintest == 16.5
-        return stars_at([PLACE[0]], [PLACE[1]]), {"DR3"}
+        return stars_at([PLACE[0]], [PLACE[1]]), "DR3"
 
     def world(name: str, mjd: np.ndarray) -> World:
         assert name == "a world"

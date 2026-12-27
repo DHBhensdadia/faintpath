@@ -22,7 +22,7 @@ from faintpath.exposure import Exposure
 from faintpath.flags import Flag
 from faintpath.motion import Viewpoints
 from faintpath.square import SquareField
-from faintpath.stars import DEPTHS, Stars, field_stars
+from faintpath.stars import DEPTHS, DR4, Stars, field_stars
 
 STRIP = 64
 """Columns of a strip."""
@@ -56,9 +56,12 @@ REACH = 4 * STRIP * 6.2
 """How far outside of a field a star can be, in arcseconds."""
 
 
-def bright_stars(field: SquareField) -> Stars:
-    """Return all stars that can have a copy in a field."""
-    return field_stars(replace(field, size=field.size + 2 * REACH), FAINTEST)[0]
+def bright_stars(field: SquareField, release: str = DR4.name) -> tuple[Stars, str]:
+    """Return all stars that can have a copy in a field, and their data release of Gaia.
+
+    `release` is the one that is wanted.
+    """
+    return field_stars(replace(field, size=field.size + 2 * REACH), FAINTEST, release)
 
 
 def infrared(stars: Stars, detector: int) -> NDArray[np.float64]:
