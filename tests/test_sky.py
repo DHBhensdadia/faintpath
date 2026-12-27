@@ -209,6 +209,18 @@ def test_missing_images_and_detectors_are_named(archive, capsys: pytest.CaptureF
     assert f"not loaded: {lost}: no answer" in capsys.readouterr().err
 
 
+def test_older_stars_are_mentioned(
+    archive, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    archive(SKY.images())
+    assert main(COMMAND) == 0
+    assert "Gaia DR3" not in capsys.readouterr().err
+
+    monkeypatch.setattr(study, "field_stars", lambda *_: (SKY.stars(), {"DR3", "DR4"}))
+    assert main(COMMAND) == 0
+    assert "some stars are from the older Gaia DR3" in capsys.readouterr().err
+
+
 def test_large_fields_are_refused(capsys: pytest.CaptureFixture[str]):
     with pytest.raises(SystemExit):
         main(["sky", "10", "10", "--size", "20"])

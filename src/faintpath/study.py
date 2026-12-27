@@ -52,12 +52,15 @@ class StarLists:
     """In and around the field."""
     bright: Stars
     """Bright ones in a wider area. Their light makes copies elsewhere on the detector."""
+    releases: frozenset[str] = frozenset()
+    """Data releases of Gaia that the stars come from."""
 
     @classmethod
     def around(cls, field: SquareField) -> Self:
         """Fetch the stars for a field. Those that are stored need no internet."""
         wide = _wide(field)
-        return cls(field_stars(wide, FAINTEST)[0], bright_stars(wide))
+        stars, releases = field_stars(wide, FAINTEST)
+        return cls(stars, bright_stars(wide), frozenset(releases))
 
     @property
     def code(self) -> str:
@@ -181,11 +184,14 @@ def plan(options: argparse.Namespace, *, every: bool = False) -> Order:
             )
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
+        stars = StarLists.around(field)
+        if "DR3" in stars.releases:
+            say("ESA's archive does not answer, so some stars are from the older Gaia DR3.")
         return Order(
             field=field,
             when=found.when,
             images=tuple(Used(entries[k].name, part[k], entries[k].code) for k in sorted(part)),
-            stars=StarLists.around(field),
+            stars=stars,
             target=found.target.name,
             opening="\n".join([introduction(found.target), *about]),
             shown=len(entries),
