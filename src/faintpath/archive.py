@@ -149,6 +149,11 @@ def ask(
     return answer.status, answer.headers, answer.data
 
 
+SILENCE = 10.0
+"""Seconds without any data after which a part of an image is asked for again. One connection in a
+thousand falls silent, and the whole field has to wait for it."""
+
+
 class RemoteFile:
     """A file in one of the two copies, read piece by piece.
 
@@ -168,7 +173,7 @@ class RemoteFile:
         wanted = {"Range": f"bytes={start}-{start + size - 1}"}
         if self.version:
             wanted["If-Match"] = self.version
-        status, headers, data = ask(self.url, headers=wanted)
+        status, headers, data = ask(self.url, headers=wanted, patience=SILENCE)
         if status == 412:
             raise ArchiveError(f"{self.url} was exchanged while we read it")
         if status != 206:
