@@ -6,3 +6,8 @@ CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). They were averaged ove
 wavelength, repaired where the air of the Earth hides the light, and joined with own measurements.
 - Payne et al. (2025), https://doi.org/10.5281/zenodo.17470005
 - Madden and Kaltenegger (2018), https://doi.org/10.5281/zenodo.3930987
+
+src/faintpath/names.npz contains data adapted from the UltracoolSheet, licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Names, places, motions and distances were taken
+over, and the places were calculated for the year 2000.
+- Best et al. (2025), https://doi.org/10.5281/zenodo.15802304
