@@ -195,7 +195,7 @@ A planet we look for is fainter than most stars and galaxies in the same images.
 
 ```console
 $ faintpath sky 240 10 --size 8 --picture sky.png --save sky.fits
-Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 229 images
+Visit 3 of 4: 2026-07-13 to 2026-07-26, 77 of 228 images
 Detector  images  stars       noise     rest      > 5σ    weaker
        1      69    134    6.43 µJy   0.97 σ    0.00 %     1.7 %
        2      60    134    6.04 µJy   0.96 σ    0.00 %     2.5 %
@@ -205,7 +205,7 @@ rest:   68 % of all places in single images are below this value. 1.00 σ means 
 > 5σ:   places in the whole visit where more than noise remains
 weaker: places where a planet must be more than 0.5 mag brighter than in empty sky
 A faint planet loses 13 % of its light, because the model explains it as a fixed one. One in ten loses more than 16 % (20 planets tested).
-With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.8 % of the field, and more than 2 mag in 0.1 %.
+With all detectors together, a planet must be more than 0.5 mag brighter than in empty sky in 1.9 % of the field, and more than 2 mag in 0.1 %.
 …
 ```
 
