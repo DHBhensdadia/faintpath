@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
-from conftest import IMAGE, PLACE, Archive, complete_image
+from conftest import IMAGE, PLACE, Archive, complete_image, fingerprint_of
 
 from faintpath import cli, images, options
 from faintpath.archive import ArchiveError, ImageEntry
@@ -93,7 +93,7 @@ def found(monkeypatch: pytest.MonkeyPatch) -> list[ImageEntry]:
 
 @pytest.mark.usefixtures("filled", "found")
 def test_command_stores_the_field_with_its_place_in_the_sky(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, stored: bytes, capsys: pytest.CaptureFixture[str]
 ):
     target = tmp_path / "field.fits"
 
@@ -104,6 +104,8 @@ def test_command_stores_the_field_with_its_place_in_the_sky(
     with fits.open(target) as file:
         assert [layer.name for layer in file][:5] == ["PRIMARY", "LIST", "IMAGE", "NOISE", "FLAGS"]
         assert file["LIST"].data["NAME"].tolist() == [IMAGE, OTHER]
+        assert file["LIST"].data["VERSION"][0] == fingerprint_of(stored)
+        assert file[0].header["DATE"].startswith("20")
         assert file["LIST"].data["WAVELENGTH"][0] == pytest.approx(1.31, abs=0.02)
         np.testing.assert_array_equal(file["IMAGE", 1].data, piece.clean)
         np.testing.assert_array_equal(file["FLAGS", 1].data, piece.exposure.flags)
@@ -156,6 +158,7 @@ def test_command_asks_for_what_the_user_wants(monkeypatch: pytest.MonkeyPatch):
     asked = {}
 
     def find(field: SquareField, **limits: object) -> list[ImageEntry]:
+        del limits["say"]
         asked.update(limits, field=field)
         return []
 
