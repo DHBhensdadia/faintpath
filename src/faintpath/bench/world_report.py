@@ -22,7 +22,9 @@ from faintpath.bench.worlds import FAINTEST, FEWEST, MOVED, NEAREST, Plan
 from faintpath.chance import ALARM
 from faintpath.engine import Candidate
 from faintpath.limits import HALF
+from faintpath.motion import directions
 from faintpath.orbit_search import SAME
+from faintpath.outcome import share
 from faintpath.results import Result
 
 type Table = NDArray[np.float64]
@@ -42,6 +44,11 @@ DOUBTFUL = 0.05
 """If chance makes such a difference less often than this, the limits are called wrong."""
 RANGE = 0.68
 """Share of the cases in which the true distance is in the stated range."""
+CENTRE = 266.405, -28.936
+"""RA and Dec of the centre of the Milky Way."""
+CROWDED = 20.0
+"""So close to it, in degrees, false candidates are counted apart. This was decided after the first
+examination, which had most of them there."""
 COVERED = 0.3
 """If more than this share of the weight is missing, a star is named as the reason."""
 OPENING = (
@@ -50,6 +57,11 @@ OPENING = (
     "calculated from its light in other visits, and from the light that synthetic planets need in "
     "this one. If the limits of our searches are right, as many bodies are found as these chances "
     "promise together."
+)
+
+STRANGERS = (
+    "No known body is at these places. After so many searches, signals like these have to appear by "
+    "chance, or because a star was not removed well. Nothing else confirms them."
 )
 
 
@@ -95,15 +107,22 @@ class Row:
         number = self.truth.found
         return np.nan if number is None else self.truth.away[number]
 
-    @property
-    def others(self) -> int:
-        """How many candidates are neither this body nor another known world."""
+    @cached_property
+    def others(self) -> list[Candidate]:
+        """All candidates that are neither this body nor another known world."""
         known = self.result.outcome.names.known
         places = zip(self.truth.away, self.truth.same, strict=True)
-        return sum(
-            away >= SAME and not same and number not in known
+        return [
+            self.result.outcome.candidates[number]
             for number, (away, same) in enumerate(places)
-        )
+            if away >= SAME and not same and number not in known
+        ]
+
+    @property
+    def from_centre(self) -> float:
+        """How far the field is from the centre of the Milky Way in degrees."""
+        field = self.result.outcome.field
+        return float(np.degrees(np.arccos(directions(field.ra, field.dec) @ directions(*CENTRE))))
 
     @property
     def right_distance(self) -> bool | None:
@@ -215,13 +234,15 @@ class Report:
         chances = np.array([row.chance for row in judged])
         found = np.array([row.found for row in judged])
         likely, doubt = unlikely(chances, int(found.sum())), np.sum(chances * (1 - chances))
+        wrong = "are easier" if found.sum() > chances.sum() else "are harder"
+        verdict = (
+            f"{wrong} to find than our limits say" if likely < DOUBTFUL else "agree with our limits"
+        )
         lines += [
             "",
             f"**{found.sum()} were found, and {chances.sum():.1f} ± {np.sqrt(doubt):.1f} were "
             + "expected.** Chance alone gives a difference like this, or a larger one, in "
-            + f"{100 * likely:.0f} of 100 cases, so the real bodies "
-            + ("do not fit to" if likely < DOUBTFUL else "agree with")
-            + " our limits.",
+            + f"{100 * likely:.0f} of 100 cases, so the real bodies {verdict}.",
             "",
             "| Chance to be found, stated before | Visits | Expected | Usual range | Found |",
             "|---|---|---|---|---|",
@@ -257,14 +278,38 @@ class Report:
         return [places, distances]
 
     def _others(self) -> str:
-        """Return how many candidates nobody knows."""
-        count, searches = sum(row.others for row in self.rows), len(self.rows)
-        low, high = usual_range(np.full(searches, ALARM))
-        return (
-            f"- Other candidates: {count} in {searches} searches. Chance alone gives about "
-            f"{ALARM * searches:.0f} (usual are {low} to {high}), because a signal counts as a "
+        """Return in how many searches there is a candidate that nobody knows."""
+        some = np.array([bool(row.others) for row in self.rows])
+        crowded = np.array([row.from_centre < CROWDED for row in self.rows])
+        low, high = usual_range(np.full(len(some), ALARM))
+        line = (
+            f"- Other candidates: in {some.sum()} of {len(some)} searches. Chance alone gives about "
+            f"{ALARM * len(some):.0f} (usual are {low} to {high}), because a signal counts as a "
             f"candidate if chance reaches it in 1 of {1 / ALARM:.0f} searches."
         )
+        if crowded.any() and not crowded.all():
+            line += (
+                f" Closer than {CROWDED:g}° to the centre of the Milky Way it is {some[crowded].sum()}"
+                f" of {crowded.sum()}, everywhere else {some[~crowded].sum()} of {(~crowded).sum()}."
+            )
+        return line
+
+    def _strangers(self) -> list[str]:
+        """Return a line for each candidate that is no known body."""
+        lines = [
+            "| In the search for | Visit from | RA, Dec | Signal | Chance alone reaches it in "
+            + "| Distance | From the centre of the Milky Way |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for row in self.rows:
+            one, chance = row.truth.appearance, row.result.outcome.chance
+            lines += [
+                f"| {one.name} | {one.day} | {own.ra:.4f}, {own.dec:+.4f} | {own.signal:.1f} σ | "
+                f"{share(chance(own.signal))} | {own.distance:.0f} AU | "
+                f"{row.from_centre:.0f}° |"
+                for own in row.others
+            ]
+        return lines
 
     def page(self, picture: str = "") -> str:
         """Return everything as a page in Markdown.
@@ -295,7 +340,10 @@ class Report:
             "do not fulfil it:"
         )
         left = [one for one in self.plan.visits if one.left_out]
-        lines += ["## Every search", "", *self._table(), "", "## Left out", "", rule, ""]
+        lines += ["## Every search", "", *self._table(), ""]
+        if any(row.others for row in self.rows):
+            lines += ["## Other candidates", "", STRANGERS, "", *self._strangers(), ""]
+        lines += ["## Left out", "", rule, ""]
         lines += [f"- {one.name}, {one.day}: {one.left_out}" for one in left]
         here = {row.truth.appearance.key for row in self.rows}
         absent = [one for one in self.plan.searched if one.key not in here]
@@ -371,7 +419,7 @@ class Report:
                     f"{own.distance:.2f}" if own else "",
                     f"{near:.2f}" if own else "",
                     f"{far:.2f}" if own else "",
-                    row.others,
+                    len(row.others),
                     row.why,
                     row.result.code,
                     truth.command,

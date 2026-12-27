@@ -468,16 +468,19 @@ def test_candidates_that_are_something_else():
     known = Names({1: "another world"})
     one = row(away=(200.0, 100.0, 3.0), signals=three, names=known)
     assert one.found
-    assert one.others == 1
+    assert len(one.others) == 1
     assert one.away == 3
     assert one.right_distance is True
     turned = row(away=(200.0, 33.0), same=(False, True), signals=(OWN, OWN))
     assert not turned.found
-    assert turned.others == 1, "the light of the body on a wrong orbit is not something else"
+    assert len(turned.others) == 1, "the light of the body on a wrong orbit is not something else"
     far = replace(OWN, distances=(96.0, 99.0))
     assert row(away=(3.0,), signals=(far,)).right_distance is False
     assert row(away=(3.0,), signals=(replace(OWN, distances=None),)).right_distance is None
     assert row().right_distance is None
+
+
+NO_PLAN = Plan("2026-12-27", 0, ())
 
 
 def examination() -> list[tuple[Result, Truth]]:
@@ -506,12 +509,13 @@ def test_the_report():
     text = report.summary()
     assert "5 of 6 visits were searched, of 3 known bodies." in text
     assert "**1 were found, and 2.0 ± 0.0 were expected.**" in text
-    assert "do not fit to our limits" in text
+    assert "the real bodies are harder to find than our limits say." in text
     assert "| 0 to 10 % | 2 | 0.0 | 0 to 0 | 0 |" in text
     assert "| 90 to 100 % | 2 | 2.0 | 2 to 2 | 1 |" in text
     assert "within 1.0″" in text
     assert "68 % range for 1 of 1" in text
-    assert "Other candidates: 1 in 5 searches" in text
+    assert "Other candidates: in 1 of 5 searches. " in text
+    assert "Milky Way" not in text, "all fields are at the same place"
 
     page = report.page("drawing.svg")
     assert page.startswith("Known distant bodies, searched as if nobody knew them.")
@@ -523,13 +527,11 @@ def test_the_report():
     assert "Not searched yet:\n\n- nobody yet, " in page
     assert "no brightness of 2 other bodies" in page
     lines = [line for line in page.splitlines() if line.startswith("| 1 World")]
+    assert "| 40.0000, +5.0000 | 9.0 σ | below 1 in 1,000 | 97 AU | " in lines.pop()
     assert len(lines) == 5
     assert "| ? | **no** |" in lines[0]
     assert "| 100 % | yes | 9.0 σ | 1.0″ | 97 AU (90 to 99) |  |" in lines[3]
-    widths = {
-        line.count("|") for line in page.splitlines() if line.startswith("| ") and "World" in line
-    }
-    assert widths == {11}
+    assert {line.count("|") for line in lines} == {11}
 
     first, *_ = csv.DictReader(io.StringIO(report.csv()))
     assert first["number"] == "4"
@@ -538,6 +540,29 @@ def test_the_report():
     every = list(csv.DictReader(io.StringIO(report.csv())))
     assert [line["off_by_arcsec"] for line in every] == ["", "", "", "1.00", ""]
     assert every[1]["other_candidates"] == "1"
+
+
+def test_the_report_names_the_direction_of_a_difference():
+    lucky = [row(needed=20.0, away=(1.0,), signals=(OWN,)) for _ in range(3)]
+    usual = [row(away=(1.0,), signals=(OWN,)), row()]
+
+    assert "bodies are easier to find than our limits say." in Report(lucky, NO_PLAN).summary()
+    assert "the real bodies agree with our limits." in Report(usual, NO_PLAN).summary()
+
+
+def test_fields_close_to_the_centre_of_the_milky_way_are_counted_apart():
+    quiet, busy = row(), row(away=(90.0, 80.0), signals=(OWN, OWN))
+    place = SquareField(270.0, -20.0, 480.0)
+    outcome = replace(busy.result.outcome, field=place)
+    centre = replace(busy, result=replace(busy.result, outcome=outcome))
+
+    assert centre.from_centre == pytest.approx(9.52, abs=0.01)
+    line = Report([quiet, quiet, centre], NO_PLAN).summary().splitlines()[-1]
+    assert "in 1 of 3 searches" in line
+    assert (
+        "Closer than 20° to the centre of the Milky Way it is 1 of 1, everywhere else 0 of 2"
+        in line
+    )
 
 
 def test_a_report_without_any_comparison():
@@ -550,7 +575,7 @@ def test_a_report_without_any_comparison():
 
 def test_far_candidates_without_an_end():
     endless = replace(OWN, distances=(90.0, np.inf))
-    report = Report([row(away=(3.0,), signals=(endless,))], Plan("2026-12-27", 0, ()))
+    report = Report([row(away=(3.0,), signals=(endless,))], NO_PLAN)
     assert "97 AU (over 90)" in report.page()
 
 
