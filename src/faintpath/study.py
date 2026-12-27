@@ -1,9 +1,12 @@
 """Study a place: choose a visit, load the images, and explain everything that does not move."""
 
 import argparse
+import hashlib
 import time
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, fields, replace
+from dataclasses import field as made_by
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -11,13 +14,13 @@ from numpy.typing import NDArray
 from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.copies import bright_stars, without_copies
 from faintpath.exposure import Exposure
-from faintpath.field import load_field
+from faintpath.field import FieldImages
 from faintpath.fixedsky import FixedSky
-from faintpath.options import find, say, where
-from faintpath.pace import Progress
+from faintpath.options import find, introduction, say, where
+from faintpath.pieces import load_pieces
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
-from faintpath.stars import field_stars
+from faintpath.stars import Stars, field_stars
 
 LARGEST = 15.0
 """Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
@@ -31,6 +34,72 @@ AROUND = 2 * (MARGIN + 6) * STEP
 
 
 @dataclass(frozen=True)
+class Used:
+    """An image and what it is used for."""
+
+    name: str
+    part: int
+    """Number of the study that searches it, from 1, or 0 if it only explains the fixed sky."""
+    code: int | None
+    """Of its content, if it is known (see `faintpath.image_index.code`)."""
+
+
+@dataclass(frozen=True)
+class StarLists:
+    """The stars that a study needs."""
+
+    field: Stars
+    """In and around the field."""
+    bright: Stars
+    """Bright ones in a wider area. Their light makes copies elsewhere on the detector."""
+
+    @classmethod
+    def around(cls, field: SquareField) -> Self:
+        """Fetch the stars for a field. Those that are stored need no internet."""
+        wide = _wide(field)
+        return cls(field_stars(wide, FAINTEST)[0], bright_stars(wide))
+
+    @property
+    def code(self) -> str:
+        """A short code for all their values. Another release of Gaia has another one."""
+        whole = hashlib.sha256()
+        for stars in (self.field, self.bright):
+            whole.update(f"{len(stars)} stars".encode())
+            for value in fields(stars):
+                whole.update(np.ascontiguousarray(getattr(stars, value.name)).tobytes())
+        return whole.hexdigest()[:12]
+
+
+@dataclass(frozen=True)
+class Order:
+    """What shall be studied, and with what. It is complete before any image is loaded."""
+
+    field: SquareField
+    when: str
+    """First and last day of the visit."""
+    images: tuple[Used, ...]
+    stars: StarLists
+    target: str = ""
+    """What the user has asked for."""
+    opening: str = ""
+    """What was printed about the target and the visit."""
+    shown: int = 0
+    """How many images show the field, also those that are not used."""
+    limits: Mapping[str, Any] = made_by(default_factory=dict)
+    """Which images were asked for: `detectors`, and the `first` and `last` moment."""
+
+    @property
+    def wide(self) -> SquareField:
+        """The area that is loaded."""
+        return _wide(self.field)
+
+    @property
+    def parts(self) -> int:
+        """How many studies share the images of the visit."""
+        return max(image.part for image in self.images)
+
+
+@dataclass(frozen=True)
 class Study:
     """A place whose fixed sky is known."""
 
@@ -40,14 +109,19 @@ class Study:
     """The images of the visit."""
     when: str
     """First and last day of the visit."""
-    complete: bool
-    """Whether all images could be loaded."""
+    loaded: FieldImages
+    """All images of the order, and those that could not be loaded."""
     started: float
     """When all images were there, in seconds of the clock `time.monotonic`."""
     images: int
     """How many images explain the fixed sky, together with those of the visit."""
     parts: int = 1
     """The images of the visit are shared among this many studies."""
+
+    @property
+    def complete(self) -> bool:
+        """Whether all images could be loaded."""
+        return not self.loaded.failed
 
 
 class NoStudyError(Exception):
@@ -62,13 +136,13 @@ class NoStudyError(Exception):
 def study(options: argparse.Namespace) -> Study | int:
     """Study the place that was asked for. Return the exit code if this is not possible."""
     try:
-        return next(studies(options))
+        return next(studies(plan(options)))
     except NoStudyError as reason:
         return reason.code
 
 
-def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Study]:
-    """Study the place that was asked for.
+def plan(options: argparse.Namespace, *, every: bool = False) -> Order:
+    """Choose the visit and the images for the place that was asked for.
 
     Parameters
     ----------
@@ -87,50 +161,71 @@ def studies(options: argparse.Namespace, *, every: bool = False) -> Iterator[Stu
         if len(chosen) == len(entries):
             say("All images are from one visit. What moves is only known after a second one.")
             raise NoStudyError(1)
-        when = found.when
-        print(
-            f"Visit {found.number} of {found.count}: {when}, {len(chosen)} of {len(entries)} images"
-        )
+        visit = f"Visit {found.number} of {found.count}: {found.when}"
+        about = [f"{visit}, {len(chosen)} of {len(entries)} images"]
         if found.target.moves:
-            print(where(found))
+            about.append(where(found))
+        print("\n".join(about))
 
         used = np.array(spread(entries, chosen))
         inside = np.isin(used, chosen)
-        others = {entries[k].name for k in used[~inside]}
         groups = in_groups(entries, chosen) if every else [used[inside]]
-        count = sum(len(group) for group in groups)
-        if count + len(others) < len(entries):
+        part = dict.fromkeys(used[~inside].tolist(), 0)
+        for number, group in enumerate(groups, 1):
+            part |= dict.fromkeys(group.tolist(), number)
+        others = np.count_nonzero(~inside)
+        if len(part) < len(entries):
             say(
-                f"Too many images: {count} of this visit and {len(others)} others are used, spread "
-                f"evenly over time."
+                f"Too many images: {len(part) - others} of this visit and {others} others are used, "
+                f"spread evenly over time."
             )
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
+        return Order(
+            field=field,
+            when=found.when,
+            images=tuple(Used(entries[k].name, part[k], entries[k].code) for k in sorted(part)),
+            stars=StarLists.around(field),
+            target=found.target.name,
+            opening="\n".join([introduction(found.target), *about]),
+            shown=len(entries),
+            limits=found.limits,
+        )
+    except (ArchiveError, ValueError) as problem:
+        say(str(problem))
+        raise NoStudyError(1) from problem
 
-        wide = SquareField(field.ra, field.dec, field.size + AROUND)
-        own = [{entries[k].name for k in group} for group in groups]
-        names = [entry.name for entry in entries if entry.name in others.union(*own)]
-        images = load_field(names, wide, Progress(len(names), wide.size, say))
+
+def studies(order: Order) -> Iterator[Study]:
+    """Load the images and explain the fixed sky, once for each group of the visit."""
+    try:
+        images = load_pieces([(image.name, image.code) for image in order.images], order.wide, say)
         for name, reason in images.failed.items():
             say(f"not loaded: {name}: {reason}")
         started = time.monotonic()
-        stars = field_stars(wide, FAINTEST)[0]
-        exposures = without_copies([p.exposure for p in images.pieces], bright_stars(wide))
+        exposures = without_copies([p.exposure for p in images.pieces], order.stars.bright)
         marked = [
             replace(piece, exposure=exposure)
             for piece, exposure in zip(images.pieces, exposures, strict=True)
         ]
-        for searched in own:
-            pieces = [p for p in marked if p.exposure.name in searched | others]
-            sky = FixedSky.fit(field, pieces, searched, stars, say)
+        part = {image.name: image.part for image in order.images}
+        for number in range(1, order.parts + 1):
+            pieces = [piece for piece in marked if part[piece.exposure.name] in {0, number}]
+            own = {name for name, k in part.items() if k == number}
+            sky = FixedSky.fit(order.field, pieces, own, order.stars.field, say)
             for detector, reason in sky.skipped.items():
                 say(f"detector {detector} is left out: {reason}")
-            shown = [piece.exposure for piece in pieces if piece.exposure.name in searched]
-            complete = not images.failed
-            yield Study(field, sky, shown, when, complete, started, len(pieces), len(own))
+            shown = [piece.exposure for piece in pieces if piece.exposure.name in own]
+            yield Study(
+                order.field, sky, shown, order.when, images, started, len(pieces), order.parts
+            )
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         raise NoStudyError(1) from problem
+
+
+def _wide(field: SquareField) -> SquareField:
+    return SquareField(field.ra, field.dec, field.size + AROUND)
 
 
 def spread(entries: Sequence[ImageEntry], chosen: NDArray[np.intp]) -> list[int]:

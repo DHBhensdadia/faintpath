@@ -4,7 +4,16 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 
-from faintpath import find_command, images, index_command, known_stars, planet, search, sky
+from faintpath import (
+    find_command,
+    images,
+    index_command,
+    known_stars,
+    planet,
+    results_command,
+    search,
+    sky,
+)
 from faintpath.baseline import Baseline
 from faintpath.bench import command as bench
 from faintpath.engine import Engine
@@ -18,6 +27,7 @@ COMMANDS = {
     "stars": known_stars,
     "sky": sky,
     "search": search,
+    "results": results_command,
     "planet": planet,
     "index": index_command,
 }

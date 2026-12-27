@@ -13,6 +13,7 @@ from faintpath.archive import ImageEntry
 from faintpath.exposure import Exposure
 from faintpath.field import FieldImages, Piece
 from faintpath.halo import Halo
+from faintpath.image_index import code
 from faintpath.light import GROWTH, NOISE_FACTOR
 from faintpath.shapes import WINDOW, StarShapes
 from faintpath.square import SquareField
@@ -30,7 +31,16 @@ LOW, HIGH = 0.75, 1.1
 """Shortest and longest wavelength."""
 TIMES = [VISIT - 4 + k for k in range(8)] + [VISIT + 180 + k for k in range(14)]
 """Eight images of the searched visit and fourteen of another one."""
-SEARCHED = {f"test/{mjd:.3f}D1.fits" for mjd in TIMES[:8]}
+FOLDER = "test/level2/2026W01_1A/l2b-v20-2026-001"
+
+
+def name_of(mjd: float) -> str:
+    """Return the name of an image, in the same way as NASA names them."""
+    day, part = divmod(round(10 * mjd), 10)
+    return f"{FOLDER}/1/level2_2026W01_1A_{day - 59000:04d}_{part}D1_spx_l2b-v20-2026-001.fits"
+
+
+SEARCHED = {name_of(mjd) for mjd in TIMES[:8]}
 
 
 def waves(exposure: Exposure) -> np.ndarray:
@@ -126,7 +136,7 @@ class Sky:
         corner = np.rint(middle).astype(int) - SIDE // 2
         nothing = np.zeros((SIDE, SIDE), np.float32)
         exposure = Exposure(
-            name=f"test/{mjd:.3f}D1.fits",
+            name=name_of(mjd),
             detector=1,
             mjd=mjd,
             image=nothing,
@@ -206,15 +216,30 @@ def offer(
     failed: dict[str, str] | None = None,
 ) -> None:
     """Let the commands find these images and the stars of this sky."""
-    entries = [ImageEntry(p.exposure.mjd, 1, p.exposure.name) for p in pieces]
+    listed = [
+        ImageEntry(e.mjd, e.detector, e.name, code(e.version) if e.version else None)
+        for e in (piece.exposure for piece in pieces)
+    ]
+
+    def find(
+        _: SquareField,
+        *,
+        detectors: tuple[int, ...],
+        first: float | None,
+        last: float | None,
+        **_more: object,
+    ) -> list[ImageEntry]:
+        days = first or 0, last or np.inf
+        return [e for e in listed if e.detector in detectors and days[0] <= e.mjd < days[1]]
 
     def load(names: list[str], field: SquareField, report: Callable[[int], None]) -> FieldImages:
         report(len(names))
-        shown = [piece for piece in pieces if piece.exposure.name in names]
-        assert [piece.exposure.name for piece in shown] == names
-        return FieldImages(field, shown, failed or {})
+        lost = {name: reason for name, reason in (failed or {}).items() if name in names}
+        shown = [p for p in pieces if p.exposure.name in names and p.exposure.name not in lost]
+        assert [p.exposure.name for p in shown] == [name for name in names if name not in lost]
+        return FieldImages(field, shown, lost)
 
-    monkeypatch.setattr("faintpath.options.find_images", lambda *_, **__: entries)
-    monkeypatch.setattr("faintpath.study.load_field", load)
+    monkeypatch.setattr("faintpath.options.find_images", find)
+    monkeypatch.setattr("faintpath.pieces.load_field", load)
     monkeypatch.setattr("faintpath.study.field_stars", lambda *_: (sky.stars(), set()))
     monkeypatch.setattr("faintpath.study.bright_stars", lambda _: sky.stars())

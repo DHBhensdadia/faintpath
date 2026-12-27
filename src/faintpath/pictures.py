@@ -31,12 +31,15 @@ def shades(light: NDArray[np.float64], noise: float) -> NDArray[np.float64]:
 
 
 def write_png(path: Path, rows: list[list[NDArray[np.float64]]], width: int = 480) -> None:
-    """Write pictures side by side into one PNG file.
+    """Write pictures side by side into one PNG file, as `png` describes."""
+    path.write_bytes(png(rows, width))
+
+
+def png(rows: list[list[NDArray[np.float64]]], width: int = 480) -> bytes:
+    """Return the content of a PNG file with pictures side by side.
 
     Parameters
     ----------
-    path
-        The file.
     rows
         Square pictures of the same size with values from 0 to 1. Their first row is at the
         bottom.
@@ -59,7 +62,7 @@ def write_png(path: Path, rows: list[list[NDArray[np.float64]]], width: int = 48
         return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", check)
 
     header = struct.pack(">IIBBBBB", grey.shape[1], grey.shape[0], 8, 0, 0, 0, 0)
-    path.write_bytes(
+    return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
         + chunk(b"IDAT", zlib.compress(lines, 9))

@@ -185,7 +185,7 @@ def test_a_large_planet_is_found_up_to_the_end_of_the_search():
 def test_the_table_for_other_programs(tmp_path):
     file = tmp_path / "limits.csv"
 
-    limits().save(file)
+    file.write_text(limits().table())
 
     with file.open() as lines:
         rows = list(csv.DictReader(lines))

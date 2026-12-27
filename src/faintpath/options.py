@@ -3,8 +3,9 @@
 import argparse
 import re
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from astropy.time import Time
@@ -21,6 +22,8 @@ from faintpath.worlds import World
 
 STILL = 0.1
 """A target that moves less than this share of half the field counts as fixed."""
+DIGITS = 4
+"""Of the middle of a field around a moving target, in degrees. The last one is 0.36 arcseconds."""
 
 
 def add_place(
@@ -96,6 +99,8 @@ class Found:
     """Visits of the target."""
     stays: bool
     """Whether the target is in the middle of the field in all visits."""
+    limits: Mapping[str, Any]
+    """Which images were asked for: `detectors`, and the `first` and `last` moment."""
 
     @property
     def when(self) -> str:
@@ -126,7 +131,7 @@ def find(options: argparse.Namespace) -> Found:
         parts = visits([entry.mjd for entry in entries])
         number = _number(parts, wanted)
         chosen = parts[number - 1] if parts else np.zeros(0, np.intp)
-        return Found(target, field, entries, entries, chosen, number, len(parts), stays=True)
+        return Found(target, field, entries, entries, chosen, number, len(parts), True, limits)
 
     listed = current(say)
     if listed is not None:
@@ -141,10 +146,11 @@ def find(options: argparse.Namespace) -> Found:
     parts = visits(times)
     if not parts:
         field = SquareField(*_place(target, today()), size)
-        return Found(target, field, [], [], np.zeros(0, np.intp), 0, 0, stays=False)
+        return Found(target, field, [], [], np.zeros(0, np.intp), 0, 0, False, limits)
     number = _number(parts, wanted)
     middle = times[parts[number - 1][[0, -1]]].mean()
-    field = SquareField(*_place(target, middle), size)
+    # JPL improves the orbits all the time. Without rounding, each time would give another field.
+    field = SquareField(*(round(value, DIGITS) for value in _place(target, middle)), size)
     entries = (
         archive.find_images(field, **limits)
         if listed is None
@@ -155,14 +161,14 @@ def find(options: argparse.Namespace) -> Found:
     nearest = int(np.argmin([np.abs(span - middle).max() for span in spans]))
     away = np.hypot(*field.offsets(*target.places(times)))
     stays = bool(np.nan_to_num(away, nan=np.inf).max() < STILL * size / 2)
-    return Found(target, field, entries, shown, around[nearest], number, len(parts), stays)
+    return Found(target, field, entries, shown, around[nearest], number, len(parts), stays, limits)
 
 
 def where(found: Found) -> str:
     """Return where the field of a moving target is, and whether the target leaves it."""
     field, name = found.field, found.target.name
     text = (
-        f"Middle of the field: {field.ra:.5f} {field.dec:+.5f}, the place of {name} in the middle "
+        f"Middle of the field: {field.ra:.{DIGITS}f} {field.dec:+.{DIGITS}f}, the place of {name} in the middle "
         f"of this visit."
     )
     times = np.array([found.entries[k].mjd for k in found.chosen])

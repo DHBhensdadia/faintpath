@@ -7,10 +7,11 @@ from typing import Any
 
 import numpy as np
 import pytest
-from artificial_sky import moving, offer
+from artificial_sky import TIMES, moving, name_of, offer
 from test_sky import COMMAND
 from test_subtraction import SKY, path
 
+from faintpath import outcome
 from faintpath import search as module
 from faintpath.archive import ArchiveError
 from faintpath.chance import Chance
@@ -191,7 +192,7 @@ def test_the_picture_shows_the_world_only_with_its_motion(
 ):
     archive(moving(SKY.images(), path, 0.3))
     shown = []
-    monkeypatch.setattr(module, "write_png", lambda _, rows, **_more: shown.extend(rows))
+    monkeypatch.setattr(module, "png", lambda rows, **_: shown.extend(rows) or b"PNG")
 
     main([*SEARCH, "--picture", str(tmp_path / "found.png")])
 
@@ -205,7 +206,7 @@ def test_the_picture_shows_the_world_only_with_its_motion(
 def test_names_are_not_necessary(
     archive, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ):
-    archive(moving(SKY.images(), path, 0.15), failed={"test/lost.fits": "no answer"})
+    archive(moving(SKY.images(), path, 0.15), failed={name_of(TIMES[12]): "no answer"})
 
     def broken(*_: object) -> None:
         raise ArchiveError("JPL is silent")
@@ -235,8 +236,8 @@ def test_every_candidate_gets_a_plain_answer():
     chance = Chance(5.2, 10, 0.04)
     strong = [candidate(9), candidate(chance.level(0.01))]
 
-    text = module.answer(strong, chance)
-    rows = module.table(strong, {}, chance).splitlines()
+    text = outcome.answer(strong, chance)
+    rows = outcome.table(strong, {}, chance).splitlines()
 
     assert "Too strong for chance: below 1 in 1,000 searches." in text
     assert (
@@ -244,8 +245,8 @@ def test_every_candidate_gets_a_plain_answer():
     )
     assert "below 1 in 1,000" in rows[1]
     assert "1 in 100 " in rows[2]
-    assert module.strongest([], chance) == ""
-    assert "in 50 of 100 searches" in module.strongest([candidate(chance.level(0.5))], chance)
+    assert outcome.strongest([], chance) == ""
+    assert "in 50 of 100 searches" in outcome.strongest([candidate(chance.level(0.5))], chance)
 
 
 @pytest.mark.parametrize(
@@ -259,7 +260,7 @@ def test_every_candidate_gets_a_plain_answer():
 )
 def test_places_in_hours_and_degrees(ra: float, dec: float, place: str):
     candidate = Candidate(9, 60000.0, ra, dec, 100.0)
-    assert f" {place} " in module.table([candidate], {}, Chance(5.2, 10, 0.04))
+    assert f" {place} " in outcome.table([candidate], {}, Chance(5.2, 10, 0.04))
 
 
 def test_fields_without_room_for_a_search_are_refused(capsys: pytest.CaptureFixture[str]):
@@ -272,7 +273,7 @@ def test_fields_without_room_for_a_search_are_refused(capsys: pytest.CaptureFixt
 def test_no_limits_are_stated_from_a_few_planets(
     archive, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ):
-    monkeypatch.setattr(module, "ENOUGH", 21)
+    monkeypatch.setattr(outcome, "ENOUGH", 21)
     archive(SKY.images())
     file = tmp_path / "limits.csv"
 

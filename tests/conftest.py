@@ -137,6 +137,16 @@ def paces(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPa
     return path
 
 
+@pytest.fixture(autouse=True)
+def kept(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return the folder for results and stored images. Those of the user are never touched."""
+    path = tmp_path_factory.mktemp("kept")
+    monkeypatch.setattr("faintpath.results.folder", lambda: path / "results")
+    monkeypatch.setattr("faintpath.pieces.data_folder", lambda: path)
+    monkeypatch.setattr("faintpath.storage.data_folder", lambda: path)
+    return path
+
+
 SIDE = 210
 """Rows and columns of the artificial detector."""
 PLACE = 150.0, 2.0

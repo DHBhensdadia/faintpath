@@ -24,6 +24,7 @@ from numpy.typing import NDArray
 from faintpath.archive import ArchiveError, ask, data_folder
 from faintpath.motion import Viewpoints, directions, sky
 from faintpath.square import SquareField
+from faintpath.storage import used
 
 LEVEL = 8
 """Size of the cells: 786,432 of them, each about 14 arcminutes wide, cover the sky."""
@@ -252,6 +253,7 @@ def _load(cells: Sequence[int], faintest: float) -> tuple[Stars, set[str]]:
         raise ArchiveError(f"no archive has sent the stars: {'; '.join(problems)}")
     parts = []
     for cell in cells:
+        used(found[cell])
         with np.load(found[cell], allow_pickle=False) as stored:
             parts.append(Stars(**stored))
     return _together(parts), releases
