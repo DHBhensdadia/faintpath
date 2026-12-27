@@ -1,0 +1,155 @@
+name: Known worlds
+
+# Searches for every known distant body that is bright enough, without telling the search that it is
+# there, and compares how many are found with how many our limits promise. The table is the text of
+# the release "known-worlds", and every single search is in its files.
+# Each Friday only new visits are searched, and those whose images NASA has exchanged. Before a
+# release everything is searched again: start it by hand with "again".
+on:
+  schedule:
+    - cron: "41 9 * * 5"
+  workflow_dispatch:
+    inputs:
+      again:
+        description: Search every visit again, as before a release
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/worlds.yml
+
+permissions: {}
+
+concurrency:
+  group: known-worlds-${{ github.event_name == 'pull_request' && github.ref || 'all' }}
+
+env:
+  UV_LOCKED: "1"
+  UV_PYTHON: "3.14"
+
+jobs:
+  plan:
+    name: Find all bodies and visits
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Fetch the results so far
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir worlds
+          if gh release view known-worlds --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release download known-worlds --pattern known-worlds.zip --repo "$GITHUB_REPOSITORY"
+            unzip -q known-worlds.zip -d worlds
+          fi
+      - name: Make the plan
+        id: plan
+        env:
+          AGAIN: ${{ inputs.again && '--again' || '' }}
+        run: |
+          uv run faintpath bench worlds plan worlds $AGAIN | tee plan.txt
+          todo=$(sed -n 's/^\([0-9]*\) searches to do$/\1/p' plan.txt)
+          count=$(( (todo + 3) / 4 ))
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            parts="2 30 $count" # a dense place, and two others
+          else
+            count=$(( count > 10 ? 10 : count ))
+            parts=$(seq -s ' ' "$count")
+          fi
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "parts=[${parts// /, }]" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: worlds/
+          retention-days: 7
+
+  search:
+    name: Search, part ${{ matrix.part }}
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: plan
+      - name: Search
+        env:
+          PART: ${{ matrix.part }}/${{ needs.plan.outputs.count }}
+        # An archive can be busy for a while. The second time only what has failed is searched.
+        run: |
+          mkdir worlds
+          cp plan/plan.json worlds/
+          uv run faintpath bench worlds run worlds --part "$PART" ||
+            uv run faintpath bench worlds run worlds --part "$PART"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: searches-${{ matrix.part }}
+          path: worlds/*.zip
+          retention-days: 7
+
+  publish:
+    name: Publish the table
+    needs: [plan, search]
+    # Also if some searches have failed. The table names them, and they are done next week.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # to replace the files and the text of the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: worlds
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: searches-*
+          path: worlds
+          merge-multiple: true
+      - name: Compare with the limits
+        run: |
+          uv run faintpath bench worlds show worlds --out table
+          cat table/known-worlds.md >> "$GITHUB_STEP_SUMMARY"
+          (cd worlds && zip -q ../known-worlds.zip plan.json ./*.zip)
+      - name: Publish everything
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -v '^!\[' table/known-worlds.md > notes.md
+          if ! gh release view known-worlds --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release create known-worlds --title "Known worlds" --latest=false \
+              --notes-file notes.md --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release upload known-worlds known-worlds.zip table/known-worlds.csv \
+            table/known-worlds.svg --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit known-worlds --notes-file notes.md --repo "$GITHUB_REPOSITORY"
