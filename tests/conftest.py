@@ -339,6 +339,7 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> Iterator[Archive]:
     monkeypatch.setattr("faintpath.worlds.HORIZONS", f"{here.address}/horizons")
     monkeypatch.setattr("faintpath.worlds.SMALL_BODIES", f"{here.address}/bodies")
     monkeypatch.setattr("faintpath.reader._tables", {})
+    monkeypatch.setattr("faintpath.field.bend", lambda _: 0.0)  # the artificial detector is flat
     monkeypatch.setattr("urllib3.util.retry.time.sleep", lambda _: None)
     yield here
     server.shutdown()

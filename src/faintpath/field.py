@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 
 from faintpath.archive import ArchiveError
 from faintpath.exposure import Exposure
+from faintpath.focal_plane import BENT, bend
 from faintpath.glow import MARGIN, sky_glow, unevenness
 from faintpath.reader import field_area, read_piece
 from faintpath.square import SquareField
@@ -63,7 +64,7 @@ def load_field(
             wide = read_piece(name, field, extra_columns=MARGIN, partly=True)
             if wide is None:
                 return ValueError(f"{name} does not show the field")
-            if not wide.positions_are_good:
+            if not wide.positions_are_good or bend(wide) > BENT:
                 return ValueError(f"NASA could not measure the positions in {name} well")
             area = field_area(wide, field)
             glow, exposure = sky_glow(wide)[area], wide.part(*area)

@@ -16,7 +16,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
-from faintpath.exposure import SIDE
+from faintpath.exposure import SIDE, Exposure
 
 DETECTOR_COUNT = 6
 ORDER = 4
@@ -32,6 +32,8 @@ PIXEL = np.radians(6.15 / 3600)
 """Width of a pixel in radians."""
 STRANGE = 1.0
 """An image that differs more than this many pixels from the map must not turn the others."""
+BENT = 0.4
+"""A sky map that is bent by more than this many pixels is wrong. The good ones reach 0.3."""
 
 
 class Map(NamedTuple):
@@ -150,6 +152,19 @@ def _turns(places: NDArray[np.float64], plan: NDArray[np.float64]) -> NDArray[np
     left, _, right = np.linalg.svd(np.einsum("dcp,ndcs->nps", plan, places))
     left[..., -1] *= np.linalg.det(left @ right)[:, None]
     return left @ right
+
+
+def bend(exposure: Exposure) -> float:
+    """Return how far the sky map of an image is from the shape of its detector, in pixels.
+
+    The telescope can turn, but its detectors cannot change their shape. In 0.3 % of the images,
+    NASA's map is off by 1 to 40 pixels at one side, and every one of them has another shape there
+    than the usual images.
+    """
+    corners = directions(*exposure.wcs.all_pix2world(CORNERS[:, ::-1], 0).T)
+    plan = detector_map().corners[[exposure.detector - 1]]
+    turned = corners @ _turns(corners[None, None], plan)[0].T
+    return float(np.linalg.norm(turned - plan[0], axis=1).max() / PIXEL)
 
 
 def shifts(corners: NDArray[np.float64], axes: NDArray[np.float64]) -> NDArray[np.float64]:
