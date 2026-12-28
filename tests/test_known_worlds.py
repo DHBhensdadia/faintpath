@@ -542,6 +542,21 @@ def test_the_report():
     assert every[1]["other_candidates"] == "1"
 
 
+def test_a_name_never_breaks_a_table():
+    name = "229762 G!kun||'homdima"
+    truth = seen(away=(200.0,))
+    truth = replace(truth, appearance=replace(truth.appearance, name=name))
+    report = Report(
+        world_report.rows([searched(truth, signals=(OWN,))]),
+        Plan("2026-12-27T00", 0, (truth.appearance,)),
+    )
+    lines = [line for line in report.page().splitlines() if line.startswith("| 229762")]
+
+    assert len(lines) == 2, "one line for the search, one for the other candidate"
+    assert all(r"G!kun\|\|'homdima | " in line for line in lines)
+    assert name in report.csv()
+
+
 def test_the_report_names_the_direction_of_a_difference():
     lucky = [row(needed=20.0, away=(1.0,), signals=(OWN,)) for _ in range(3)]
     usual = [row(away=(1.0,), signals=(OWN,)), row()]
