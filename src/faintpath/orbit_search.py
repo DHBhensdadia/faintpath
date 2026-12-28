@@ -396,6 +396,22 @@ class Ground:
         _, light, weight, _ = self._along(paths)
         return explained(light, weight, detectors, changes)
 
+    def changes(self, path: Table, detectors: NDArray[np.intp], *, passing: bool) -> float:
+        """Return how surely the light along a path changes more than the light of a body, in σ².
+
+        A body that moves far often passes a star or a cosmic ray. With `passing`, the images at one
+        place of the path are left out: those that make the light as steady as possible.
+        """
+        _, light, weight, _ = self._along(path[None])
+        shown = np.ones((1, len(path)), bool)
+        if passing:
+            elsewhere = np.linalg.norm(path[:, None] - path, axis=-1) > 2 * WIDTH
+            enough = (elsewhere * weight).sum(axis=1) > weight.sum() / 2
+            shown = np.vstack([shown, elsewhere[enough]])
+        light, weight = shown * light, shown * weight
+        free = explained(light, weight, detectors, FLICKER[-1])
+        return float((free - explained(light, weight, detectors, CHANGES)).min())
+
     def explained_by_star(self, place: Table, detectors: NDArray[np.intp]) -> float:
         """Return how well a star close to a place explains its light, however much it changes."""
         around = np.stack(np.meshgrid(*2 * [np.arange(-2, 3)], indexing="ij"), axis=-1)
@@ -584,27 +600,24 @@ class OrbitSearch:
         """
         place = ground(MOST)[0].fixed(body)
         maps, detectors = self._whole(ground, body)
-
-        def steady(paths: Table) -> tuple[Table, NDArray[np.bool_]]:
-            fits = maps.explained(paths, detectors, CHANGES)
-            return fits, maps.explained(paths, detectors, FLICKER[-1]) < fits + (MOVES * noise) ** 2
-
-        if place is None and steady(maps.visit.paths(body[None]))[1][0]:
-            return True
+        allowed = (MOVES * noise) ** 2
+        if place is None:
+            path = maps.visit.paths(body[None])[0]
+            return maps.changes(path, detectors, passing=True) < allowed
         # With the usual limit, a bright body can be found on a wrong orbit. So every orbit nearby has
         # to be tried again.
         tops = self._tops(maps.with_own_light(detectors), body, orbits)
         paths = maps.visit.paths(np.vstack([body, tops]))
-        fits, calm = steady(paths)
-        best = int(np.argmax(fits))
-        if place is None or not calm[best]:
-            return bool(calm[best])
-        light = maps._along(paths[[best]])[1][0].clip(0)
-        middle = light @ paths[best] / max(light.sum(), 1e-30)
+        fits = maps.explained(paths, detectors, CHANGES)
+        path = paths[np.argmax(fits)]
+        if maps.changes(path, detectors, passing=False) > allowed:
+            return False
+        light = maps._along(path[None])[1][0].clip(0)
+        middle = light @ path / max(light.sum(), 1e-30)
         star = max(maps.explained_by_star(start, detectors) for start in (place, middle))
         # `needs_motion` has asked for enough signal. But the places in the images can be wrong, and
         # what this explains is no motion.
-        return bool(fits[best] > star * (1 + (2 * PLACES / WIDTH) ** 2 / 2))
+        return bool(fits.max() > star * (1 + (2 * PLACES / WIDTH) ** 2 / 2))
 
     def around(
         self,

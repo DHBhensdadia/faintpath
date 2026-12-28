@@ -431,30 +431,67 @@ def test_a_slow_planet_beside_hidden_stars_is_a_candidate(days: float, strength:
     assert np.hypot(*(found.bodies[0, :2] - place)) < 5
 
 
+@pytest.mark.parametrize("days", [0.8, 3])
 @pytest.mark.parametrize("seed", range(6))
-def test_a_bright_planet_with_colours_that_creeps_is_a_candidate(seed: int):
+def test_a_bright_planet_with_colours_that_creeps_is_a_candidate(days: float, seed: int):
     """Its light differs by a quarter from image to image, because each sees another colour."""
     rng = np.random.default_rng([seed, 4])
     slow = np.array([20.0, -30, 0, 0, 1 / 480])
-    found = searched(3, WEIGHT, [(slow, 20 * rng.lognormal(0, 0.25, IMAGES))])
+    found = searched(days, WEIGHT, [(slow, 20 * rng.lognormal(0, 0.25, IMAGES))])
 
     assert found.signal[0] > 20
     assert away(found, slow)[0] < 1
 
 
-@pytest.mark.parametrize("seed", range(6))
-def test_the_light_of_a_body_does_not_flicker(monkeypatch: pytest.MonkeyPatch, seed: int):
-    """Beside a very bright star, a few images can make a signal on an orbit that fits by chance."""
-    rng = np.random.default_rng([seed, 5])
-    # The two images of a moment see the same light.
-    strength = 5 * np.repeat(rng.lognormal(0, 1, IMAGES // 2), 2)
-    images = EMPTY + strength[:, None, None] * (add(EMPTY, BODY, 1) - EMPTY)
+def of_changing(strength: np.ndarray, body: np.ndarray = BODY) -> np.ndarray:
+    """Return noise with a body that has another brightness in each image."""
+    return EMPTY + strength[:, None, None] * (add(EMPTY, body, 1) - EMPTY)
 
-    assert SEARCH(light(images), WEIGHT, VIEWS, DETECTORS).signal.max(initial=0) < 8
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_few_images_alone_are_no_candidate(monkeypatch: pytest.MonkeyPatch, seed: int):
+    """Beside a very bright star, a few images can make a signal on an orbit that fits by chance."""
+    order = np.random.default_rng([seed, 5]).permutation(IMAGES // 2)
+    # The two images of a moment see the same light.
+    images = light(of_changing(np.repeat(np.where(order < 7, 12.0, 0.0), 2)))
+
+    assert SEARCH(images, WEIGHT, VIEWS, DETECTORS).signal.max(initial=0) < 7
     monkeypatch.setattr(module, "CHANGES", 1.0)
-    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
-    assert found.signal[0] > 14
-    assert away(found, BODY)[0] < 1
+    found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
+    assert found.signal[0] > 8
+    assert away(found, BODY)[0] < 5
+
+
+@pytest.mark.parametrize("image", [0, 13, 29])
+def test_a_planet_that_passes_a_star_is_a_candidate(image: int):
+    """The images there are much brighter. The search knows this only from the other images."""
+    path = VISIT.paths(BODY[None])[0]
+    there = np.linalg.norm(path - path[image], axis=1) < WIDTH
+    assert 2 <= there.sum() <= 4  # one moment, or two while the planet hardly moves
+
+    found = SEARCH(light(of_changing(np.where(there, 40.0, 5.0))), WEIGHT, VIEWS, DETECTORS)
+
+    assert found.signal[0] > 18
+    assert away(found, BODY)[0] < 2
+
+
+def test_one_place_of_a_path_may_show_something_else():
+    slow = np.array([30.0, 20, 0, 0, 1e-9])
+    path, still = VISIT.paths(np.array([BODY, slow]))
+    steady, once, twice = np.full((3, IMAGES), 9.0)
+    once[8:10] = twice[8:10] = twice[20:22] = 60
+
+    def changes(strength: np.ndarray, body: np.ndarray, *, passing: bool) -> float:
+        images = light(of_changing(strength, body))
+        ground = module.Ground(images, WEIGHT, VISIT, STEP)
+        return ground.changes(path if body is BODY else still, DETECTORS, passing=passing)
+
+    assert changes(steady, BODY, passing=False) < 1
+    assert changes(once, BODY, passing=False) > 9
+    assert changes(once, BODY, passing=True) < 1
+    assert changes(twice, BODY, passing=True) > 9
+    # What stands still is at one place all the time.
+    assert changes(once, slow, passing=True) > 9
 
 
 @pytest.mark.parametrize("wrong", [0.1, 0.2])
