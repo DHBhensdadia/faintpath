@@ -53,9 +53,16 @@ def add(images: np.ndarray, body: np.ndarray, strength: float, visit: Visit = VI
     return images + strength * np.exp(-away / (4 * WIDTH**2))
 
 
-def light(images: np.ndarray) -> np.ndarray:
+def light(images: np.ndarray, weight: np.ndarray = WEIGHT) -> np.ndarray:
     """Return light times weight, as the model of the fixed sky gives it."""
-    return images * np.sqrt(WEIGHT)
+    return images * np.sqrt(weight)
+
+
+def uneven(body: np.ndarray) -> np.ndarray:
+    """Return a weight that falls towards a hidden star beside the path of a body."""
+    steps = STEP * (np.arange(SIDE) - SIDE // 2)
+    away = np.hypot(steps[:, None] - body[0] - 8, steps - body[1] + 6)
+    return WEIGHT * np.clip(away / 20, 0.02, 1)
 
 
 def away(found: module.Found, body: np.ndarray) -> np.ndarray:
@@ -248,6 +255,26 @@ def test_the_climb_ends_at_the_top():
     assert ground.measure(found.bodies[0] + steps)[0].max() < top + 0.01
 
 
+@pytest.mark.parametrize("own_light", [False, True])
+def test_the_climb_ends_at_the_top_beside_a_hidden_star(own_light: bool):
+    weight = uneven(BODY)
+    ground = module.Ground(light(add(EMPTY, BODY, 4), weight), weight, VISIT, STEP)
+    if own_light:
+        ground = ground.with_own_light(DETECTORS)
+    steps = np.array([0.02, 0.02, 0.002, 0.002, 1e-6])
+    beside = BODY + np.array([2, 1, 0.1, 0, 0])
+
+    paths, ways = VISIT.paths_and_ways(beside[None])
+    _, _, own, change = ground._along(paths)
+    slope = np.einsum("bma,bmai->i", change, ways) / np.sqrt(own.sum())
+    up, down = (ground.measure(beside + way * np.diag(steps))[0] for way in (1, -1))
+    np.testing.assert_allclose(slope, (up - down) / (2 * steps), rtol=0.01)
+
+    top = ground.climb(beside[None], (1 / 500, 1 / 80))
+    around = np.random.default_rng(2).normal(size=(2000, 5)) * [0.5, 0.5, 0.1, 0.1, 5e-5]
+    assert ground.measure(top + around)[0].max() < ground.measure(top)[0][0] + 0.01
+
+
 def test_noise_alone_gives_no_strong_signal():
     found = SEARCH(light(EMPTY), WEIGHT, VIEWS, DETECTORS)
 
@@ -261,14 +288,272 @@ def test_noise_alone_gives_no_strong_signal():
     assert louder.signal[0] == pytest.approx(found.signal[0], abs=0.2)
 
 
+def without_the_look_at_bright_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave out the second check for motion, to see what the first one does alone."""
+    monkeypatch.setattr(OrbitSearch, "_like_bodies", lambda *these: np.ones(len(these[2]), bool))
+
+
 def test_what_stands_still_is_no_candidate(monkeypatch: pytest.MonkeyPatch):
     still = np.array([30.0, 20, 0, 0, 1e-9])
     images = light(add(EMPTY, still, 1.8))
     far = replace(SEARCH, farthest=1e5)  # so far away that nothing moves
 
     assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] < 6
+    without_the_look_at_bright_ones(monkeypatch)
+    assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] < 6
     monkeypatch.setattr(module, "MOVES", -np.inf)
     assert far(images, WEIGHT, VIEWS, DETECTORS).signal[0] > 7
+
+
+def short(days: float) -> Viewpoints:
+    """Return the same images during fewer days."""
+    single = views(IMAGES // 2, days)
+    mjd = np.repeat(single.mjd, 2) + np.tile([0, 2 / 1440], IMAGES // 2)
+    return Viewpoints(mjd, np.repeat(single.place, 2, axis=0))
+
+
+@pytest.mark.parametrize("days", [1, 3, 8, 24])
+@pytest.mark.parametrize("strength", [6, 20])
+def test_a_bright_star_that_changes_is_no_candidate(
+    monkeypatch: pytest.MonkeyPatch, days: float, strength: float
+):
+    """Each image shows it far above the limit for single images, so its places look flat."""
+    moments = short(days)
+    visit = Visit(FIELD, moments, WEIGHT.sum(axis=(1, 2)))
+    between = np.array([31.5, 19.5, 0, 0, 1e-9])  # as far as possible from the places of the raster
+    still = light(add(EMPTY, between, strength, visit))
+    noise_alone = SEARCH(light(EMPTY), WEIGHT, moments, DETECTORS).signal.max(initial=4)
+
+    found = SEARCH(still, WEIGHT, moments, DETECTORS)
+    assert found.signal.max(initial=0) < noise_alone + 1.5
+    without_the_look_at_bright_ones(monkeypatch)
+    if (days, strength) != (24, 6):  # there the first check is enough
+        assert SEARCH(still, WEIGHT, moments, DETECTORS).signal[0] > noise_alone + 4
+
+
+def test_a_planet_is_found_beside_a_brighter_star_that_changes():
+    star = np.array([-60.0, 45, 0, 0, 1e-9])
+    found = SEARCH(light(add(add(EMPTY, BODY, 2.5), star, 20)), WEIGHT, VIEWS, DETECTORS)
+
+    assert found.signal[0] > 12
+    assert away(found, BODY)[0] < 3
+
+
+@pytest.mark.parametrize("days", [1, 3, 8])
+@pytest.mark.parametrize("distance", [100, 480])
+def test_a_bright_planet_that_creeps_is_still_a_candidate(days: float, distance: float):
+    slow = np.array([20.0, -30, 0, 0, 1 / distance])
+    moments = short(days)
+    visit = Visit(FIELD, moments, WEIGHT.sum(axis=(1, 2)))
+
+    found = SEARCH(light(add(EMPTY, slow, 20, visit)), WEIGHT, moments, DETECTORS)
+    assert found.signal[0] > 20
+    assert away(found, slow)[0] < 1
+
+
+def beside_hidden_stars(rng: np.random.Generator, place: np.ndarray) -> np.ndarray:
+    """Return a weight with five hidden stars around a place, a little different in each image."""
+    steps = STEP * (np.arange(SIDE) - SIDE // 2)
+    weight = WEIGHT
+    for _ in range(5):
+        far, angle = rng.uniform(6, 25), rng.uniform(0, 2 * np.pi)
+        north, west = place + far * np.array([np.cos(angle), np.sin(angle)])
+        size = rng.uniform(3, 9, IMAGES)[:, None, None]
+        away = (steps[:, None] - north) ** 2 + (steps - west) ** 2
+        weight = weight * (1 - 0.98 * np.exp(-away / (2 * size**2)))
+    return weight
+
+
+def searched(
+    days: float, weight: np.ndarray, bodies: list[tuple[np.ndarray, np.ndarray]]
+) -> module.Found:
+    """Search images in which bodies have a certain number of σ, where nothing is hidden."""
+    moments = short(days)
+    visit = Visit(FIELD, moments, weight.sum(axis=(1, 2)))
+    images = EMPTY + sum(
+        strength[:, None, None] * (add(EMPTY, body, 1, visit) - EMPTY) for body, strength in bodies
+    ) * np.sqrt(weight / WEIGHT)
+    return SEARCH(light(images, weight), weight, moments, DETECTORS)
+
+
+def flickering(rng: np.random.Generator, strength: float) -> np.ndarray:
+    """Return the strength of a star with a strong colour that changes from image to image."""
+    colours = rng.lognormal(0, 1, 3)[DETECTORS - 1]
+    return strength * colours * rng.lognormal(0, 1, IMAGES)
+
+
+# Each of these passed as a candidate with up to 20 σ when one part of the check was missing.
+@pytest.mark.parametrize(
+    ("days", "strength", "seed"),
+    [(1, 6, 5), (1, 20, 38), (3, 20, 38), (3, 20, 119), (3, 6, 160), (8, 20, 287)],
+)
+def test_a_star_that_flickers_is_no_candidate(days: float, strength: float, seed: int):
+    rng = np.random.default_rng([seed, 2])
+    place = rng.uniform(-60, 60, 2)
+    weight = beside_hidden_stars(rng, place)
+    star = np.array([*place, 0, 0, 1e-9])
+
+    found = searched(days, weight, [(star, flickering(rng, strength))])
+    assert found.signal.max(initial=0) < 7
+
+
+@pytest.mark.parametrize(
+    ("days", "strength", "seed"), [(3, 20, 4), (3, 6, 16), (8, 20, 15), (24, 20, 199)]
+)
+def test_two_stars_that_flicker_are_no_candidate(days: float, strength: float, seed: int):
+    rng = np.random.default_rng([seed, 3])
+    place = rng.uniform(-60, 60, 2)
+    weight = beside_hidden_stars(rng, place)
+    angle, far = rng.uniform(0, 6.3), rng.uniform(8, 25)
+    other = place + far * np.array([np.cos(angle), np.sin(angle)])
+    stars = [
+        (np.array([*here, 0, 0, 1e-9]), flickering(rng, bright))
+        for here, bright in ((place, strength), (other, 0.4 * strength))
+    ]
+
+    assert searched(days, weight, stars).signal.max(initial=0) < 7
+
+
+@pytest.mark.parametrize(
+    ("days", "strength", "seed"), [(3, 6, 47), (3, 6, 81), (3, 6, 97), (3, 20, 49), (8, 6, 1)]
+)
+def test_a_slow_planet_beside_hidden_stars_is_a_candidate(days: float, strength: float, seed: int):
+    rng = np.random.default_rng([seed, 1])
+    place = rng.uniform(-60, 60, 2)
+    weight = beside_hidden_stars(rng, place)
+    colours = rng.lognormal(0, 0.4, 3)[DETECTORS - 1]
+    close = 1 / rng.uniform(100, 480)
+    fastest = Visit(FIELD, short(days), weight.sum(axis=(1, 2))).fastest(np.array([close]))[0]
+    planet = np.array([*place, *(rng.uniform(-0.5, 0.5, 2) * fastest), close])
+
+    found = searched(days, weight, [(planet, strength * colours)])
+    assert found.signal[0] > 7
+    assert np.hypot(*(found.bodies[0, :2] - place)) < 5
+
+
+@pytest.mark.parametrize("days", [0.8, 3])
+@pytest.mark.parametrize("seed", range(6))
+def test_a_bright_planet_with_colours_that_creeps_is_a_candidate(days: float, seed: int):
+    """Its light differs by a quarter from image to image, because each sees another colour."""
+    rng = np.random.default_rng([seed, 4])
+    slow = np.array([20.0, -30, 0, 0, 1 / 480])
+    found = searched(days, WEIGHT, [(slow, 20 * rng.lognormal(0, 0.25, IMAGES))])
+
+    assert found.signal[0] > 20
+    assert away(found, slow)[0] < 1
+
+
+def of_changing(strength: np.ndarray, body: np.ndarray = BODY) -> np.ndarray:
+    """Return noise with a body that has another brightness in each image."""
+    return EMPTY + strength[:, None, None] * (add(EMPTY, body, 1) - EMPTY)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_a_few_images_alone_are_no_candidate(monkeypatch: pytest.MonkeyPatch, seed: int):
+    """Beside a very bright star, a few images can make a signal on an orbit that fits by chance."""
+    order = np.random.default_rng([seed, 5]).permutation(IMAGES // 2)
+    # The two images of a moment see the same light.
+    images = light(of_changing(np.repeat(np.where(order < 7, 12.0, 0.0), 2)))
+
+    assert SEARCH(images, WEIGHT, VIEWS, DETECTORS).signal.max(initial=0) < 7
+    monkeypatch.setattr(module, "CHANGES", 1.0)
+    found = SEARCH(images, WEIGHT, VIEWS, DETECTORS)
+    assert found.signal[0] > 8
+    assert away(found, BODY)[0] < 5
+
+
+@pytest.mark.parametrize("image", [0, 13, 29])
+def test_a_planet_that_passes_a_star_is_a_candidate(image: int):
+    """The images there are much brighter. The search knows this only from the other images."""
+    path = VISIT.paths(BODY[None])[0]
+    there = np.linalg.norm(path - path[image], axis=1) < WIDTH
+    assert 2 <= there.sum() <= 4  # one moment, or two while the planet hardly moves
+
+    found = SEARCH(light(of_changing(np.where(there, 40.0, 5.0))), WEIGHT, VIEWS, DETECTORS)
+
+    assert found.signal[0] > 18
+    assert away(found, BODY)[0] < 2
+
+
+def test_one_place_of_a_path_may_show_something_else():
+    slow = np.array([30.0, 20, 0, 0, 1e-9])
+    path, still = VISIT.paths(np.array([BODY, slow]))
+    steady, once, twice = np.full((3, IMAGES), 9.0)
+    once[8:10] = twice[8:10] = twice[20:22] = 60
+
+    def changes(strength: np.ndarray, body: np.ndarray, *, passing: bool) -> float:
+        images = light(of_changing(strength, body))
+        ground = module.Ground(images, WEIGHT, VISIT, STEP)
+        return ground.changes(path if body is BODY else still, DETECTORS, passing=passing)
+
+    assert changes(steady, BODY, passing=False) < 1
+    assert changes(once, BODY, passing=False) > 9
+    assert changes(once, BODY, passing=True) < 1
+    assert changes(twice, BODY, passing=True) > 9
+    # What stands still is at one place all the time.
+    assert changes(once, slow, passing=True) > 9
+
+
+@pytest.mark.parametrize("wrong", [[0, 0, 1.6, 0, 0], [0, 0, 0, 3, 0], [0, 0, 0, 0, 0.004]])
+def test_a_bright_planet_found_on_a_wrong_orbit_is_a_candidate(wrong: list[float]):
+    """That orbit shows the planet in some images only. The right one is close to it."""
+    turns = np.tile([1, 1, 2, 2, 3, 3], IMAGES // 6)
+    ground = SEARCH._ground(light(add(EMPTY, BODY, 40)), WEIGHT, VIEWS, turns)
+    orbits = VISIT.orbits(module.STEP_OF_ORBITS, SEARCH.nearest, SEARCH.farthest)
+    body = BODY + wrong
+
+    maps, detectors = SEARCH._whole(ground, body)
+    assert maps.changes(maps.visit.paths(body[None])[0], detectors, passing=True) > 9
+    assert SEARCH._like_a_body(ground, body, orbits, 1)
+
+
+@pytest.mark.parametrize("wrong", [0.1, 0.2])
+def test_wrong_places_in_the_images_are_no_motion(wrong: float):
+    """The images show a very bright star a little too far in the south first, then in the north."""
+    moments = short(3)
+    visit = Visit(FIELD, moments, WEIGHT.sum(axis=(1, 2)))
+    images = np.array(
+        [
+            add(EMPTY, np.array([30.0 + shift, 20, 0, 0, 1e-9]), 300, visit)[image]
+            for image, shift in enumerate(np.sqrt(3) * wrong * np.linspace(-1, 1, IMAGES))
+        ]
+    )
+
+    assert SEARCH(light(images), WEIGHT, moments, DETECTORS).signal.max(initial=0) < 8
+
+
+def test_steady_light_is_explained_by_the_square_of_its_signal():
+    weight = np.array([[4.0, 4, 1, 1, 1, 9, 1e-9]])
+    detectors = np.array([1, 1, 2, 2, 2, 3, 3])
+    steady = weight * np.array([5, 5, 2, 2, 2, 0, 1e12])  # the last image shows nothing
+
+    assert module.explained(steady, weight, detectors, 1.0) == pytest.approx(8 * 25 + 3 * 4)
+    # No body takes light away. Only a little of it can be a brightness that changes.
+    negative = weight * np.array([5, 5, 2, 2, 2, -2, 0])
+    assert module.explained(negative, weight, detectors, 0.05) < 8 * 25 + 3 * 4 + 9 * 4 / 2
+
+
+def test_the_images_tell_how_much_light_changes():
+    """The formula is the likelihood of a brightness that is spread like a bell curve."""
+    rng = np.random.default_rng(3)
+    weight = rng.uniform(5, 20, (1, 3000))
+    detectors = np.repeat([1, 2, 3], 1000)
+    fits = {}
+    for change in (0, 0.2, 0.7):
+        bright = 10 * (1 + change * rng.normal(size=3000))
+        images = weight * bright + np.sqrt(weight) * rng.normal(size=3000)
+        fits[change] = [module.explained(images, weight, detectors, m)[0] for m in (0.05, 0.3, 1.0)]
+
+        spread = change * 10
+        likelihood = (
+            images**2 / weight
+            - (images / weight - 10) ** 2 / (1 / weight + spread**2)
+            - np.log1p(weight * spread**2)
+        ).sum()
+        assert fits[change][2] == pytest.approx(likelihood, abs=0.0002 * likelihood + 30)
+    assert fits[0][2] < fits[0][0] + 9
+    assert fits[0.2][0] + 1000 < fits[0.2][1] == fits[0.2][2]
+    assert fits[0.7][1] + 1000 < fits[0.7][2]
 
 
 @pytest.mark.parametrize("strength", [4, 8])
@@ -281,6 +566,9 @@ def test_what_stands_still_in_one_detector_is_no_candidate(
     images[DETECTORS == 2] = star[DETECTORS == 2]
     noise_alone = SEARCH(light(EMPTY), WEIGHT, VIEWS, DETECTORS).signal[0]
 
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
+    assert found.signal[0] == pytest.approx(noise_alone, abs=0.1)
+    without_the_look_at_bright_ones(monkeypatch)
     found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
     assert found.signal[0] == pytest.approx(noise_alone, abs=0.1)
     monkeypatch.setattr(module, "MORE_THAN_ONE", -np.inf)
