@@ -59,20 +59,23 @@ The **locked fields** are for final checks only, for example before a release. W
 faintpath results repeat benchmarks/results/eris.zip
 ```
 
-Measured on 27 December 2026:
+Measured on 28 December 2026 with version 0.2.0:
 
 | | Mac, ARM | Linux, Intel or AMD | Linux, ARM |
 |---|---|---|---|
 | Candidates | 1 | 1 | 1 |
-| Signal of Eris | 19.38 σ | 19.40 σ | 19.38 σ |
-| Its place, compared with the Mac | | 0.03″ away | 0.01″ away |
-| Signal that chance reaches | 6.57 σ | 6.58 σ | 6.56 σ |
-| Half of the planets found | V 20.16 ± 0.05 | V 20.16 | V 20.20 |
-| Nine of ten of the planets found | V 19.96 ± 0.06 | V 19.95 | V 19.96 |
+| Signal of Eris | 19.46 σ | 19.42 σ | 19.44 σ |
+| Its place, compared with the Mac | | 0.06″ away | 0.01″ away |
+| Signal that chance reaches | 6.59 σ | 6.61 σ | 6.61 σ |
+| Half of the planets found | V 20.162 ± 0.026 | V 20.153 | V 20.155 |
+| Nine of ten of the planets found | V 19.990 ± 0.018 | V 19.972 | V 19.979 |
+| `repeat` says | | not the same | the same |
 
-On the same computer every number is the same in every digit. Another processor rounds the last digit differently, and then a few pixels fall to the other side of a border, for example the one that decides whether a pixel is an outlier. A synthetic planet beside such a pixel needs up to 10 % more or less light, and one planet can move the limit to the next one. The weak signals behind the candidates are noise, and which of them are just strong enough for the list changes as well: 22 on the Mac, 20 and 21 on Linux.
+On the same computer every number is the same in every digit. Another processor rounds the last digit differently, and then a few pixels fall to the other side of a border, for example the one that decides whether a pixel is an outlier. A synthetic planet beside such a pixel needs up to 10 % more or less light, and one planet can move the limit to the next one. The weak signals behind the candidates are noise, and which of them are just strong enough for the list changes as well: 23 on the Mac, 23 and 22 on Linux.
 
-`repeat` calls two results the same if they have the same candidates, with signals that differ by less than 0.2 σ and places by less than 1″, if the signal that chance reaches differs by less than 0.1 σ, and if no limit differs by more than its uncertainty.
+`repeat` calls two results the same if they have the same candidates, with signals that differ by less than 0.2 σ and places by less than 1″, if the signal that chance reaches differs by less than 0.1 σ, and if no limit differs by more than its uncertainty. On Linux with Intel or AMD the last limit misses this by a little: it differs by 0.019 mag, and its uncertainty is 0.018. We did not change the rule for that.
+
+**How usual is this?** We drew 16 of the 217 searches for [known worlds](known-worlds.md) by chance and did them again. They were made on Linux with Intel or AMD, and repeated on the Mac. All 16 are the same by this rule. Signals differ by at most 0.11 σ, places by 0.25″, the signal that chance reaches by 0.04 σ, and the limits by about half of their uncertainty at most (0.02 mag for half of the planets). A body exactly at its limit can still be found on one computer and missed on another. This happened once in the 217 searches, with 2004 PF115.
 
 ## Scores
 
