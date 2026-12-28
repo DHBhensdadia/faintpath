@@ -49,20 +49,20 @@ $ faintpath find Eris
 136199 Eris: minor planet, place and motion from JPL
 
 Visit                                RA       Dec   moves      AU   D1   D2   D3   D4   D5   D6
-  1  2025-07-10 to 2025-07-25   27.3754   -0.1160   80.5″   95.54   19   19   18   19   19   19
-  2  2025-12-26 to 2026-01-16   26.3305   -0.4383    3.3′   95.40   18   18   19   18   19   18
-  3  2026-07-11 to 2026-07-22   27.5031   +0.1481   57.6″   95.49   18   18   20   18   18   20
+  1  2025-07-10 to 2025-07-25   27.3768   -0.1175   80.5″   95.54   19   19   18   19   19   19
+  2  2025-12-26 to 2026-01-16   26.3279   -0.4353    3.3′   95.40   18   18   19   18   19   18
+  3  2026-07-11 to 2026-07-22   27.5036   +0.1477   57.6″   95.49   18   18   20   18   18   20
 335 images show it.
 Its place is known to 0.037″ (3 σ).
 
 To search visit 1 there (2025-07-10 to 2025-07-25):
   Size  holds every body beyond     time
-    4′  124 AU                     2 min
-    6′  75 AU                      3 min
+    4′  122 AU                     2 min
+    6′  74 AU                      3 min
     8′  55 AU                      4 min
-   10′  44 AU                      5 min
-   12′  37 AU                      6 min
-   15′  31 AU                      9 min
+   10′  45 AU                      6 min
+   12′  38 AU                      8 min
+   15′  31 AU                     11 min
 …
 ```
 
@@ -357,13 +357,13 @@ Every search is stored. Ask for the same search again, and the result is there i
 
 ```console
 $ faintpath results
-5fe8dfef6869  01:49:24.0 -00:09:25  8′  2025-12-26 to 2026-01-20  27.35000 -0.15700
+1021353b5e18  01:49:24.0 -00:09:25  8′  2025-12-26 to 2026-01-20  27.35000 -0.15700
               no candidate, limit V 20.23
-              made on 2026-12-27, nothing has changed since
-f633890fcfce  01:49:30.1 -00:06:58  6′  2025-07-10 to 2025-07-25  136199 Eris
+              made on 2026-12-28, nothing has changed since
+ef0a953bb11c  01:49:30.4 -00:07:03  6′  2025-07-10 to 2025-07-25  136199 Eris
               1 candidate: 136199 Eris (2003 UB313), limit V 20.16
-              made on 2026-12-27, nothing has changed since
-6afe1e895cf2  01:49:24.0 -00:09:25  8′  2025-07-10 to 2025-07-25  27.35000 -0.15700
+              made on 2026-12-28, nothing has changed since
+3e2222399d8d  01:49:30.1 -00:06:58  6′  2025-07-10 to 2025-07-25  136199 Eris
               1 candidate: 136199 Eris (2003 UB313), limit V 20.16
               made on 2026-12-27, made by other software
 3 results in /Users/you/.local/share/faintpath/results
@@ -385,7 +385,7 @@ If a part has changed, the search runs again, and you are told what is different
 **Is it really true?** Send the file to a colleague, or do the search again yourself:
 
 ```bash
-faintpath results repeat f633890fcfce
+faintpath results repeat ef0a953bb11c
 ```
 
 The same images are loaded and searched again, and the candidates and the limits are compared. On the same computer every number is the same in every digit. Another kind of processor rounds the last digits differently, and then the numbers differ a little. We let Linux repeat a search from a Mac: Eris was found with 19.40 σ instead of 19.38 σ, at the same place within 0.03″, and every limit differed by less than its uncertainty ([all numbers](benchmarks/README.md#the-same-result-on-other-computers)).
