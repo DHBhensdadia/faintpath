@@ -117,21 +117,22 @@ What the scores say:
 
 ### Locked fields
 
-Nobody looked at these six fields while the software was made. They were used for the first time for version 0.1.0, with its final code, on 26 and 27 December 2026. `faintpath bench show benchmarks/results/locked-fixed-sky.json` prints the complete table.
+Nobody looked at these six fields while the software was made. They were used twice: for version 0.1.0 on 26 and 27 December 2026, and for version 0.2.0 on 28 December 2026, each time with the final search. The table shows version 0.2.0. `faintpath bench show benchmarks/results/locked-fixed-sky.json` prints the complete table.
 
 | Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|
-| locked-few-stars-near | 20.44 (+0.01 −0.02) | 20.47 ± 0.02 | 84 % | none |
-| locked-few-stars-far | 20.54 (+0.02 −0.03) | 20.55 (+0.02 −0.03) | 85 % | none |
-| locked-medium-stars-near | 20.35 (+0.04 −0.01) | 20.37 ± 0.02 | 82 % | none |
-| locked-medium-stars-far | 20.34 (+0.04 −0.03) | 20.30 (+0.04 −0.02) | 82 % | 1 (6.5σ, level 6.45σ) |
-| locked-many-stars-near | 18.30 (+0.02 −0.04) | 18.22 (+0.03 −0.04) | 50 % | none |
-| locked-many-stars-far | 18.90 (+0.02 −0.04) | 18.91 (+0.02 −0.05) | 59 % | none |
+| locked-few-stars-near | 20.44 (+0.02 −0.03) | 20.46 ± 0.02 | 84 % | none |
+| locked-few-stars-far | 20.54 ± 0.03 | 20.57 (+0.01 −0.04) | 85 % | none |
+| locked-medium-stars-near | 20.35 (+0.03 −0.02) | 20.36 (+0.03 −0.02) | 82 % | none |
+| locked-medium-stars-far | 20.38 (+0.02 −0.04) | 20.33 (+0.02 −0.04) | 83 % | 1 (6.5σ, level 6.37σ) |
+| locked-many-stars-near | 18.25 ± 0.03 | 18.17 ± 0.03 | 49 % | none |
+| locked-many-stars-far | 18.90 (+0.02 −0.03) | 18.91 (+0.02 −0.03) | 59 % | none |
 
 - **Quiet and medium fields are about as deep as the open ones.** The engine was not tuned to its own test fields.
 - **Bright planets are not lost here either.** Of 9,204 planets brighter than magnitude 17.5, 9,189 are found.
 - **The Milky Way can be much harder than in the open fields.** *locked-many-stars-near* is 10° from the centre of the Milky Way. There the engine needs 13 GB of memory, and loses about two magnitudes against a quiet field.
-- **One false candidate in twelve fields.** The alarm level lets one in 20 empty searches pass, so 0.6 are expected. `faintpath search` finds the same signal with 6.3σ, says that chance alone reaches this in 8 of 100 searches, and does not call it a candidate.
+- **Version 0.2.0 is as deep as version 0.1.0.** All twelve comparisons say "same", and of 15,928 planets that were clearly found, one is lost and seven are new. The largest difference is in *locked-many-stars-near*: 18.25 instead of 18.30 (change −0.05, +0.03 −0.01). The signals there are 1 % weaker, and the alarm level is 7.5σ instead of 7.2σ.
+- **One false candidate in twelve fields.** The alarm level lets one in 20 empty searches pass, so 0.6 are expected. It is the same signal as with version 0.1.0. There, `faintpath search` found it with 6.3σ, said that chance alone reaches this in 8 of 100 searches, and did not call it a candidate.
 - The first run stopped in *locked-many-stars-near*, because one image had too few usable pixels. The bench was repaired, and nothing else was changed.
 - **The limits of a search agree with the bench here too.** For half of the planets they differ by 0.02 mag at most, and for nine of ten by 0.05 mag ([table](../README.md#what-would-have-been-found)). A first comparison gave limits that were 0.07 mag too good in *locked-many-stars-far*. The script of that comparison used pixels with faint copies of bright stars, which the search and the bench leave out. It was repaired, and all twelve fields were measured again. The software was not changed.
 

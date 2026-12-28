@@ -15,7 +15,7 @@ Every search ends with a measured result:
 
 Version 0.2 is a science engine for the command line. It works at any place in the sky, finds distant worlds without any hint, and every search says which planets it would have found. A web application follows later.
 
-Outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.3 to 19.9. [These scores](benchmarks/README.md) are measured with synthetic planets in twelve fields.
+Outside of the Milky Way, one visit of the telescope is enough to find half of the planets of magnitude 20.0 to 20.5. In the Milky Way it is 18.2 to 19.9. [These scores](benchmarks/README.md) are measured with synthetic planets in twelve fields.
 
 | Command | What it does |
 |---|---|
