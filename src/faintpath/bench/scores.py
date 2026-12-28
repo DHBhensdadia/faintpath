@@ -5,6 +5,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from functools import cached_property
+from itertools import chain
 from pathlib import Path
 from typing import Any, Self
 
@@ -20,6 +21,8 @@ REPEATS = 200
 """Random selections used to find an uncertainty."""
 SMALLEST = 1e-3
 """No measured value is more certain than this."""
+CLEAR = 1.5
+"""A planet is clearly found from this multiple of the level on. Nearly every engine should keep it."""
 
 
 @dataclass(frozen=True)
@@ -295,4 +298,33 @@ def comparison_table(old: list[FieldResult], new: list[FieldResult]) -> str:
                 sign = "+" if change.value > 0 else ""
                 cells += [f"{sign}{change}", verdict(change)]
             lines.append("| " + " | ".join(cells) + " |")
+    changed = [(before[r.field], r) for r in new if r.field in before]
+    lines += [
+        "",
+        clear_changes("Clearly found before, lost now", changed),
+        clear_changes("Lost before, clearly found now", [(late, early) for early, late in changed]),
+    ]
     return "\n".join(lines)
+
+
+def clear_changes(title: str, pairs: list[tuple[FieldResult, FieldResult]]) -> str:
+    """Say how many planets the first engine of each pair finds clearly and the second one loses.
+
+    A few bright planets among thousands do not change the depth, but losing them is a mistake.
+    """
+    lost: dict[str, list[float]] = {}
+    clear = 0
+    for finds, loses in pairs:
+        for population, answers in finds.answers.items():
+            clearly = answers.signal > CLEAR * finds.level
+            gone = clearly & (loses.answers[population].signal <= loses.level)
+            clear += int(clearly.sum())
+            lost.setdefault(finds.field, []).extend(answers.signal[gone].tolist())
+    signals = sorted(chain(*lost.values()), reverse=True)
+    if not signals:
+        return f"{title}: none of {clear:,} planets."
+    where = ", ".join(f"{field} {len(own)}" for field, own in lost.items() if own)
+    strongest = ", ".join(f"{signal:.1f}" for signal in signals[:5])
+    return (
+        f"{title}: {len(signals)} of {clear:,} planets ({where}). The strongest had {strongest}σ."
+    )

@@ -277,6 +277,27 @@ def test_tables_show_what_matters():
     assert "only new" not in comparison
 
 
+def test_the_comparison_names_clearly_found_planets_that_are_lost():
+    old = invented()
+    signal = old.answers["any-orbit"].signal.copy()
+    brightest = np.unravel_index(signal.argmax(), signal.shape)
+    strongest = float(signal[brightest])
+    signal[brightest] = 0
+    weak = np.argwhere((signal > old.level) & (signal < scores.CLEAR * old.level))[0]
+    signal[tuple(weak)] = 0
+    any_orbit = replace(old.answers["any-orbit"], signal=signal)
+    new = replace(old, answers={**old.answers, "any-orbit": any_orbit})
+
+    clear = 2 * int((old.answers["any-orbit"].signal > scores.CLEAR * old.level).sum())
+    comparison = comparison_table([old], [new])
+
+    assert "| same |" in comparison
+    lost = f"1 of {clear:,} planets (a 1). The strongest had {strongest:.1f}σ."
+    assert f"Clearly found before, lost now: {lost}" in comparison
+    assert f"Lost before, clearly found now: none of {clear - 1:,} planets." in comparison
+    assert f"Lost before, clearly found now: {lost}" in comparison_table([new], [old])
+
+
 def test_command_runs_shows_and_compares(
     plan: MakePlan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ):
