@@ -1,0 +1,261 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 860 470' font-family='system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
+<title>Known bodies found by the search, against their brightness</title>
+<rect width='860' height='470' fill='#ffffff'/>
+<text x='64.0' y='28.0' font-size='16' fill='#1f2430' font-weight='600'>Known bodies found by the search, against their brightness</text>
+<path d='M64 53h24' stroke='#2a78d6' stroke-width='2.5'/>
+<text x='96.0' y='57.0' font-size='12' fill='#5b6272' >stated before, from synthetic planets</text>
+<path d='M346 45v16' stroke='#1f2430' stroke-width='1.4'/>
+<circle cx='346' cy='53' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'/>
+<text x='360.0' y='57.0' font-size='12' fill='#5b6272' >really found, about 20 visits each</text>
+<path d='M594 48v10' stroke='#1f2430' stroke-opacity='0.45'/>
+<text x='604.0' y='57.0' font-size='12' fill='#5b6272' >one visit: above found, below not found</text>
+<path d='M64 400.0H830' stroke='#e3e6ec'/>
+<text x='56.0' y='404.0' font-size='12' fill='#5b6272' text-anchor='end'>0 %</text>
+<path d='M64 324.0H830' stroke='#e3e6ec'/>
+<text x='56.0' y='328.0' font-size='12' fill='#5b6272' text-anchor='end'>25 %</text>
+<path d='M64 248.0H830' stroke='#e3e6ec'/>
+<text x='56.0' y='252.0' font-size='12' fill='#5b6272' text-anchor='end'>50 %</text>
+<path d='M64 172.0H830' stroke='#e3e6ec'/>
+<text x='56.0' y='176.0' font-size='12' fill='#5b6272' text-anchor='end'>75 %</text>
+<path d='M64 96.0H830' stroke='#e3e6ec'/>
+<text x='56.0' y='100.0' font-size='12' fill='#5b6272' text-anchor='end'>100 %</text>
+<text x='64.0' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>−1.0</text>
+<text x='173.4' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>−0.5</text>
+<text x='282.9' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>0</text>
+<text x='392.3' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>+0.5</text>
+<text x='501.7' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>+1.0</text>
+<text x='611.1' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>+1.5</text>
+<text x='720.6' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>+2.0</text>
+<text x='830.0' y='432.0' font-size='12' fill='#5b6272' text-anchor='middle'>+2.5</text>
+<path d='M282.9 96V400' stroke='#e3e6ec'/>
+<text x='447.0' y='454.0' font-size='12' fill='#5b6272' text-anchor='middle'>magnitudes brighter than the limit of the visit, where half of the planets are found</text>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120178 (2003 OP32), 2026-06-03: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>145451 Rumina, 2026-03-01: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>278361 (2007 JJ43), 2025-08-16: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>278361 (2007 JJ43), 2026-03-15: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>278361 (2007 JJ43), 2026-08-15: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>119951 (2002 KX14), 2025-08-21: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>119951 (2002 KX14), 2026-03-20: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>119951 (2002 KX14), 2026-08-25: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555632 (2014 BZ57), 2026-05-13: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2010 KZ39, 2025-08-17: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2010 KZ39, 2026-03-16: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2010 KZ39, 2026-08-17: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523736 (2014 QA442), 2025-07-09: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523736 (2014 QA442), 2025-12-28: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523736 (2014 QA442), 2026-07-09: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2025 EA16, 2025-08-23: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2025 EA16, 2026-03-25: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2025 EA16, 2026-08-25: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470308 (2007 JH43), 2025-08-14: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470308 (2007 JH43), 2026-03-08: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470308 (2007 JH43), 2026-08-09: not found</title></path>
+<path d='M64.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>556068 (2014 JR80), 2025-04-25: not found</title></path>
+<path d='M78.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523671 (2013 FZ27), 2026-05-15: not found</title></path>
+<path d='M78.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2016 NY210, 2025-04-24: not found</title></path>
+<path d='M83.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>543354 (2014 AN55), 2025-04-25: not found</title></path>
+<path d='M84.1 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>556068 (2014 JR80), 2026-04-27: not found</title></path>
+<path d='M87.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>307261 Mani, 2026-05-03: not found</title></path>
+<path d='M93.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120178 (2003 OP32), 2025-11-19: not found</title></path>
+<path d='M94.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>678191 (2017 OF69), 2026-10-09: not found</title></path>
+<path d='M98.2 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523671 (2013 FZ27), 2025-12-06: not found</title></path>
+<path d='M114.2 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523777 (2014 YF50), 2026-05-14: not found</title></path>
+<path d='M115.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>145453 (2005 RR43), 2025-09-01: not found</title></path>
+<path d='M117.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555915 (2014 GX53), 2026-02-12: not found</title></path>
+<path d='M118.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>678191 (2017 OF69), 2026-04-26: not found</title></path>
+<path d='M119.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>315530 (2008 AP129), 2025-04-26: not found</title></path>
+<path d='M120.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>24835 (1995 SM55), 2025-08-21: not found</title></path>
+<path d='M121.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555632 (2014 BZ57), 2025-05-17: not found</title></path>
+<path d='M122.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523653 (2011 OA60), 2026-05-03: not found</title></path>
+<path d='M126.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>556068 (2014 JR80), 2026-10-05: found</title></path>
+<path d='M129.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120347 Salacia, 2025-12-03: not found</title></path>
+<path d='M134.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>455502 (2003 UZ413), 2026-01-25: not found</title></path>
+<path d='M139.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120132 (2003 FY128), 2025-06-29: not found</title></path>
+<path d='M142.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>145453 (2005 RR43), 2026-09-08: not found</title></path>
+<path d='M145.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>315530 (2008 AP129), 2025-11-16: not found</title></path>
+<path d='M146.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>315530 (2008 AP129), 2026-04-28: not found</title></path>
+<path d='M148.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>455502 (2003 UZ413), 2025-08-19: not found</title></path>
+<path d='M148.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555632 (2014 BZ57), 2025-11-24: not found</title></path>
+<path d='M150.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120132 (2003 FY128), 2026-01-23: not found</title></path>
+<path d='M151.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>24835 (1995 SM55), 2026-08-24: not found</title></path>
+<path d='M152.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>308193 (2005 CB79), 2026-05-06: not found</title></path>
+<path d='M155.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>308193 (2005 CB79), 2025-05-20: not found</title></path>
+<path d='M158.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>678191 (2017 OF69), 2025-04-25: not found</title></path>
+<path d='M160.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470599 (2008 OG19), 2025-05-09: not found</title></path>
+<path d='M160.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>455502 (2003 UZ413), 2026-08-19: not found</title></path>
+<path d='M162.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>308193 (2005 CB79), 2025-11-28: found</title></path>
+<path d='M162.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>307261 Mani, 2025-09-08: not found</title></path>
+<path d='M163.1 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470599 (2008 OG19), 2026-05-12: not found</title></path>
+<path d='M164.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>307261 Mani, 2026-09-08: not found</title></path>
+<path d='M165.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>543354 (2014 AN55), 2025-11-19: not found</title></path>
+<path d='M168.5 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>543354 (2014 AN55), 2026-05-03: not found</title></path>
+<path d='M170.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2025 LK15, 2026-09-09: not found</title></path>
+<path d='M174.1 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120178 (2003 OP32), 2025-06-02: not found</title></path>
+<path d='M176.2 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>24835 (1995 SM55), 2026-02-05: not found</title></path>
+<path d='M178.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>145451 Rumina, 2026-09-13: not found</title></path>
+<path d='M179.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523653 (2011 OA60), 2025-04-26: not found</title></path>
+<path d='M180.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523671 (2013 FZ27), 2025-05-02: not found</title></path>
+<path d='M183.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55638 (2002 VE95), 2025-10-03: found</title></path>
+<path d='M184.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>307261 Mani, 2026-04-04: not found</title></path>
+<path d='M185.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>145451 Rumina, 2025-09-11: not found</title></path>
+<path d='M188.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555632 (2014 BZ57), 2025-04-25: not found</title></path>
+<path d='M190.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2016 NY210, 2026-04-26: not found</title></path>
+<path d='M192.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>19521 Chaos, 2025-09-21: found</title></path>
+<path d='M194.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523655 (2011 VJ24), 2026-04-11: not found</title></path>
+<path d='M194.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523777 (2014 YF50), 2025-12-02: not found</title></path>
+<path d='M195.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>444745 (2007 JF43), 2026-03-05: not found</title></path>
+<path d='M197.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523777 (2014 YF50), 2025-05-09: not found</title></path>
+<path d='M200.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>556068 (2014 JR80), 2025-10-04: not found</title></path>
+<path d='M200.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555915 (2014 GX53), 2026-07-13: not found</title></path>
+<path d='M205.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>444030 (2004 NT33), 2025-05-31: not found</title></path>
+<path d='M207.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>19521 Chaos, 2026-09-22: not found</title></path>
+<path d='M208.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470316 (2007 OC10), 2026-05-29: not found</title></path>
+<path d='M209.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>145453 (2005 RR43), 2026-02-22: not found</title></path>
+<path d='M209.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>40314 (1999 KR16), 2026-02-27: not found</title></path>
+<path d='M212.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120132 (2003 FY128), 2026-06-27: not found</title></path>
+<path d='M212.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>501546 (2014 JJ80), 2025-05-26: found</title></path>
+<path d='M217.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>678191 (2017 OF69), 2025-10-07: not found</title></path>
+<path d='M217.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120347 Salacia, 2026-06-24: not found</title></path>
+<path d='M218.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470316 (2007 OC10), 2025-11-05: not found</title></path>
+<path d='M218.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2025 LK15, 2025-09-11: not found</title></path>
+<path d='M219.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>40314 (1999 KR16), 2025-07-28: found</title></path>
+<path d='M219.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>20000 Varuna, 2026-03-25: found</title></path>
+<path d='M220.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2016 NY210, 2025-09-28: not found</title></path>
+<path d='M222.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>19521 Chaos, 2026-03-10: not found</title></path>
+<path d='M223.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>612533 (2002 XV93), 2026-03-19: not found</title></path>
+<path d='M224.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>880665 (2014 WP509), 2026-10-12: found</title></path>
+<path d='M224.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>444745 (2007 JF43), 2025-08-01: found</title></path>
+<path d='M225.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470316 (2007 OC10), 2025-05-29: not found</title></path>
+<path d='M226.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>555915 (2014 GX53), 2025-07-12: not found</title></path>
+<path d='M233.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>120347 Salacia, 2025-06-23: not found</title></path>
+<path d='M234.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>612533 (2002 XV93), 2026-10-05: not found</title></path>
+<path d='M237.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>175113 (2004 PF115), 2025-06-02: not found</title></path>
+<path d='M237.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523653 (2011 OA60), 2026-10-11: not found</title></path>
+<path d='M238.1 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>444030 (2004 NT33), 2025-11-04: not found</title></path>
+<path d='M239.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>119979 (2002 WC19), 2026-09-26: found</title></path>
+<path d='M243.4 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>308193 (2005 CB79), 2025-04-25: not found</title></path>
+<path d='M244.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>668381 (2011 WJ157), 2026-03-22: found</title></path>
+<path d='M244.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>880665 (2014 WP509), 2026-03-24: found</title></path>
+<path d='M247.9 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2016 NY210, 2026-09-30: not found</title></path>
+<path d='M248.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2025 LK15, 2026-04-12: not found</title></path>
+<path d='M249.1 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>444745 (2007 JF43), 2026-08-05: not found</title></path>
+<path d='M251.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>668381 (2011 WJ157), 2026-10-10: found</title></path>
+<path d='M253.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>523653 (2011 OA60), 2025-10-12: found</title></path>
+<path d='M254.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>175113 (2004 PF115), 2026-06-03: found</title></path>
+<path d='M255.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>119979 (2002 WC19), 2025-09-27: found</title></path>
+<path d='M256.5 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>444030 (2004 NT33), 2026-05-31: not found</title></path>
+<path d='M259.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55565 Aya, 2026-05-12: found</title></path>
+<path d='M259.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>208996 Achlys, 2026-04-15: found</title></path>
+<path d='M262.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>880665 (2014 WP509), 2025-10-05: not found</title></path>
+<path d='M269.2 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>612533 (2002 XV93), 2025-09-30: not found</title></path>
+<path d='M270.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>501546 (2014 JJ80), 2026-05-26: not found</title></path>
+<path d='M271.2 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>523655 (2011 VJ24), 2025-10-26: not found</title></path>
+<path d='M272.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>175113 (2004 PF115), 2025-11-21: not found</title></path>
+<path d='M276.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55636 (2002 TX300), 2026-07-28: found</title></path>
+<path d='M279.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>28978 Ixion, 2025-08-27: found</title></path>
+<path d='M280.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>312645 (2010 EP65), 2026-01-26: found</title></path>
+<path d='M280.8 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>501546 (2014 JJ80), 2025-11-12: not found</title></path>
+<path d='M281.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>119979 (2002 WC19), 2026-02-24: found</title></path>
+<path d='M286.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>144897 (2004 UX10), 2026-08-12: found</title></path>
+<path d='M286.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>470599 (2008 OG19), 2025-10-23: not found</title></path>
+<path d='M286.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>144897 (2004 UX10), 2025-08-08: found</title></path>
+<path d='M288.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2014 YA50, 2025-12-24: not found</title></path>
+<path d='M288.5 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>84522 (2002 TC302), 2026-01-24: not found</title></path>
+<path d='M288.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>40314 (1999 KR16), 2026-07-31: not found</title></path>
+<path d='M292.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90377 Sedna, 2025-08-18: found</title></path>
+<path d='M292.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>2014 YA50, 2025-05-22: found</title></path>
+<path d='M294.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55636 (2002 TX300), 2026-01-02: found</title></path>
+<path d='M296.3 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>208996 Achlys, 2025-10-29: not found</title></path>
+<path d='M296.7 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>55565 Aya, 2025-05-19: not found</title></path>
+<path d='M298.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>20000 Varuna, 2025-10-26: found</title></path>
+<path d='M302.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>445473 (2010 VZ98), 2026-08-26: found</title></path>
+<path d='M302.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>312645 (2010 EP65), 2026-06-21: found</title></path>
+<path d='M307.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>202421 (2005 UQ513), 2025-12-25: found</title></path>
+<path d='M308.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>2014 YA50, 2026-05-23: found</title></path>
+<path d='M309.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90377 Sedna, 2026-01-25: found</title></path>
+<path d='M312.2 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>668381 (2011 WJ157), 2025-10-07: not found</title></path>
+<path d='M313.0 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>90377 Sedna, 2026-08-15: not found</title></path>
+<path d='M317.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90568 Goibniu, 2026-02-18: found</title></path>
+<path d='M317.6 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>174567 Varda, 2026-03-12: not found</title></path>
+<path d='M318.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>84522 (2002 TC302), 2026-08-10: found</title></path>
+<path d='M318.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>2026 ED138, 2025-08-23: found</title></path>
+<path d='M327.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>445473 (2010 VZ98), 2025-08-22: found</title></path>
+<path d='M328.5 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>55636 (2002 TX300), 2025-07-27: not found</title></path>
+<path d='M337.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>312645 (2010 EP65), 2025-06-25: found</title></path>
+<path d='M338.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55638 (2002 VE95), 2026-10-07: found</title></path>
+<path d='M341.5 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>144897 (2004 UX10), 2026-01-25: found</title></path>
+<path d='M344.1 404v10' stroke='#1f2430' stroke-opacity='0.45'><title>2026 ED138, 2026-08-20: not found</title></path>
+<path d='M345.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>174567 Varda, 2026-08-17: found</title></path>
+<path d='M347.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90568 Goibniu, 2026-07-26: found</title></path>
+<path d='M350.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>2026 ED138, 2026-03-20: found</title></path>
+<path d='M353.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>84922 (2003 VS2), 2025-09-21: found</title></path>
+<path d='M359.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>84922 (2003 VS2), 2026-09-19: found</title></path>
+<path d='M362.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55638 (2002 VE95), 2026-03-22: found</title></path>
+<path d='M363.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>28978 Ixion, 2026-08-31: found</title></path>
+<path d='M366.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>120348 (2004 TY364), 2026-08-10: found</title></path>
+<path d='M368.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>120348 (2004 TY364), 2026-01-26: found</title></path>
+<path d='M371.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>471143 Dziewanna, 2026-02-12: found</title></path>
+<path d='M375.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>84522 (2002 TC302), 2025-08-09: found</title></path>
+<path d='M377.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>445473 (2010 VZ98), 2026-01-25: found</title></path>
+<path d='M377.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>202421 (2005 UQ513), 2025-07-16: found</title></path>
+<path d='M378.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90482 Orcus, 2026-05-17: found</title></path>
+<path d='M379.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>120348 (2004 TY364), 2025-08-06: found</title></path>
+<path d='M384.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>174567 Varda, 2025-08-14: found</title></path>
+<path d='M385.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>28978 Ixion, 2026-03-26: found</title></path>
+<path d='M388.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>50000 Quaoar, 2026-05-09: found</title></path>
+<path d='M392.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55637 Uni, 2025-08-08: found</title></path>
+<path d='M393.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>20000 Varuna, 2026-04-16: found</title></path>
+<path d='M394.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>84922 (2003 VS2), 2026-03-07: found</title></path>
+<path d='M395.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55637 Uni, 2026-08-12: found</title></path>
+<path d='M398.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>202421 (2005 UQ513), 2026-07-16: found</title></path>
+<path d='M399.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55637 Uni, 2026-01-25: found</title></path>
+<path d='M406.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55565 Aya, 2025-11-24: found</title></path>
+<path d='M411.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>145452 Ritona, 2025-06-09: found</title></path>
+<path d='M413.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>47171 Lempo, 2026-08-16: found</title></path>
+<path d='M415.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>145452 Ritona, 2026-06-11: found</title></path>
+<path d='M416.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90568 Goibniu, 2025-07-20: found</title></path>
+<path d='M417.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>55565 Aya, 2025-04-25: found</title></path>
+<path d='M417.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>145452 Ritona, 2025-11-26: found</title></path>
+<path d='M421.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>50000 Quaoar, 2025-08-31: found</title></path>
+<path d='M422.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>482824 (2013 XC26), 2026-04-12: found</title></path>
+<path d='M446.5 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>47171 Lempo, 2026-01-25: found</title></path>
+<path d='M447.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>229762 G!kun||&#x27;homdima, 2025-09-07: found</title></path>
+<path d='M450.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>229762 G!kun||&#x27;homdima, 2026-02-23: found</title></path>
+<path d='M452.6 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>229762 G!kun||&#x27;homdima, 2026-09-10: found</title></path>
+<path d='M453.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>47171 Lempo, 2025-08-12: found</title></path>
+<path d='M455.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>482824 (2013 XC26), 2025-10-29: found</title></path>
+<path d='M459.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>50000 Quaoar, 2026-03-30: found</title></path>
+<path d='M465.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90482 Orcus, 2025-05-19: found</title></path>
+<path d='M467.9 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>230965 (2004 XA192), 2026-10-18: found</title></path>
+<path d='M468.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>50000 Quaoar, 2026-08-31: found</title></path>
+<path d='M470.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>471143 Dziewanna, 2026-07-18: found</title></path>
+<path d='M477.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>230965 (2004 XA192), 2026-04-02: found</title></path>
+<path d='M478.4 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>471143 Dziewanna, 2025-07-20: found</title></path>
+<path d='M481.1 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>230965 (2004 XA192), 2025-10-16: found</title></path>
+<path d='M508.7 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90482 Orcus, 2025-12-02: found</title></path>
+<path d='M538.2 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>90482 Orcus, 2025-04-24: found</title></path>
+<path d='M561.3 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136199 Eris, 2025-12-26: found</title></path>
+<path d='M562.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136199 Eris, 2025-07-10: found</title></path>
+<path d='M571.8 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136199 Eris, 2026-07-11: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>Pluto, 2025-09-25: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>Pluto, 2026-04-25: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>Pluto, 2026-09-29: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136472 Makemake, 2025-05-30: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136472 Makemake, 2025-12-28: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136472 Makemake, 2026-05-30: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136108 Haumea, 2025-06-20: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136108 Haumea, 2026-01-16: found</title></path>
+<path d='M830.0 82v10' stroke='#1f2430' stroke-opacity='0.45'><title>136108 Haumea, 2026-06-21: found</title></path>
+<polyline points='64.0,399.8 101.6,397.8 154.2,389.0 189.1,375.7 219.9,357.2 251.2,308.5 287.0,228.6 326.9,163.2 379.6,119.1 433.7,105.9 662.6,96.0' fill='none' stroke='#2a78d6' stroke-width='2.5' stroke-linejoin='round'/>
+<path d='M64.0 399.7V385.5' stroke='#1f2430' stroke-width='1.4'/><circle cx='64.0' cy='400.0' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>0 of 20</title></circle>
+<path d='M101.6 393.6V362.7' stroke='#1f2430' stroke-width='1.4'/><circle cx='101.6' cy='384.8' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>1 of 20</title></circle>
+<path d='M154.2 393.6V362.7' stroke='#1f2430' stroke-width='1.4'/><circle cx='154.2' cy='384.8' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>1 of 20</title></circle>
+<path d='M189.1 384.1V343.3' stroke='#1f2430' stroke-width='1.4'/><circle cx='189.1' cy='369.6' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>2 of 20</title></circle>
+<path d='M219.9 349.1V291.6' stroke='#1f2430' stroke-width='1.4'/><circle cx='219.9' cy='324.0' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>5 of 20</title></circle>
+<path d='M251.2 295.3V229.6' stroke='#1f2430' stroke-width='1.4'/><circle cx='251.2' cy='263.2' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>9 of 20</title></circle>
+<path d='M287.0 266.4V200.7' stroke='#1f2430' stroke-width='1.4'/><circle cx='287.0' cy='232.8' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>11 of 20</title></circle>
+<path d='M326.9 204.4V146.9' stroke='#1f2430' stroke-width='1.4'/><circle cx='326.9' cy='172.0' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>15 of 20</title></circle>
+<path d='M379.6 111.2V96.3' stroke='#1f2430' stroke-width='1.4'/><circle cx='379.6' cy='96.0' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>19 of 19</title></circle>
+<path d='M433.7 111.2V96.3' stroke='#1f2430' stroke-width='1.4'/><circle cx='433.7' cy='96.0' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>19 of 19</title></circle>
+<path d='M662.6 111.2V96.3' stroke='#1f2430' stroke-width='1.4'/><circle cx='662.6' cy='96.0' r='5' fill='#1f2430' stroke='#ffffff' stroke-width='2'><title>19 of 19</title></circle>
+</svg>

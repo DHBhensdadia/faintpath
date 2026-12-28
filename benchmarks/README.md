@@ -2,6 +2,8 @@
 
 How faint a planet does a search engine of faintpath find? These benchmarks answer with measured numbers, always on the same images and the same synthetic planets, so that every change of an engine can be judged.
 
+Synthetic planets are made by us, so they could share a mistake with the search. Therefore the software is also tested with [every known distant body that is bright enough](known-worlds.md).
+
 ## Method
 
 Each test field is a square of 10.35′ with all SPHEREx images of bands 1 to 3 that show it. For one visit of the telescope the bench
@@ -18,6 +20,16 @@ The synthetic planets are at 80 to 500 AU, have the colour of the Sun, and move 
 - **near-circular orbit**: the speed of a circular orbit, in a direction within 30° of the ecliptic. This is easier.
 
 The uncertainty is the 68 % range from 200 random selections of the planets and of the empty searches. In 600 simulated benches with a known answer, this range contained the true depth in 66 to 70 % of the cases. The depth at which 80 % are found is less reliable: 57 to 68 %, and up to 0.04 mag too deep beside a very bright star.
+
+## Known worlds
+
+`faintpath bench worlds` searches for real bodies as if nobody knew them, and compares the number found with the number that the limits promise. [The table](known-worlds.md) shows every search with version 0.2.0, also the misses. A [job on GitHub](../.github/workflows/worlds.yml) looks every week for new images and new bodies, and keeps the newest table and every single result in the release [known-worlds](https://github.com/DHBhensdadia/faintpath/releases/tag/known-worlds).
+
+```bash
+faintpath bench worlds plan worlds                  # which bodies, which visits
+faintpath bench worlds run worlds                   # hours, or use --part 1/10
+faintpath bench worlds show worlds --out table
+```
 
 ## Run it
 
@@ -68,16 +80,16 @@ V magnitudes, bigger is better, with 2,000 planets for each population and field
 
 ### Fixed-sky engine
 
-This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 26 December 2026.
+This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 28 December 2026.
 
 | Field | Half found, any orbit | Better than the baseline by | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|---|
-| few-stars-near | 20.23 (+0.02 −0.04) | 0.81 (+0.02 −0.06) | 20.22 (+0.02 −0.04) | 81 % | none |
-| few-stars-far | 20.51 (+0.04 −0.02) | 1.17 ± 0.06 | 20.55 (+0.03 −0.02) | 85 % | none |
-| medium-stars-near | 19.96 ± 0.02 | 1.83 (+0.05 −0.07) | 19.92 ± 0.02 | 75 % | none |
-| medium-stars-far | 20.43 (+0.02 −0.03) | 1.12 (+0.05 −0.06) | 20.43 ± 0.02 | 83 % | none |
-| many-stars-near | 19.87 (+0.03 −0.02) | 1.24 (+0.04 −0.03) | 19.85 ± 0.02 | 74 % | none |
-| many-stars-far | 19.53 (+0.02 −0.03) | the baseline never finds half | 19.52 ± 0.03 | 69 % | none |
+| few-stars-near | 20.22 (+0.02 −0.03) | 0.80 (+0.02 −0.05) | 20.22 (+0.02 −0.04) | 80 % | none |
+| few-stars-far | 20.52 (+0.04 −0.03) | 1.17 (+0.05 −0.06) | 20.53 (+0.05 −0.02) | 85 % | none |
+| medium-stars-near | 19.98 ± 0.02 | 1.85 (+0.04 −0.08) | 19.93 (+0.02 −0.03) | 76 % | none |
+| medium-stars-far | 20.43 (+0.02 −0.03) | 1.11 (+0.04 −0.06) | 20.44 ± 0.02 | 83 % | none |
+| many-stars-near | 19.88 (+0.02 −0.03) | 1.25 ± 0.04 | 19.87 ± 0.02 | 74 % | none |
+| many-stars-far | 19.53 ± 0.03 | the baseline never finds half | 19.53 (+0.04 −0.03) | 69 % | none |
 
 The dwarf planet Eris is found with 18.8σ, 0.3″ from its true place.
 
