@@ -600,18 +600,22 @@ class OrbitSearch:
         """
         place = ground(MOST)[0].fixed(body)
         maps, detectors = self._whole(ground, body)
-        allowed = (MOVES * noise) ** 2
-        if place is None:
-            path = maps.visit.paths(body[None])[0]
-            return maps.changes(path, detectors, passing=True) < allowed
+
+        def steady(path: Table) -> bool:
+            proof = maps.changes(path, detectors, passing=place is None)
+            return proof < (MOVES * noise) ** 2
+
+        paths = maps.visit.paths(body[None])
+        if place is None and steady(paths[0]):
+            return True
         # With the usual limit, a bright body can be found on a wrong orbit. So every orbit nearby has
         # to be tried again.
         tops = self._tops(maps.with_own_light(detectors), body, orbits)
-        paths = maps.visit.paths(np.vstack([body, tops]))
+        paths = np.concatenate([paths, maps.visit.paths(tops)])
         fits = maps.explained(paths, detectors, CHANGES)
         path = paths[np.argmax(fits)]
-        if maps.changes(path, detectors, passing=False) > allowed:
-            return False
+        if place is None or not steady(path):
+            return steady(path)
         light = maps._along(path[None])[1][0].clip(0)
         middle = light @ path / max(light.sum(), 1e-30)
         star = max(maps.explained_by_star(start, detectors) for start in (place, middle))

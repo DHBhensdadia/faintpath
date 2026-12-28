@@ -494,6 +494,19 @@ def test_one_place_of_a_path_may_show_something_else():
     assert changes(once, slow, passing=True) > 9
 
 
+@pytest.mark.parametrize("wrong", [[0, 0, 1.6, 0, 0], [0, 0, 0, 3, 0], [0, 0, 0, 0, 0.004]])
+def test_a_bright_planet_found_on_a_wrong_orbit_is_a_candidate(wrong: list[float]):
+    """That orbit shows the planet in some images only. The right one is close to it."""
+    turns = np.tile([1, 1, 2, 2, 3, 3], IMAGES // 6)
+    ground = SEARCH._ground(light(add(EMPTY, BODY, 40)), WEIGHT, VIEWS, turns)
+    orbits = VISIT.orbits(module.STEP_OF_ORBITS, SEARCH.nearest, SEARCH.farthest)
+    body = BODY + wrong
+
+    maps, detectors = SEARCH._whole(ground, body)
+    assert maps.changes(maps.visit.paths(body[None])[0], detectors, passing=True) > 9
+    assert SEARCH._like_a_body(ground, body, orbits, 1)
+
+
 @pytest.mark.parametrize("wrong", [0.1, 0.2])
 def test_wrong_places_in_the_images_are_no_motion(wrong: float):
     """The images show a very bright star a little too far in the south first, then in the north."""
