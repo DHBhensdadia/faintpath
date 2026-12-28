@@ -211,6 +211,11 @@ def usual_range(chances: Table) -> tuple[int, int]:
     return int(low), int(high)
 
 
+def in_a_table(name: str) -> str:
+    """Return a name for a cell of a table. The stroke in G!kun||'homdima would end the cell."""
+    return name.replace("|", r"\|")
+
+
 @dataclass(frozen=True)
 class Report:
     """The whole examination."""
@@ -304,7 +309,7 @@ class Report:
         for row in self.rows:
             one, chance = row.truth.appearance, row.result.outcome.chance
             lines += [
-                f"| {one.name} | {one.day} | {own.ra:.4f}, {own.dec:+.4f} | {own.signal:.1f} σ | "
+                f"| {in_a_table(one.name)} | {one.day} | {own.ra:.4f}, {own.dec:+.4f} | {own.signal:.1f} σ | "
                 f"{share(chance(own.signal))} | {own.distance:.0f} AU | "
                 f"{row.from_centre:.0f}° |"
                 for own in row.others
@@ -364,7 +369,7 @@ class Report:
         for row in self.rows:
             one, own = row.truth.appearance, row.candidate
             cells = [
-                one.name,
+                in_a_table(one.name),
                 one.day,
                 f"{one.distance:.1f} AU",
                 f"{one.magnitude:.1f}",
