@@ -290,7 +290,7 @@ def test_noise_alone_gives_no_strong_signal():
 
 def without_the_look_at_bright_ones(monkeypatch: pytest.MonkeyPatch) -> None:
     """Leave out the second check for motion, to see what the first one does alone."""
-    monkeypatch.setattr(OrbitSearch, "_moving", lambda *these: np.ones(len(these[2]), bool))
+    monkeypatch.setattr(OrbitSearch, "_like_bodies", lambda *these: np.ones(len(these[2]), bool))
 
 
 def test_what_stands_still_is_no_candidate(monkeypatch: pytest.MonkeyPatch):
@@ -384,7 +384,8 @@ def flickering(rng: np.random.Generator, strength: float) -> np.ndarray:
 
 # Each of these passed as a candidate with up to 20 σ when one part of the check was missing.
 @pytest.mark.parametrize(
-    ("days", "strength", "seed"), [(3, 20, 38), (3, 20, 119), (3, 6, 160), (8, 20, 287)]
+    ("days", "strength", "seed"),
+    [(1, 6, 5), (1, 20, 38), (3, 20, 38), (3, 20, 119), (3, 6, 160), (8, 20, 287)],
 )
 def test_a_star_that_flickers_is_no_candidate(days: float, strength: float, seed: int):
     rng = np.random.default_rng([seed, 2])
@@ -430,19 +431,79 @@ def test_a_slow_planet_beside_hidden_stars_is_a_candidate(days: float, strength:
     assert np.hypot(*(found.bodies[0, :2] - place)) < 5
 
 
-def test_the_scatter_counts_what_one_brightness_in_each_detector_does_not_explain():
-    weight = np.array([4.0, 4, 1, 1, 1, 9, 1e-9])
-    detectors = np.array([1, 1, 2, 2, 2, 3, 3])
-    light = weight * np.array([5, 5, 2, 2, 2, -1, 1e12])
+@pytest.mark.parametrize("seed", range(6))
+def test_a_bright_planet_with_colours_that_creeps_is_a_candidate(seed: int):
+    """Its light differs by a quarter from image to image, because each sees another colour."""
+    rng = np.random.default_rng([seed, 4])
+    slow = np.array([20.0, -30, 0, 0, 1 / 480])
+    found = searched(3, WEIGHT, [(slow, 20 * rng.lognormal(0, 0.25, IMAGES))])
 
-    assert module.scatter(light, weight, detectors) == 0
-    different = light + np.array([2, -2, 0, 3, -3, 0, 0])
-    # (1 + 1 + 9 + 9) σ², and an orbit explains more than these few images can tell.
-    assert module.scatter(different, weight, detectors) == pytest.approx(np.sqrt(20))
-    many = np.random.default_rng(1).normal(size=3000)
-    assert module.scatter(many, np.ones(3000), np.repeat([1, 2, 3], 1000)) == pytest.approx(
-        1, abs=0.05
+    assert found.signal[0] > 20
+    assert away(found, slow)[0] < 1
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_light_of_a_body_does_not_flicker(monkeypatch: pytest.MonkeyPatch, seed: int):
+    """Beside a very bright star, a few images can make a signal on an orbit that fits by chance."""
+    rng = np.random.default_rng([seed, 5])
+    # The two images of a moment see the same light.
+    strength = 5 * np.repeat(rng.lognormal(0, 1, IMAGES // 2), 2)
+    images = EMPTY + strength[:, None, None] * (add(EMPTY, BODY, 1) - EMPTY)
+
+    assert SEARCH(light(images), WEIGHT, VIEWS, DETECTORS).signal.max(initial=0) < 8
+    monkeypatch.setattr(module, "CHANGES", 1.0)
+    found = SEARCH(light(images), WEIGHT, VIEWS, DETECTORS)
+    assert found.signal[0] > 14
+    assert away(found, BODY)[0] < 1
+
+
+@pytest.mark.parametrize("wrong", [0.1, 0.2])
+def test_wrong_places_in_the_images_are_no_motion(wrong: float):
+    """The images show a very bright star a little too far in the south first, then in the north."""
+    moments = short(3)
+    visit = Visit(FIELD, moments, WEIGHT.sum(axis=(1, 2)))
+    images = np.array(
+        [
+            add(EMPTY, np.array([30.0 + shift, 20, 0, 0, 1e-9]), 300, visit)[image]
+            for image, shift in enumerate(np.sqrt(3) * wrong * np.linspace(-1, 1, IMAGES))
+        ]
     )
+
+    assert SEARCH(light(images), WEIGHT, moments, DETECTORS).signal.max(initial=0) < 8
+
+
+def test_steady_light_is_explained_by_the_square_of_its_signal():
+    weight = np.array([[4.0, 4, 1, 1, 1, 9, 1e-9]])
+    detectors = np.array([1, 1, 2, 2, 2, 3, 3])
+    steady = weight * np.array([5, 5, 2, 2, 2, 0, 1e12])  # the last image shows nothing
+
+    assert module.explained(steady, weight, detectors, 1.0) == pytest.approx(8 * 25 + 3 * 4)
+    # No body takes light away. Only a little of it can be a brightness that changes.
+    negative = weight * np.array([5, 5, 2, 2, 2, -2, 0])
+    assert module.explained(negative, weight, detectors, 0.05) < 8 * 25 + 3 * 4 + 9 * 4 / 2
+
+
+def test_the_images_tell_how_much_light_changes():
+    """The formula is the likelihood of a brightness that is spread like a bell curve."""
+    rng = np.random.default_rng(3)
+    weight = rng.uniform(5, 20, (1, 3000))
+    detectors = np.repeat([1, 2, 3], 1000)
+    fits = {}
+    for change in (0, 0.2, 0.7):
+        bright = 10 * (1 + change * rng.normal(size=3000))
+        images = weight * bright + np.sqrt(weight) * rng.normal(size=3000)
+        fits[change] = [module.explained(images, weight, detectors, m)[0] for m in (0.05, 0.3, 1.0)]
+
+        spread = change * 10
+        likelihood = (
+            images**2 / weight
+            - (images / weight - 10) ** 2 / (1 / weight + spread**2)
+            - np.log1p(weight * spread**2)
+        ).sum()
+        assert fits[change][2] == pytest.approx(likelihood, abs=0.0002 * likelihood + 30)
+    assert fits[0][2] < fits[0][0] + 9
+    assert fits[0.2][0] + 1000 < fits[0.2][1] == fits[0.2][2]
+    assert fits[0.7][1] + 1000 < fits[0.7][2]
 
 
 @pytest.mark.parametrize("strength", [4, 8])
