@@ -31,6 +31,8 @@ There are two engines, `baseline` and `fixed-sky`. All six fields take about 10 
 
 `--quick` gives a first impression with fewer planets. Two engines are compared on identical planets, so a change of a few hundredths of a magnitude is visible. A change counts as *better* or *worse* if it exceeds twice its uncertainty. A verdict can still be wrong by chance, so a single *better* among twelve comparisons proves little. Look at all fields together.
 
+Look also at the two lines below the table. They count the planets that one engine finds clearly (1.5 times the alarm level) and the other one loses. A few bright planets among thousands do not change the depth, but losing them is a mistake.
+
 ## Fields
 
 There are six kinds of sky: few, medium or many stars, near the ecliptic or far from it. Each kind has one open and one locked field. Three open fields were known before: the place of the dwarf planet Eris, a very bright star, and a part of the Milky Way. The other nine were drawn by chance, and [`choose_fields.py`](choose_fields.py) shows how. The definition of each field lists its images with a fingerprint of their pixels. If NASA changes an image, `fetch` reports it instead of silently producing other scores.
