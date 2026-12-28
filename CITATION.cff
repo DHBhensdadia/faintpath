@@ -4,7 +4,7 @@ title: faintpath
 abstract: Search NASA SPHEREx images for faint, distant and moving objects, with detection limits measured by recovering synthetic planets.
 type: software
 version: 0.2.0
-date-released: 2026-12-27
+date-released: 2026-12-28
 authors:
   - given-names: Devansh
     family-names: Bhensdadia

@@ -2,6 +2,8 @@
 
 How faint a planet does a search engine of faintpath find? These benchmarks answer with measured numbers, always on the same images and the same synthetic planets, so that every change of an engine can be judged.
 
+Synthetic planets are made by us, so they could share a mistake with the search. Therefore the software is also tested with [every known distant body that is bright enough](known-worlds.md).
+
 ## Method
 
 Each test field is a square of 10.35′ with all SPHEREx images of bands 1 to 3 that show it. For one visit of the telescope the bench
@@ -18,6 +20,16 @@ The synthetic planets are at 80 to 500 AU, have the colour of the Sun, and move 
 - **near-circular orbit**: the speed of a circular orbit, in a direction within 30° of the ecliptic. This is easier.
 
 The uncertainty is the 68 % range from 200 random selections of the planets and of the empty searches. In 600 simulated benches with a known answer, this range contained the true depth in 66 to 70 % of the cases. The depth at which 80 % are found is less reliable: 57 to 68 %, and up to 0.04 mag too deep beside a very bright star.
+
+## Known worlds
+
+`faintpath bench worlds` searches for real bodies as if nobody knew them, and compares the number found with the number that the limits promise. [The table](known-worlds.md) shows every search with version 0.2.0, also the misses. A [job on GitHub](../.github/workflows/worlds.yml) looks every week for new images and new bodies, and keeps the newest table and every single result in the release [known-worlds](https://github.com/DHBhensdadia/faintpath/releases/tag/known-worlds).
+
+```bash
+faintpath bench worlds plan worlds                  # which bodies, which visits
+faintpath bench worlds run worlds                   # hours, or use --part 1/10
+faintpath bench worlds show worlds --out table
+```
 
 ## Run it
 
@@ -47,20 +59,23 @@ The **locked fields** are for final checks only, for example before a release. W
 faintpath results repeat benchmarks/results/eris.zip
 ```
 
-Measured on 27 December 2026:
+Measured on 28 December 2026 with version 0.2.0:
 
 | | Mac, ARM | Linux, Intel or AMD | Linux, ARM |
 |---|---|---|---|
 | Candidates | 1 | 1 | 1 |
-| Signal of Eris | 19.38 σ | 19.40 σ | 19.38 σ |
-| Its place, compared with the Mac | | 0.03″ away | 0.01″ away |
-| Signal that chance reaches | 6.57 σ | 6.58 σ | 6.56 σ |
-| Half of the planets found | V 20.16 ± 0.05 | V 20.16 | V 20.20 |
-| Nine of ten of the planets found | V 19.96 ± 0.06 | V 19.95 | V 19.96 |
+| Signal of Eris | 19.46 σ | 19.42 σ | 19.44 σ |
+| Its place, compared with the Mac | | 0.06″ away | 0.01″ away |
+| Signal that chance reaches | 6.59 σ | 6.61 σ | 6.61 σ |
+| Half of the planets found | V 20.162 ± 0.026 | V 20.153 | V 20.155 |
+| Nine of ten of the planets found | V 19.990 ± 0.018 | V 19.972 | V 19.979 |
+| `repeat` says | | not the same | the same |
 
-On the same computer every number is the same in every digit. Another processor rounds the last digit differently, and then a few pixels fall to the other side of a border, for example the one that decides whether a pixel is an outlier. A synthetic planet beside such a pixel needs up to 10 % more or less light, and one planet can move the limit to the next one. The weak signals behind the candidates are noise, and which of them are just strong enough for the list changes as well: 22 on the Mac, 20 and 21 on Linux.
+On the same computer every number is the same in every digit. Another processor rounds the last digit differently, and then a few pixels fall to the other side of a border, for example the one that decides whether a pixel is an outlier. A synthetic planet beside such a pixel needs up to 10 % more or less light, and one planet can move the limit to the next one. The weak signals behind the candidates are noise, and which of them are just strong enough for the list changes as well: 23 on the Mac, 23 and 22 on Linux.
 
-`repeat` calls two results the same if they have the same candidates, with signals that differ by less than 0.2 σ and places by less than 1″, if the signal that chance reaches differs by less than 0.1 σ, and if no limit differs by more than its uncertainty.
+`repeat` calls two results the same if they have the same candidates, with signals that differ by less than 0.2 σ and places by less than 1″, if the signal that chance reaches differs by less than 0.1 σ, and if no limit differs by more than its uncertainty. On Linux with Intel or AMD the last limit misses this by a little: it differs by 0.019 mag, and its uncertainty is 0.018. We did not change the rule for that.
+
+**How usual is this?** We drew 16 of the 217 searches for [known worlds](known-worlds.md) by chance and did them again. They were made on Linux with Intel or AMD, and repeated on the Mac. All 16 are the same by this rule. Signals differ by at most 0.11 σ, places by 0.25″, the signal that chance reaches by 0.04 σ, and the limits by about half of their uncertainty at most (0.02 mag for half of the planets). A body exactly at its limit can still be found on one computer and missed on another. This happened once in the 217 searches, with 2004 PF115.
 
 ## Scores
 
@@ -68,16 +83,16 @@ V magnitudes, bigger is better, with 2,000 planets for each population and field
 
 ### Fixed-sky engine
 
-This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 26 December 2026.
+This engine explains all images of a field with a sky in which nothing moves, and searches what remains along all orbits between 80 and 500 AU that are bound to the Sun. Measured on 28 December 2026.
 
 | Field | Half found, any orbit | Better than the baseline by | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|---|
-| few-stars-near | 20.23 (+0.02 −0.04) | 0.81 (+0.02 −0.06) | 20.22 (+0.02 −0.04) | 81 % | none |
-| few-stars-far | 20.51 (+0.04 −0.02) | 1.17 ± 0.06 | 20.55 (+0.03 −0.02) | 85 % | none |
-| medium-stars-near | 19.96 ± 0.02 | 1.83 (+0.05 −0.07) | 19.92 ± 0.02 | 75 % | none |
-| medium-stars-far | 20.43 (+0.02 −0.03) | 1.12 (+0.05 −0.06) | 20.43 ± 0.02 | 83 % | none |
-| many-stars-near | 19.87 (+0.03 −0.02) | 1.24 (+0.04 −0.03) | 19.85 ± 0.02 | 74 % | none |
-| many-stars-far | 19.53 (+0.02 −0.03) | the baseline never finds half | 19.52 ± 0.03 | 69 % | none |
+| few-stars-near | 20.22 (+0.02 −0.03) | 0.80 (+0.02 −0.05) | 20.22 (+0.02 −0.04) | 80 % | none |
+| few-stars-far | 20.52 (+0.04 −0.03) | 1.17 (+0.05 −0.06) | 20.53 (+0.05 −0.02) | 85 % | none |
+| medium-stars-near | 19.98 ± 0.02 | 1.85 (+0.04 −0.08) | 19.93 (+0.02 −0.03) | 76 % | none |
+| medium-stars-far | 20.43 (+0.02 −0.03) | 1.11 (+0.04 −0.06) | 20.44 ± 0.02 | 83 % | none |
+| many-stars-near | 19.88 (+0.02 −0.03) | 1.25 ± 0.04 | 19.87 ± 0.02 | 74 % | none |
+| many-stars-far | 19.53 ± 0.03 | the baseline never finds half | 19.53 (+0.04 −0.03) | 69 % | none |
 
 The dwarf planet Eris is found with 18.8σ, 0.3″ from its true place.
 
@@ -105,21 +120,22 @@ What the scores say:
 
 ### Locked fields
 
-Nobody looked at these six fields while the software was made. They were used for the first time for version 0.1.0, with its final code, on 26 and 27 December 2026. `faintpath bench show benchmarks/results/locked-fixed-sky.json` prints the complete table.
+Nobody looked at these six fields while the software was made. They were used twice: for version 0.1.0 on 26 and 27 December 2026, and for version 0.2.0 on 28 December 2026, each time with the final search. The table shows version 0.2.0. `faintpath bench show benchmarks/results/locked-fixed-sky.json` prints the complete table.
 
 | Field | Half found, any orbit | Half found, near-circular orbit | All planets found, any orbit | False candidates |
 |---|---|---|---|---|
-| locked-few-stars-near | 20.44 (+0.01 −0.02) | 20.47 ± 0.02 | 84 % | none |
-| locked-few-stars-far | 20.54 (+0.02 −0.03) | 20.55 (+0.02 −0.03) | 85 % | none |
-| locked-medium-stars-near | 20.35 (+0.04 −0.01) | 20.37 ± 0.02 | 82 % | none |
-| locked-medium-stars-far | 20.34 (+0.04 −0.03) | 20.30 (+0.04 −0.02) | 82 % | 1 (6.5σ, level 6.45σ) |
-| locked-many-stars-near | 18.30 (+0.02 −0.04) | 18.22 (+0.03 −0.04) | 50 % | none |
-| locked-many-stars-far | 18.90 (+0.02 −0.04) | 18.91 (+0.02 −0.05) | 59 % | none |
+| locked-few-stars-near | 20.44 (+0.02 −0.03) | 20.46 ± 0.02 | 84 % | none |
+| locked-few-stars-far | 20.54 ± 0.03 | 20.57 (+0.01 −0.04) | 85 % | none |
+| locked-medium-stars-near | 20.35 (+0.03 −0.02) | 20.36 (+0.03 −0.02) | 82 % | none |
+| locked-medium-stars-far | 20.38 (+0.02 −0.04) | 20.33 (+0.02 −0.04) | 83 % | 1 (6.5σ, level 6.37σ) |
+| locked-many-stars-near | 18.25 ± 0.03 | 18.17 ± 0.03 | 49 % | none |
+| locked-many-stars-far | 18.90 (+0.02 −0.03) | 18.91 (+0.02 −0.03) | 59 % | none |
 
 - **Quiet and medium fields are about as deep as the open ones.** The engine was not tuned to its own test fields.
 - **Bright planets are not lost here either.** Of 9,204 planets brighter than magnitude 17.5, 9,189 are found.
 - **The Milky Way can be much harder than in the open fields.** *locked-many-stars-near* is 10° from the centre of the Milky Way. There the engine needs 13 GB of memory, and loses about two magnitudes against a quiet field.
-- **One false candidate in twelve fields.** The alarm level lets one in 20 empty searches pass, so 0.6 are expected. `faintpath search` finds the same signal with 6.3σ, says that chance alone reaches this in 8 of 100 searches, and does not call it a candidate.
+- **Version 0.2.0 is as deep as version 0.1.0.** All twelve comparisons say "same", and of 15,928 planets that were clearly found, one is lost and seven are new. The largest difference is in *locked-many-stars-near*: 18.25 instead of 18.30 (change −0.05, +0.03 −0.01). The signals there are 1 % weaker, and the alarm level is 7.5σ instead of 7.2σ.
+- **One false candidate in twelve fields.** The alarm level lets one in 20 empty searches pass, so 0.6 are expected. It is the same signal as with version 0.1.0. There, `faintpath search` found it with 6.3σ, said that chance alone reaches this in 8 of 100 searches, and did not call it a candidate.
 - The first run stopped in *locked-many-stars-near*, because one image had too few usable pixels. The bench was repaired, and nothing else was changed.
 - **The limits of a search agree with the bench here too.** For half of the planets they differ by 0.02 mag at most, and for nine of ten by 0.05 mag ([table](../README.md#what-would-have-been-found)). A first comparison gave limits that were 0.07 mag too good in *locked-many-stars-far*. The script of that comparison used pixels with faint copies of bright stars, which the search and the bench leave out. It was repaired, and all twelve fields were measured again. The software was not changed.
 
