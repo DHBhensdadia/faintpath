@@ -116,8 +116,9 @@ jobs:
   publish:
     name: Publish the table
     needs: [plan, search]
-    # Also if some searches have failed. The table names them, and they are done next week.
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' }}
+    # Also if some searches have failed: the table names them, and they are done next week. And also
+    # without a new visit, so that a change of the page itself reaches the public.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
