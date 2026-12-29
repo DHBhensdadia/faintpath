@@ -398,9 +398,11 @@ def test_a_depth_that_more_images_do_not_help():
 
     texts = [watch.depths([replace(image, crowd=share * noise)]) for share in (0.1, 2, 9)]
 
-    assert "limited" not in texts[0]
-    assert "limited by stars and galaxies that nobody has listed, from about 6 images" in texts[1]
-    assert texts[2].endswith("in all of them")  # also a single image shows no more
+    assert "hardly" not in texts[0]
+    assert "crowd" not in texts[0]
+    assert "22 images, more than 6 hardly help" in texts[1]
+    assert "22 images, more than 1 hardly help" in texts[2]
+    assert "They show the same crowd again" in texts[2]
 
 
 def test_a_change_without_a_measurement_is_saved():

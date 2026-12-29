@@ -452,16 +452,19 @@ def describe(place: Watched, pair: tuple[Visit, Visit], change: Change) -> str:
 
 def depths(deep: Sequence[DeepImage]) -> str:
     """Return how faint a point can be in all images together, as text."""
-    lines = ["All images together show points down to:"]
+    lines, crowded = ["All images together show points down to:"], False
     for image in deep:
-        count = len(image.painting.images)
+        count, enough = len(image.painting.images), max(image.useful, 1)
         text = f"  D{image.painting.detector}  {magnitude(image.depth):.1f} mag with {count} images"
-        if image.useful < count:
-            since = (
-                f"from about {image.useful:.0f} images on" if image.useful > 2 else "in all of them"
-            )
-            text += f", limited by stars and galaxies that nobody has listed, {since}"
+        if enough < count:
+            crowded = True
+            text += f", more than {enough:.0f} hardly help"
         lines.append(text)
+    if crowded:
+        lines.append(
+            "  They show the same crowd again: faint stars and galaxies that nobody has listed, or "
+            "the halo of a bright star."
+        )
     return "\n".join(lines)
 
 

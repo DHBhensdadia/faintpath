@@ -64,9 +64,9 @@ CLEARLY = 4.0
 """... and their median differs from 1 by this many times its error."""
 UNSTEADY = 0.05
 """A star whose light certainly changes by more than this share is not taken for a steady one."""
-REPEATS, SETTLED = 4, 0.02
-"""The fit is repeated at most this often, until no star moves by more than this share. In real
-fields one or two are enough."""
+REPEATS, SETTLED = 2, 0.02
+"""The fit is repeated at most this often, until no star moves by more than this share. After the
+first time, stars that got 1.03 to 3 times brighter are right within 1 %."""
 BLURRED = 8.0
 """Known stars that are closer together, in arcseconds, count as one group. The images cannot say
 which of them has changed."""
