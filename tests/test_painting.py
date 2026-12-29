@@ -239,6 +239,17 @@ def test_the_middle_of_a_very_bright_star_is_painted_but_not_measured():
     assert np.isfinite(picture.group_light[group_of(found, 1)])
 
 
+def test_the_halo_of_a_very_bright_star_can_be_seen_through():
+    bright = replace(
+        few_stars(), light=few_stars().light * np.where(few_stars().light == 4, 9999, 1)
+    )
+    picture = painter(without_middle(clear(bright), 1), bright).paint(FIRST)
+
+    away = STEP * np.hypot(*(np.indices(picture.light.shape) - 40))
+    assert not picture.measured[away < 18].any()
+    assert picture.measured[away > 22].mean() > 0.95
+
+
 def test_places_without_a_star_and_without_images_stay_empty():
     nothing = Sky.empty()
     picture = painter(without_middle(nothing.images(), 3), nothing).paint(FIRST)

@@ -83,6 +83,9 @@ GROUND = 100.0
 """Side length of the surroundings of a place, in arcseconds, that tell where the empty sky is."""
 EMPTIEST = 0.25
 """Share of the surroundings that show the empty sky."""
+POSSIBLE, MIDDLE = 0.1, 20.0
+"""Where a change by this share of a star would be seen, a star of unknown light hides its place.
+But not farther away than so many arcseconds, where its halo is weak enough to see through."""
 CLEAR = 5.0
 """Where nothing was measured, a star is painted down to this many σ. The rest stays empty."""
 
@@ -340,10 +343,10 @@ class Painter:
         seen = count >= max(1, ENOUGH * np.median(count[INSIDE]))
         uncertainty = np.where(seen, uncertainty, np.nan)
         usual = np.nanmedian(uncertainty[INSIDE]) if seen[INSIDE].any() else self.sky.stack.noise
-        north, west = (part[:, images].mean(axis=1) for part in self._star_places)
-        stars = self._stamp(
-            self._usual * (1 + np.nan_to_num(own.brighter)), np.stack([north, west]), float(usual)
-        )
+        places = np.stack([part[:, images].mean(axis=1) for part in self._star_places])
+        guessed = self._guessed(own.brighter, places, float(usual))
+        seen, uncertainty = seen & ~guessed, np.where(guessed, np.nan, uncertainty)
+        stars = self._stamp(self._usual * (1 + np.nan_to_num(own.brighter)), places, float(usual))
         light = stars + self._unknown + np.where(seen, average, 0)
         light = np.where(seen | (stars > CLEAR * usual), light, np.nan)
         return Painting(
@@ -527,6 +530,20 @@ class Painter:
         places = STEP * (np.stack([rows, columns]) - sky.stack.side // 2).astype(float)
         picture = self._stamp(light, places, np.inf)
         return picture - hollow(picture)
+
+    def _guessed(
+        self, brighter: NDArray[np.float64], places: NDArray[np.float64], noise: float
+    ) -> NDArray[np.bool_]:
+        """Return the middles of all stars that can only be painted with their usual light."""
+        side = self.sky.stack.side
+        distance, shape = self._shape
+        north, west = STEP * (np.indices((side, side)) - side // 2)
+        result = np.zeros((side, side), bool)
+        for star in np.flatnonzero(np.isnan(brighter)):
+            seen = POSSIBLE * self._usual[star] * shape > noise
+            reach = min(float(distance[seen].max(initial=0)), MIDDLE)
+            result |= np.hypot(north - places[0, star], west - places[1, star]) < reach
+        return result
 
     def _stamp(
         self, light: NDArray[np.float64], places: NDArray[np.float64], noise: float

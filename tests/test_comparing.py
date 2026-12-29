@@ -4,13 +4,14 @@ from functools import cache
 import numpy as np
 import pytest
 from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, planted
-from test_painting import FIRST, LAST, UNIT, at, few_stars
+from test_painting import FIRST, LAST, UNIT, at, few_stars, without_middle
 
 from faintpath import comparing
 from faintpath.comparing import Change, Comparison, Look, changes, difference, why_not
 from faintpath.field import Piece
 from faintpath.fixedsky import FixedSky
 from faintpath.painting import Painter
+from faintpath.stack import STEP
 
 pytestmark = pytest.mark.usefixtures("artificial")
 
@@ -70,6 +71,18 @@ def test_a_star_has_an_error_that_grows_with_its_light():
     middle, empty = at(0, 0), at(4, -5)
     assert result.noise[middle] > result.star_error * later.stars[middle]
     assert result.noise[middle] > 5 * result.noise[empty]
+
+
+def test_a_star_that_only_one_visit_measured_is_not_compared():
+    brighter = with_star(0, 1.5, seed=1)
+    result = compared(painter(brighter[:8] + without_middle(brighter[8:], 1)))
+
+    assert np.isfinite(result.earlier.brighter[0]) != np.isfinite(result.later.brighter[0])
+    north, west = STEP * (np.indices(result.difference.light.shape) - 40)
+    away = np.hypot(north, west)
+    assert np.isnan(result.difference.light[away < 9]).all()  # white, and not a change
+    assert np.isfinite(result.difference.light[away > 21]).mean() > 0.95
+    assert np.nanmax(np.abs(result.difference.signal[away < 30])) < 5
 
 
 def test_a_picture_is_less_certain_where_its_images_disagree():
