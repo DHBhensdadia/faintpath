@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable, Sequence
 
 from faintpath import (
+    detectors_command,
     find_command,
     images,
     index_command,
@@ -29,6 +30,7 @@ COMMANDS = {
     "stars": known_stars,
     "sky": sky,
     "watch": watch,
+    "detectors": detectors_command,
     "spectrum": spectrum_command,
     "search": search,
     "results": results_command,
