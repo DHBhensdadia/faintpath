@@ -13,12 +13,15 @@ from faintpath.archive import DETECTORS
 from faintpath.deep import DeepImage, magnitude
 from faintpath.detectors_drawing import Look, draw_detectors
 from faintpath.fixedsky import DetectorSky
+from faintpath.gather import earlier
 from faintpath.options import Found, add_place, add_visit
 from faintpath.painting import Painter
 from faintpath.sky_window import Place
 from faintpath.spectrum import CHANNELS, RANGES
+from faintpath.square import SquareField
 from faintpath.stack import STEP
-from faintpath.study import LARGEST, NoStudyError, arrange, look_up, studies
+from faintpath.study import LARGEST, NoStudyError, StarLists, arrange, look_up, studies
+from faintpath.target import from_earth
 from faintpath.watch import evenly
 
 SMALLEST = 3.0
@@ -164,6 +167,7 @@ def table(found: Found, views: list[Seen]) -> str:
             "The light is the average of the images, and its scale can be wrong by 3%. faintpath "
             "spectrum measures each wavelength."
         )
+    lines += _left(found)
     missing = sorted(set(found.limits["detectors"]) - {seen.detector for seen in views})
     if missing:
         names = ", ".join(map(str, missing))
@@ -181,6 +185,25 @@ def table(found: Found, views: list[Seen]) -> str:
             f"smeared. faintpath spectrum follows it and measures its light."
         )
     return "\n".join(lines)
+
+
+def _left(found: Found) -> list[str]:
+    """Return a note if a star was at a typed position some years ago, but is not there today."""
+    stars = StarLists.around(found.field).field
+    if found.target.kind != "position" or not len(stars):
+        return []
+    now = float(np.median([entry.mjd for entry in found.entries]))
+    ra, dec = (float(part[0]) for part in found.target.places(now))
+    number, year = earlier(stars, ra, dec)
+    places = stars[number : number + 1].seen_from(from_earth(now))
+    away = np.hypot(*SquareField(ra, dec, 0).offsets(*(part.ravel() for part in places)))[0]
+    if year is None or away < SAME:
+        return []
+    note = (
+        f"Note: Gaia {stars.number[number]} was at this place in {year}. Now it is {away:.0f}″ away. "
+        f"faintpath spectrum measures its light."
+    )
+    return [note]
 
 
 def drawing(found: Found, views: list[Seen]) -> str:

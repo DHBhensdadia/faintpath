@@ -78,6 +78,31 @@ def test_the_light_of_a_close_neighbour_is_not_that_of_the_target(
         assert float(error) < 0.05 * SKY.light[0] * UNIT
 
 
+@pytest.mark.parametrize(("away", "year"), [(8.0, "2000"), (2.0, None), (500.0, None)])
+def test_a_star_that_has_left_the_position(
+    archive,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    away: float,
+    year: str | None,
+):
+    archive(both(SKY.images()))
+    stars = SKY.stars()
+    first, still = np.arange(len(stars)) == 0, np.zeros(len(stars))
+    then = 2000 if year or away < 4 else 1900
+    motion = np.where(first, 1000 * away / (2023.16 - then), 0)
+    moving = replace(stars, motion_east=still, motion_north=motion, epoch=still + 2023.16)
+    monkeypatch.setattr("faintpath.study.field_stars", lambda *_: (moving, "DR4"))
+
+    main(["detectors", str(RA), str(DEC - away / 3600), *HERE[3:]])
+
+    text = capsys.readouterr().out
+    if year:
+        assert f"Note: Gaia 0 was at this place in {year}. Now it is 8″ away." in text
+    else:
+        assert "was at this place" not in text
+
+
 def test_detectors_that_look_on_other_days(archive, aim, capsys: pytest.CaptureFixture[str]):
     first, second = (
         [piece for piece in both(SKY.images()) if piece.exposure.detector == detector]

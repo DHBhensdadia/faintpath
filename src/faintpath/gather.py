@@ -242,7 +242,7 @@ class Meant:
         away = _between(*stars.seen_from(views), ra, dec)
         nearest, year = int(np.argmin(away)), None
         if away[nearest] > SAME_STAR:
-            nearest, year = _earlier(stars, float(np.median(ra)), float(np.median(dec)))
+            nearest, year = earlier(stars, float(np.median(ra)), float(np.median(dec)))
             if year is None or away[nearest] > GONE:
                 return cls(ra, dec, stars)
         star = stars[nearest : nearest + 1]
@@ -253,7 +253,7 @@ class Meant:
         return cls(ra, dec, stars[~near], star, float(away[nearest]), year, together)
 
 
-def _earlier(stars: Stars, ra: float, dec: float) -> tuple[int, int | None]:
+def earlier(stars: Stars, ra: float, dec: float) -> tuple[int, int | None]:
     """Return the number of the star that was at a place some years ago, and in which year."""
     ras, decs = stars.seen_from(from_earth(Time(list(YEARS), format="jyear").mjd))
     east = ((ras - ra + 180) % 360 - 180) * np.cos(np.radians(dec))
