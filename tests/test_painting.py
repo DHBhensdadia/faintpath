@@ -9,7 +9,7 @@ from faintpath import cosmic_rays, painting
 from faintpath.field import Piece
 from faintpath.fixedsky import FixedSky
 from faintpath.flags import Flag
-from faintpath.painting import Painter, Painting
+from faintpath.painting import Painter, Painting, hollow
 from faintpath.stack import STEP
 
 pytestmark = pytest.mark.usefixtures("artificial")
@@ -143,6 +143,24 @@ def test_what_a_single_image_shows_is_not_calm():
     assert abs(points.calm[row, column]) < 5 * usual
     # The images disagree about this place, so its light is less certain.
     assert points.noise[row, column] > 4 * usual
+
+
+def test_no_place_is_darker_than_the_empty_sky():
+    north, west = np.meshgrid(*(STEP * (np.arange(200) - 100),) * 2, indexing="ij")
+    dark = 5 * np.exp(-0.5 * (np.hypot(north, west - 120) / 100) ** 2)
+    points = np.zeros(north.shape)
+    points[50, 50], points[100, 140] = 30, 30
+    noise = np.random.default_rng(1).normal(0, 0.1, north.shape)
+
+    below = hollow(points + noise - dark)
+
+    assert np.all(below <= 0)
+    assert below[100, 139] == pytest.approx(-5, abs=0.7)
+    assert abs(below[50, 50]) < 0.3
+    assert np.abs(np.diff(below, axis=0)).max() < 0.2  # smooth, so all points keep their light
+    light = points + 1 + noise
+    assert np.all(hollow(light) == 0)
+    assert np.all(hollow(np.full((40, 40), np.nan)) == 0)
 
 
 def test_unknown_light_is_added_on_request():

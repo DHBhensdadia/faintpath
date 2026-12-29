@@ -20,7 +20,7 @@ from functools import cached_property
 import numpy as np
 from numpy.typing import NDArray
 from scipy.cluster.hierarchy import fcluster, linkage
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import gaussian_filter, map_coordinates, percentile_filter
 from scipy.sparse import csc_matrix, diags
 from scipy.sparse.linalg import cg
 from scipy.spatial import KDTree
@@ -79,6 +79,10 @@ SHOWN = 0.5
 stars is missing, and what is left does not tell how bright they are."""
 ENOUGH = 0.2
 """A place is seen if this share of the usual number of images has a good pixel there."""
+GROUND = 100.0
+"""Side length of the surroundings of a place, in arcseconds, that tell where the empty sky is."""
+EMPTIEST = 0.25
+"""Share of the surroundings that show the empty sky."""
 CLEAR = 5.0
 """Where nothing was measured, a star is painted down to this many σ. The rest stays empty."""
 
@@ -95,6 +99,21 @@ def _together(factors: NDArray[np.float64]) -> float:
     # The error of a median, from the median distance to it, for normally distributed values.
     error = 1.253 * 1.483 * float(np.median(np.abs(factors - middle))) / np.sqrt(len(factors))
     return middle if abs(middle - 1) > CLEARLY * error else 1.0
+
+
+def hollow(light: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Return how far the surroundings of each place are below the empty sky, as values below 0.
+
+    No place can be darker than the empty sky. But the halo of a very bright star is wide, and the
+    glow of the sky was estimated too high on the detector rows of the star. So the sky beside it
+    looks darker than empty, by the same amount in every visit.
+    """
+    seen = np.isfinite(light)
+    if not seen.any():
+        return np.zeros(light.shape)
+    size = round(GROUND / STEP)
+    level = percentile_filter(np.where(seen, light, np.median(light[seen])), 100 * EMPTIEST, size)
+    return np.minimum(gaussian_filter(level, size / 4, mode="nearest"), 0)
 
 
 @dataclass(frozen=True)
@@ -382,8 +401,11 @@ class Painter:
             apart.ravel() / np.sqrt(weight),
             UNKNOWN_ERROR * self._unknown[INSIDE].ravel() / self._shape[1][0],
         )
-        parts = (light / weight, noise, calm / weight)
-        return Points(*((unit * part).reshape(inside.shape) for part in parts), apart)
+        parts = [part.reshape(inside.shape) for part in (light / weight, noise, calm / weight)]
+        if unknown:
+            level = hollow(parts[0])
+            parts[0], parts[2] = parts[0] - level, parts[2] - level
+        return Points(*(unit * part for part in parts), apart)
 
     def _count(self, images: NDArray[np.intp]) -> NDArray[np.intp]:
         """Return how many of the images have a good pixel at each place."""
@@ -503,7 +525,8 @@ class Painter:
         light = sky.cells.amounts(sky.numbers[sky.model.parts[-1]]).mean(axis=0).astype(float)
         rows, columns = np.divmod(sky.places, sky.stack.side)
         places = STEP * (np.stack([rows, columns]) - sky.stack.side // 2).astype(float)
-        return self._stamp(light, places, np.inf)
+        picture = self._stamp(light, places, np.inf)
+        return picture - hollow(picture)
 
     def _stamp(
         self, light: NDArray[np.float64], places: NDArray[np.float64], noise: float
