@@ -353,6 +353,8 @@ class Result:
             ends = float(inside.min()), float(inside.max())
             references.append(Reference(known.band.name, ends, known.light))
         about = f"{self.found.target.kind}. {self._introduction()}"
+        if self.gathered.crowd > MOST:
+            about += " Very crowded place: errors can be 3 times larger."
         return draw(
             self.name,
             about[0].upper() + about[1:],
@@ -372,6 +374,10 @@ class Result:
         first.header["SCALERR"] = SCALE_ERROR, "error of all values together, as a share"
         if self.gathered.star is not None:
             first.header["GAIA"] = str(self.gathered.star.number[0]), "number of the star in Gaia"
+        first.header["CROWD"] = (
+            self.gathered.crowd,
+            f"known stars closer than {CROWD:.0f} arcseconds",
+        )
         if self.gathered.from_sun is not None:
             first.header["SUNDIST"] = self.gathered.from_sun, "[AU] distance the light is given for"
         channels, spectrum = self.spectrum.channels, self.spectrum

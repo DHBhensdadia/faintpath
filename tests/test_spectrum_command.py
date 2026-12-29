@@ -109,9 +109,12 @@ def test_a_star_from_its_images_to_the_file(
 
 @pytest.mark.parametrize(("stars", "told"), [(100, False), (1113, True)])
 def test_in_a_crowd_the_errors_can_be_too_small(stars: int, *, told: bool):
-    notes = "\n".join(result(more={"crowd": stars}).notes())
+    found = result(more={"crowd": stars})
 
+    notes = "\n".join(found.notes())
     assert ("1,113 known stars are closer than 50 arcseconds" in notes) == told
+    assert ("Very crowded place" in found.drawing()) == told
+    assert found.to_fits()[0].header["CROWD"] == stars
 
 
 def test_one_visit_only(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
