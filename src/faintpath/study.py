@@ -22,6 +22,7 @@ from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
 from faintpath.stars import DR4, Stars, field_stars
 from faintpath.target import Target, from_earth
+from faintpath.visits import visits
 
 LARGEST = 15.0
 """Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
@@ -221,23 +222,25 @@ def arrange(
         visit = f"Visit {found.number} of {found.count}: {found.when}"
         about = [f"{visit}, {len(chosen)} of {len(entries)} images"]
         if together and found.stays:
-            about = [f"{len(entries)} images from {found.count} visits"]
+            about = [f"{len(entries):,} images from {found.count} visits"]
         elif found.target.moves:
             about.append(where(found))
         print("\n".join(about))
 
         used = np.array((choose or spread)(entries, chosen))
         inside = np.isin(used, chosen)
+        if together and found.stays:
+            inside |= _elsewhere(entries, used, inside)
         groups = in_groups(entries, chosen) if every else [used[inside]]
         part = dict.fromkeys(used[~inside].tolist(), 0)
         for number, group in enumerate(groups, 1):
             part |= dict.fromkeys(group.tolist(), number)
         others = np.count_nonzero(~inside)
         if len(part) < len(entries):
-            say(
-                f"Too many images: {len(part) - others} of this visit and {others} others are used, "
-                f"spread evenly over time."
-            )
+            own = f"{len(part) - others} of this visit and {others} others"
+            if together and found.stays:
+                own = f"{len(part):,} of {len(entries):,}"
+            say(f"Too many images: {own} are used, spread evenly over time.")
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
         stars = StarLists.around(field)
@@ -288,6 +291,21 @@ def studies(order: Order) -> Iterator[Study]:
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         raise NoStudyError(1) from problem
+
+
+def _elsewhere(
+    entries: Sequence[ImageEntry], used: NDArray[np.intp], inside: NDArray[np.bool_]
+) -> NDArray[np.bool_]:
+    """Return images that can stand for the chosen visit, for detectors that did not look then.
+
+    They are from the visit with the most images of this detector.
+    """
+    found = np.zeros(len(used), bool)
+    detectors = np.array([entries[k].detector for k in used.tolist()])
+    for detector in np.setdiff1d(detectors, detectors[inside]):
+        own = np.flatnonzero(detectors == detector)
+        found[own[max(visits([entries[k].mjd for k in used[own].tolist()]), key=len)]] = True
+    return found
 
 
 def _wide(field: SquareField) -> SquareField:

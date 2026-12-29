@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, TIMES, offer, place
+from artificial_sky import FIELD, PIXEL, TIMES, VISIT, offer, place
 from astropy.io import fits
 from astropy.wcs import WCS
 from conftest import DEC, RA
@@ -51,6 +51,32 @@ def aim(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         monkeypatch.setattr("faintpath.options.find_target", lambda _: target)
 
     return choose
+
+
+def test_detectors_that_look_on_other_days(archive, aim, capsys: pytest.CaptureFixture[str]):
+    first, second = (
+        [piece for piece in both(SKY.images()) if piece.exposure.detector == detector]
+        for detector in (1, 2)
+    )
+    # The longest visit is the one 180 days later. The second detector sees nothing then.
+    second = [piece for piece in second if piece.exposure.mjd < VISIT + 90]
+    early = [
+        replace(piece, exposure=replace(piece.exposure, mjd=piece.exposure.mjd - 100))
+        for piece in second[:4]
+    ]
+    archive(sorted(first + early + second[4:], key=lambda piece: piece.exposure.mjd))
+    aim(0)
+
+    code = main(["detectors", "Test star", "--size", "4.1", "--detectors", "12"])
+
+    text = capsys.readouterr()
+    assert code == 0
+    lights = re.findall(r"D(\d) .* ([\d,]+) ± \d+ µJy", text.out)
+    assert [detector for detector, _ in lights] == ["1", "2"]
+    for _, light in lights:
+        assert float(light.replace(",", "")) == pytest.approx(SKY.light[0] * UNIT, rel=0.05)
+    assert "30 images from 3 visits" in text.out
+    assert "has not seen" not in text.out
 
 
 def test_a_moving_target_is_on_the_list_of_stars_once():
