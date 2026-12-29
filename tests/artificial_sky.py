@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pytest
+from astropy.io.fits import Header
 from astropy.wcs import WCS
 from conftest import DEC, RA, VISIT, round_star
 from test_shapes import NONE, table
@@ -59,6 +60,16 @@ def halo() -> Halo:
     """Return a halo that falls off with the distance and is stronger on one side."""
     rows, columns = (np.indices((61, 61)) - 30) / 2
     return Halo(5e-4 / (1 + np.hypot(rows, columns) ** 2) * (1 - columns / 40))
+
+
+def bent(exposure: Exposure) -> Exposure:
+    """Return an image whose optics bend the sky as much as the real ones do."""
+    header = Header.fromstring(exposure.header)
+    header["CTYPE1"], header["CTYPE2"] = "RA---TAN-SIP", "DEC--TAN-SIP"
+    header["A_ORDER"] = header["B_ORDER"] = 3
+    header["A_2_0"], header["A_0_2"], header["A_3_0"] = 1e-6, 5e-6, 1e-9
+    header["B_1_1"], header["B_0_3"] = 5e-6, 1e-9
+    return replace(exposure, header=header.tostring())
 
 
 def place(north: float, west: float) -> tuple[float, float]:

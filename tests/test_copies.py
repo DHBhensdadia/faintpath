@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, offer, place
+from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, bent, offer, place
 from test_stars import FIELD as PLACE
 
 from faintpath import copies as module
@@ -114,6 +114,17 @@ def test_the_light_that_a_copy_adds_to_an_object(rows: float, columns: float):
     assert away in (0, pytest.approx(one, rel=1e-6))  # on the trail there are several copies
     assert long == 0
     assert copies_on([exposure], bright[:0], np.array([ra]), np.array([dec])).tolist() == [0]
+
+
+def test_an_object_that_is_not_in_the_image_has_no_copy():
+    # Far away from a real image, its relation to the sky has no solution.
+    exposure = bent(Sky.empty().image(0, 60000).exposure)
+    bright = star(exposure, exposure.row + 10, exposure.column + 10, 4)
+    ra, dec = np.random.default_rng(2).uniform([[0], [-90]], [[360], [90]], (2, 50))
+
+    light = copies_on([exposure] * 50, bright, ra, dec)
+
+    assert not light.any()
 
 
 def test_a_star_beside_the_detector_has_no_copy():

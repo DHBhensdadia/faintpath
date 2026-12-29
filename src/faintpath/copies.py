@@ -130,7 +130,9 @@ def copies_on(
     for k, exposure in enumerate(exposures):
         if exposure.detector not in INFRARED:
             continue
-        own = exposure.pixel(ra[k : k + 1], dec[k : k + 1])[0] + [exposure.row, exposure.column]
+        shown, own = exposure.on_detector(ra[k : k + 1], dec[k : k + 1])
+        if not len(shown):  # a moving object can be anywhere in the sky
+            continue
         found, places = exposure.on_detector(star_ra[:, k], star_dec[:, k])
         magnitudes = infrared(stars[found], exposure.detector)
         for up, right, faintest, smallest in COPIES:

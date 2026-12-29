@@ -181,8 +181,8 @@ def measure_apart(
 
 def _shows(piece: Piece, ra: float, dec: float) -> bool:
     """Return whether the pixel of this place is in a piece."""
-    pixel = np.rint(piece.exposure.pixel(np.array([ra]), np.array([dec]))[0])
-    return bool(np.all((pixel >= 0) & (pixel < piece.exposure.image.shape)))  # not for NaN
+    found, _ = piece.exposure.inside(np.array([ra]), np.array([dec]))
+    return len(found) > 0
 
 
 def _places(

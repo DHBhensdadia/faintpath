@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import PIXEL, SEARCHED, TIMES, Sky, moving, place, waves
+from artificial_sky import PIXEL, SEARCHED, TIMES, Sky, bent, moving, place, waves
 
 from faintpath import apart
 from faintpath.apart import AROUND, Measurements, measure_apart
@@ -191,6 +191,18 @@ def test_images_that_do_not_show_the_place_are_not_measured():
     assert 0 < sum(inside) < len(pieces)
     shown = [p.exposure.name for p, k in zip(pieces, inside, strict=True) if k]
     assert found.image.tolist() == shown
+
+
+def test_an_object_can_be_far_away_from_an_image():
+    straight = Sky.empty().image(0, 60000)
+    piece = replace(straight, exposure=bent(straight.exposure))
+    ra, dec = np.random.default_rng(2).uniform([[0], [-90]], [[360], [90]], (2, 50))
+
+    assert not any(
+        apart._shows(piece, *spot) for spot in zip(ra.tolist(), dec.tolist(), strict=True)
+    )
+    (inside,) = np.transpose(piece.exposure.position(np.array([[3.0, 3.0]]))).tolist()
+    assert apart._shows(piece, *inside)
 
 
 def _within(piece: Piece, sky: Sky) -> np.ndarray:
