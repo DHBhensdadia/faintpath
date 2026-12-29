@@ -75,7 +75,7 @@ def test_the_light_of_a_close_neighbour_is_not_that_of_the_target(
         away = float(found.replace(",", "")) - light * UNIT
         assert abs(away) < 0.05 * light * UNIT
         assert abs(away) < 3 * float(error)
-        assert float(error) < 0.12 * SKY.light[0] * UNIT
+        assert float(error) < 0.05 * SKY.light[0] * UNIT
 
 
 def test_detectors_that_look_on_other_days(archive, aim, capsys: pytest.CaptureFixture[str]):

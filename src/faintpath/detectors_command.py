@@ -27,8 +27,9 @@ SEEN = 5.0
 """The target is seen if its light has this many σ."""
 SAME = 4.0
 """A known star this close to the target, in arcseconds, is the target."""
-APART = 0.1
-"""Error of the light of close neighbours that is taken away, as a share of it."""
+APART = 0.03
+"""Error of the light of close neighbours that is taken away, as a share of it. Measured with a pair
+of stars 6 arcseconds apart: 0 to 2 % in five detectors, compared with its spectrum."""
 SMEARED = 6.0
 """A target that moves by more arcseconds has no sharp picture."""
 
