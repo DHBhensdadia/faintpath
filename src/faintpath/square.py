@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 
 import numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
 from numpy.typing import NDArray
 
 
@@ -43,6 +45,15 @@ class SquareField:
         """
         steps = step * (np.arange(side, dtype=float) - side // 2)
         return self.places(np.repeat(steps[:, None], side, 1), np.repeat(steps[None], side, 0))
+
+    def coordinates(self, step: float, side: int) -> fits.Header:
+        """Return the header that tells other programs where the points of such a raster are."""
+        wcs = WCS(naxis=2)
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        wcs.wcs.crval = [self.ra, self.dec]
+        wcs.wcs.cdelt = [-step / 3600, step / 3600]
+        wcs.wcs.crpix = [side // 2 + 1, side // 2 + 1]
+        return wcs.to_header()
 
     def places(
         self, north: NDArray[np.float64], west: NDArray[np.float64]

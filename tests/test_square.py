@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from astropy.wcs import WCS
 
 from faintpath.square import SquareField
 
@@ -53,3 +54,14 @@ def test_the_other_side_of_the_sky_has_no_offset():
     north, west = SquareField(10, 20, 600).offsets(np.array([190.0]), np.array([-20.0]))
 
     assert np.isnan([north, west]).all()
+
+
+@pytest.mark.parametrize("dec", [0.0, -67.5, 89.5])
+def test_the_coordinates_of_a_picture_belong_to_its_places(dec: float):
+    field = SquareField(120.0, dec, 300.0)
+    north, west = np.array([0.0, 60.0, -90.0]), np.array([0.0, 30.0, 120.0])
+
+    x, y = WCS(field.coordinates(3.0, 100)).all_world2pix(*field.places(north, west), 0)
+
+    np.testing.assert_allclose(y, 50 + north / 3, atol=0.01)
+    np.testing.assert_allclose(x, 50 + west / 3, atol=0.01)
