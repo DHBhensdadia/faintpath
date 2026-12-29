@@ -175,12 +175,18 @@ def test_a_target_that_moves(
 
 
 def test_the_middle_of_a_very_bright_star(archive, aim, capsys: pytest.CaptureFixture[str]):
-    archive(both(without_middle(SKY.images(), 1)))
+    first = SKY.images()
+    blind = both(without_middle(first, 1))
+    # In detector 2, only the later visit is without it.
+    archive(
+        [p for p in blind if p.exposure.detector == 1 or p.exposure.mjd > TIMES[8] - 1]
+        + [p for p in both(first) if p.exposure.detector == 2 and p.exposure.mjd < TIMES[8] - 1]
+    )
     aim(0)
 
     assert main(["watch", "Test star", "--size", "4.1", *BOTH]) == 0
 
-    assert "Note: the middle of Test star is too bright for detector 1, 2." in (
+    assert "the middle of Test star is too bright for detector 1, detector 2 in visit 2." in (
         capsys.readouterr().out
     )
 
@@ -390,10 +396,11 @@ def test_a_depth_that_more_images_do_not_help():
     image = DeepImage.of(calm().painter)
     noise = float(np.nanmedian(image.noise))
 
-    text = watch.depths([replace(image, crowd=2 * noise)])
+    texts = [watch.depths([replace(image, crowd=share * noise)]) for share in (0.1, 2, 9)]
 
-    assert "More than 6 hardly help" in text  # 22 images, and a crowd twice as bright as the noise
-    assert "hardly" not in watch.depths([replace(image, crowd=0.1 * noise)])
+    assert "limited" not in texts[0]
+    assert "limited by stars and galaxies that nobody has listed, from about 6 images" in texts[1]
+    assert texts[2].endswith("in all of them")  # also a single image shows no more
 
 
 def test_a_change_without_a_measurement_is_saved():

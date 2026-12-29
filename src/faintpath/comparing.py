@@ -249,14 +249,12 @@ class Comparison:
     @classmethod
     def of(cls, painter: Painter, earlier: Painting, later: Painting) -> Self:
         """Compare two pictures of the same detector."""
-        return cls(
-            painter,
-            earlier,
-            later,
-            difference(earlier, later),
-            painter.points(earlier.images),
-            painter.points(later.images),
+        before, after = (painter.points(picture.images) for picture in (earlier, later))
+        less_sure = (
+            replace(picture, noise=picture.noise * points.apart)
+            for picture, points in ((earlier, before), (later, after))
         )
+        return cls(painter, earlier, later, difference(*less_sure), before, after)
 
     @cached_property
     def star_change(self) -> NDArray[np.float64]:

@@ -338,18 +338,19 @@ class Watched:
         """Return what the user has to know about the target in these pictures."""
         name, notes = self.found.target.name, []
         seen = [visit for visit in self.shown if self.target_place(visit)]
-        blind = [
-            painter.sky.stack.detector
-            for k, painter in enumerate(self.painters)
-            if any(self._too_bright(painter, self.paintings[v.number][k], v) for v in seen)
-        ]
+        blind = []
+        for k, painter in enumerate(self.painters):
+            own = [v for v in seen if self._too_bright(painter, self.paintings[v.number][k], v)]
+            if own:
+                when = " and ".join(str(visit.number) for visit in own)
+                detector = f"detector {painter.sky.stack.detector}"
+                blind.append(detector if len(own) == len(seen) else f"{detector} in visit {when}")
         if blind:
-            names = ", ".join(map(str, blind))
             # The halo of such a star is wide, and it changes and moves with the star.
             notes.append(
-                f"the middle of {name} is too bright for detector {names}. It is painted with its "
-                f"usual light there, so these pictures cannot say whether it got brighter. Changes "
-                f"closer than {HALO:.0f}″ to it can be errors of its halo."
+                f"the middle of {name} is too bright for {', '.join(blind)}. It is painted with "
+                f"its usual light there, so these pictures cannot say whether it got brighter. "
+                f"Changes closer than {HALO:.0f}″ to it can be errors of its halo."
             )
         for visit in seen:
             moved = float(np.max(np.ptp(self._places(visit.times), axis=1)))
@@ -456,10 +457,10 @@ def depths(deep: Sequence[DeepImage]) -> str:
         count = len(image.painting.images)
         text = f"  D{image.painting.detector}  {magnitude(image.depth):.1f} mag with {count} images"
         if image.useful < count:
-            text += (
-                f". More than {max(image.useful, 1):.0f} hardly help: light of stars and galaxies"
+            since = (
+                f"from about {image.useful:.0f} images on" if image.useful > 2 else "in all of them"
             )
-            text += " that nobody has listed is stronger than the noise"
+            text += f", limited by stars and galaxies that nobody has listed, {since}"
         lines.append(text)
     return "\n".join(lines)
 

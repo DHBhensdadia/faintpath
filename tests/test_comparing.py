@@ -62,6 +62,20 @@ def test_the_noise_of_a_difference_is_right():
     assert np.std(calm().star_change / calm().star_noise) == pytest.approx(1, abs=0.35)
 
 
+def test_a_picture_is_less_certain_where_its_images_disagree():
+    pieces = SKY.images(seed=1)
+    pieces[3] = planted([pieces[3]], 4, -5, 1.0)[0]  # in one of eight images
+
+    result = compared(painter(pieces))
+
+    row, column = at(4, -5)
+    assert result.before.apart[row, column] > 3
+    assert result.after.apart[row, column] < 1.5
+    more = result.difference.noise / calm().difference.noise
+    assert more[row, column] > 2
+    assert np.nanmedian(more) == pytest.approx(1, abs=0.05)
+
+
 def test_a_star_that_became_brighter_is_listed_with_its_light():
     found = changes(in_two_detectors(lambda seed: with_star(1, 1.4, seed)))
 

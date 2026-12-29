@@ -141,6 +141,9 @@ class Points:
     calm: NDArray[np.float64]
     """The same light, but no single image adds more than a few σ. What only one image shows, for
     example a cosmic ray, is small here."""
+    apart: NDArray[np.float64]
+    """How many times larger the scatter of the images around their average is than the noise of the
+    pixels, at least 1."""
 
 
 @dataclass(frozen=True)
@@ -372,16 +375,15 @@ class Painter:
         # has listed, or an error beside a star, is another one in every colour.
         apart = square - light**2 / np.where(weight > 0, weight, 1)
         apart, free = (around(part.reshape(inside.shape)) for part in (apart, count - 1))
-        disagree = np.maximum(1, apart / np.maximum(free, 1)).ravel()
+        apart = np.sqrt(np.maximum(1, apart / np.maximum(free, 1)))
         unit = self._area * TO_MICROJANSKY
         weight = np.where(weight > ENOUGH * np.median(weight), weight, np.nan)
-        steady = UNKNOWN_ERROR * self._unknown[INSIDE].ravel() / self._shape[1][0]
-        return Points(
-            *(
-                (unit * part).reshape(inside.shape)
-                for part in (light / weight, np.sqrt(disagree / weight + steady**2), calm / weight)
-            )
+        noise = np.hypot(
+            apart.ravel() / np.sqrt(weight),
+            UNKNOWN_ERROR * self._unknown[INSIDE].ravel() / self._shape[1][0],
         )
+        parts = (light / weight, noise, calm / weight)
+        return Points(*((unit * part).reshape(inside.shape) for part in parts), apart)
 
     def _count(self, images: NDArray[np.intp]) -> NDArray[np.intp]:
         """Return how many of the images have a good pixel at each place."""

@@ -66,7 +66,7 @@ def test_a_field_with_stars_everywhere():
 def test_images_that_show_nothing(monkeypatch: pytest.MonkeyPatch):
     empty = painter(few_stars(), few_stars())
     points = empty.points([0])
-    nothing = type(points)(*(np.full_like(points.light, np.nan),) * 3)
+    nothing = type(points)(*(np.full_like(points.light, np.nan),) * 4)
     monkeypatch.setattr(empty, "points", lambda *_, **__: nothing)
 
     image = DeepImage.of(empty)
