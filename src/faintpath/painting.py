@@ -33,7 +33,8 @@ from faintpath.halo import SAMPLING as HALO_SAMPLING
 from faintpath.light import TO_MICROJANSKY
 from faintpath.noise import around
 from faintpath.shapes import REACH
-from faintpath.stack import PIXEL, STEP
+from faintpath.spectrum import CHANNELS, RANGES
+from faintpath.stack import PIXEL, STEP, Stack
 from faintpath.visits import visits
 
 KERNEL = 4.5 / 2.355
@@ -119,6 +120,21 @@ def hollow(light: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.minimum(gaussian_filter(level, size / 4, mode="nearest"), 0)
 
 
+def _even(stack: Stack) -> tuple[NDArray[np.float64], int]:
+    """Return how much each image counts, and how many channels of the detector were seen.
+
+    Chance decides which wavelengths a place is seen in, and how often. A plain average would show
+    a red star too bright if there are many images at long wavelengths. So all channels count the
+    same, however many images they have.
+    """
+    first, last = RANGES[stack.detector - 1]
+    middle = [np.median(frame.wavelength) for frame in stack.frames]
+    channel = np.rint((CHANNELS - 1) * np.log(np.array(middle) / first) / np.log(last / first))
+    channel = np.clip(channel, 0, CHANNELS - 1)  # the edges of a detector are a little outside
+    seen, own, count = np.unique(channel, return_inverse=True, return_counts=True)
+    return 1 / (count[own] * len(seen)), len(seen)
+
+
 @dataclass(frozen=True)
 class Painting:
     """Some images of one detector as one picture.
@@ -201,7 +217,9 @@ class Painter:
                 break
         stack = sky.stack
         self._area = float(np.mean([f.exposure.pixel_areas().mean() for f in stack.frames]))
-        self._usual = np.maximum(self._amounts.mean(axis=0), 0)
+        self._even, self.channels = _even(stack)
+        self._usual = np.maximum(self._even @ self._amounts, 0)
+        """Mean light of each star over all channels of the detector that were seen."""
         self._star_places = stack.field.offsets(*sky.stars.seen_from(stack.views))
         self._place_pixels()
         quiet = np.empty(len(stack.light))
@@ -523,9 +541,9 @@ class Painter:
 
     @cached_property
     def _unknown(self) -> NDArray[np.float64]:
-        """Steady light of unknown sources, in the average colour of all images."""
+        """Steady light of unknown sources, in the average colour of the detector."""
         sky = self.sky
-        light = sky.cells.amounts(sky.numbers[sky.model.parts[-1]]).mean(axis=0).astype(float)
+        light = self._even @ sky.cells.amounts(sky.numbers[sky.model.parts[-1]]).astype(float)
         rows, columns = np.divmod(sky.places, sky.stack.side)
         places = STEP * (np.stack([rows, columns]) - sky.stack.side // 2).astype(float)
         picture = self._stamp(light, places, np.inf)
