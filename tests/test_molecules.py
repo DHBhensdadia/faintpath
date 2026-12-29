@@ -85,6 +85,16 @@ def test_the_colour_of_the_sun_is_taken_out():
     assert not any(one.there for one in found)
 
 
+def test_a_gap_in_the_light_of_the_source_is_no_ice():
+    ice = ICES[1]
+
+    found = missing_light(
+        Spectrum(measured(with_band(0.4, ice), images=80)), [ice], with_band(0.4, ice)
+    )
+
+    assert abs(found[0].depth) < 0.06
+
+
 def test_hints_and_certain_bands():
     band = GASES[0]
     assert Missing(band, 0.5, 0.02).there

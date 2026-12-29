@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from faintpath.apart import Measurements
-from faintpath.catalogues import BANDS
+from faintpath.catalogues import BANDS, Band, sensitivity
 from faintpath.spectrum import (
     CHANNELS,
     RANGES,
@@ -222,6 +222,19 @@ def test_scatter_is_compared_with_the_expected_one():
     assert real == pytest.approx(expected, rel=0.3)
     assert more[0] > 1.5 * more[1]
     assert few.scatter(2) is None
+
+
+@pytest.mark.parametrize("band", BANDS, ids=lambda band: band.name)
+def test_a_band_counts_photons(band: Band):
+    def steep(wavelength: np.ndarray) -> np.ndarray:
+        return 100 * wavelength**6
+
+    light, _ = Spectrum(measured(steep, noise=1e-3, scatter=False)).in_band(band)
+
+    # The same light in each photon counter: the energy of a photon falls with the wavelength.
+    wavelength, response = sensitivity(band)
+    counts = response / wavelength
+    assert light == pytest.approx(counts @ steep(wavelength) / counts.sum(), rel=0.004)
 
 
 def test_light_in_the_bands_of_other_telescopes():
