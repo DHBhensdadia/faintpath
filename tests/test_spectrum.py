@@ -147,6 +147,30 @@ def test_wrong_and_hidden_measurements_do_not_count():
     np.testing.assert_allclose(spectrum.channels.light, 1000, rtol=0.05)
 
 
+def test_what_a_bright_neighbour_can_fake():
+    found = measured(star, noise=0.005)
+    later = found.mjd > 60100
+    moment = np.unique(np.round(found.mjd, 3), return_inverse=True)[1]
+    wave = np.random.default_rng(4).normal(size=moment.max() + 1)[moment]
+    visits = found.times(np.where(later, 1.03, 0.97))
+    images = found.times(1 + 0.04 * wave)
+
+    # Two percent of a neighbour with three times the light of the object are six percent of it.
+    beside = 3 * found.light
+    alone = Spectrum(visits), Spectrum(images)
+    close = Spectrum(replace(visits, beside=beside)), Spectrum(replace(images, beside=beside))
+
+    assert alone[0].visits_differ
+    assert not close[0].visits_differ
+    assert close[0].visits[0].error == pytest.approx(0.06, rel=0.1)
+    assert alone[1].change is not None
+    assert alone[1].change.certain
+    assert alone[1].change.faked == 0
+    assert close[1].change is not None
+    assert not close[1].change.certain
+    assert close[1].change.faked == pytest.approx(0.06, rel=0.1)
+
+
 def test_too_few_measurements_are_refused():
     with pytest.raises(ValueError, match="4 good measurements are too few"):
         Spectrum(measured()[np.arange(4)])

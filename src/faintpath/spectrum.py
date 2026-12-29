@@ -111,11 +111,13 @@ class Change:
     """The size is between them with 90 % probability."""
     advantage: float
     """How much more likely this change is than none, as a logarithm."""
+    faked: float = 0.0
+    """Change that the light of neighbours can fake."""
 
     @property
     def certain(self) -> bool:
         """Return whether the object really changes."""
-        return self.advantage > SURE
+        return self.advantage > SURE and self.least > self.faked
 
 
 @dataclass(frozen=True)
@@ -238,8 +240,11 @@ class Spectrum:
         """The brightness in each visit."""
         start, found = len(self._detectors) * NUMBERS, []
         for k in range(self._visit.max() + 1):
-            days = self.measured.mjd[self._visit == k]
-            error = float(np.sqrt(self._fit.covariance[start + k, start + k]))
+            own = self._visit == k
+            days = self.measured.mjd[own]
+            error = float(
+                np.hypot(np.sqrt(self._fit.covariance[start + k, start + k]), self._left(own))
+            )
             factor = 1 + float(self._fit.numbers[start + k])
             found.append(Visit(days.min(), days.max(), len(days), factor, error))
         return found
@@ -276,7 +281,13 @@ class Spectrum:
         chance = np.exp(np.interp(fine, CHANGES, likely) - likely.max())
         reached = np.cumsum(chance) / chance.sum()
         least, typical, most = (float(np.interp(p, reached, fine)) for p in (0.05, 0.5, 0.95))
-        return Change(pairs, typical, least, most, float(likely.max() - likely[0]))
+        advantage = float(likely.max() - likely[0])
+        return Change(pairs, typical, least, most, advantage, self._left(self.used))
+
+    def _left(self, own: NDArray[np.bool_]) -> float:
+        """Return what neighbours can leave behind, as a share of the light of the object."""
+        usual = max(np.median(self.expected[own]), np.median(self.measured.noise[own]))
+        return float(LEFT_OVER * np.median(self.measured.beside[own]) / usual)
 
     def scatter(self, detector: int) -> tuple[float, float] | None:
         """Return the scatter of the measurements around the curve, and what is usual.
