@@ -87,6 +87,16 @@ class View:
     side: int
     """Size on the paper."""
 
+    @classmethod
+    def whole(cls, points: int, side: int) -> "View":
+        """Return the view of a whole picture with so many points in a row.
+
+        The point with the number points // 2 is in the middle of the field. If their number is
+        even, the middle of the picture is half a point beside it.
+        """
+        beside = STEP * ((points - 1) / 2 - points // 2)
+        return cls((beside, beside), points * STEP, side)
+
     def at(self, place: Place) -> tuple[float, float]:
         """Return where a place is in the picture, from the upper left corner."""
         scale = self.side / self.wide
@@ -99,10 +109,10 @@ class View:
         rows, columns = (np.abs(away - middle) <= self.wide / 2 for middle in self.middle)
         return picture[np.ix_(rows, columns)]
 
-    def show(self, name: str, size: float, more: str = "") -> str:
+    def show(self, name: str, points: int, more: str = "") -> str:
         """Return the element that shows an image of the whole field."""
-        x, y = self.at((size / 2, -size / 2))
-        scale = self.side / self.wide * size
+        x, y = self.at((STEP * (points - points // 2 - 0.5), -STEP * (points // 2 + 0.5)))
+        scale = self.side / self.wide * STEP * points
         place = f"translate({x:.2f} {y:.2f}) scale({scale:.3f})"
         return f"<use href='#{name}' transform='{place}' {more}/>"
 
@@ -119,7 +129,7 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
     visits
         In the order of time.
     """
-    count, size = len(visits[0].pictures), len(visits[0].pictures[0]) * STEP
+    count, points = len(visits[0].pictures), len(visits[0].pictures[0])
     heads = [_colours(detector) for detector in detectors]
     if count < len(detectors):
         heads = [f"Detectors {', '.join(map(str, detectors))} in turn"]
@@ -127,8 +137,8 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
     ends = [np.min(places, axis=0), np.max(places, axis=0)] if places else np.zeros((2, 2))
     north, west = np.mean(ends, axis=0).tolist()
     # Something that moves far needs a wider view.
-    wide = min(max(CLOSE, float(np.max(np.ptp(ends, axis=0))) + 6 * MARKED), size)
-    views = [View((0.0, 0.0), size, SIDE), View((north, west), wide, SIDE)]
+    wide = min(max(CLOSE, float(np.max(np.ptp(ends, axis=0))) + 6 * MARKED), STEP * points)
+    views = [View.whole(points, SIDE), View((north, west), wide, SIDE)]
     # The close view is below the whole field, or beside it if there is only one column.
     columns, rows = (count, 2) if count > 1 else (2, 1)
     width = 2 * EDGE + columns * (SIDE + GAP) - GAP
@@ -149,7 +159,7 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
             names = [f"d{d}r{r}v{v}" for v in range(len(visits))]
             images += [_image(key, grey) for key, grey in zip(names, greys, strict=True)]
             pictures = [
-                view.show(key, size, f"class='v{v}' opacity='{int(v == 0)}'")
+                view.show(key, points, f"class='v{v}' opacity='{int(v == 0)}'")
                 for v, key in enumerate(names)
             ]
             marks = [
@@ -161,7 +171,7 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
         # Without movement: the first visit and the last one, both close to the target.
         view = views[1]
         for r, v in enumerate((0, len(visits) - 1)):
-            shown = [view.show(f"d{d}r1v{v}", size), *_frame(view, [visits[v]])]
+            shown = [view.show(f"d{d}r1v{v}", points), *_frame(view, [visits[v]])]
             if r:
                 shown += _path(view, places)
             if d == 0:
@@ -228,8 +238,8 @@ def sheet(
     targets
         Known place of the target in both visits, if it is in the field.
     """
-    size = len(rows[0].earlier) * STEP
-    view, step = View((0.0, 0.0), size, SMALL_SIDE), SMALL_SIDE + GAP
+    points = len(rows[0].earlier)
+    view, step = View.whole(points, SMALL_SIDE), SMALL_SIDE + GAP
     width, top = 2 * EDGE + 4 * step - GAP, 116
     height = top + len(rows) * (step + 24) - GAP - 24 + 72
     images, parts = [], []
@@ -244,7 +254,7 @@ def sheet(
         depth = f"{row.count} images, points to {row.depth:.1f} mag" if row.depth < 99 else ""
         for column, content in enumerate(contents):
             images.append(_image(f"r{r}c{column}", content))
-            shown = [view.show(f"r{r}c{column}", size)]
+            shown = [view.show(f"r{r}c{column}", points)]
             if column < 2 and (place := targets[column]):
                 shown += _corners(view, place)
             if column == 2:

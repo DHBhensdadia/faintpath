@@ -63,6 +63,36 @@ def test_a_film_shows_the_same_light_in_the_same_shade():
     assert re.search(r"Detector 1, 0\.7\d to 1\.1\d µm", drawing)
 
 
+@pytest.mark.parametrize("side", [80, 81])
+def test_the_mark_is_around_the_light(side: int, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("test_watch_drawing.SIDE", side)
+    place = (31.0, 22.0)  # arcseconds to the north and to the west
+    seen = visit(60000, place, 1)
+    rows = [Compared(1, *(picture(*place),) * 2, picture() * 0, picture(*place), 9, 20.0)]
+
+    for drawing, mark in (
+        (film("Test star", [1], [seen]), "class='t[fc]'"),
+        (sheet("Test star", ("then", "now"), rows, [], (place, None)), " *fill"),
+    ):
+        shown = images(drawing)
+        windows = re.findall(
+            r"<use href='#(\w+)' transform='translate\((\S+) (\S+)\) scale\((\S+)\)'[^<]*/>"
+            rf"(?:(?!</svg>|<use).)*?<path d='M-[^']*' transform='translate\((\S+) (\S+)\)' {mark}",
+            drawing,
+            re.DOTALL,
+        )
+        assert windows
+        for name, *numbers in windows:
+            left, top, scale, across, down = map(float, numbers)
+            points = (np.indices((side, side)) + 0.5) * scale / side
+            peak = np.unravel_index(np.argmax(shown[name]), (side, side))
+            away = np.hypot(*(np.indices((side, side)) - np.reshape(peak, (2, 1, 1))))
+            light = np.where(away < 4, shown[name].astype(float) ** 4, 0)
+            y, x = (float(np.sum(part * light) / np.sum(light)) for part in points)
+            assert left + x == pytest.approx(across, abs=0.15 * scale / side)
+            assert top + y == pytest.approx(down, abs=0.15 * scale / side)
+
+
 def test_a_film_has_a_version_without_movement():
     drawing = film("Test star", [1, 2], THREE)
 
