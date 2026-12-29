@@ -326,3 +326,19 @@ def test_images_that_cannot_be_used(archive):
 
     with pytest.raises(ArchiveError, match="None of the images"):
         everything(still(), pieces)
+
+
+@pytest.mark.parametrize(("count", "told"), [(5, False), (6, True)])
+def test_a_long_path_is_announced(
+    archive, capsys: pytest.CaptureFixture[str], count: int, *, told: bool
+):
+    pieces = SKY.images()
+    archive(SKY, pieces, {name_of(mjd): "damaged" for mjd in TIMES})
+    entries = [ImageEntry(p.exposure.mjd, 1, p.exposure.name, 1) for p in pieces]
+
+    with pytest.raises(ArchiveError):
+        gather(still(), count * [Stretch(FIELD, entries, [])])
+
+    text = capsys.readouterr().err
+    assert (f"The path has {count} parts, and each takes about a minute." in text) == told
+    assert f"Part {count} of {count} of the path:" in text

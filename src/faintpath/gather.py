@@ -34,6 +34,8 @@ NEEDED = 180.0
 """Arcseconds around an object that are loaded."""
 LONGEST = 240.0
 """Arcseconds of a path that are loaded as one field."""
+FEW_PARTS = 5
+"""With more parts of a path, the user is told how long it takes."""
 MOST_IMAGES = 100
 """Images of the object that are used, for each detector. There can be thousands close to the poles
 of the ecliptic."""
@@ -172,6 +174,11 @@ def _around(ra: NDArray[np.float64], dec: NDArray[np.float64]) -> SquareField:
 def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
     """Load the images and measure the object in each of them."""
     measured, near, failed, meant = [], [], {}, None
+    if len(parts) > FEW_PARTS:
+        say(
+            f"The path has {len(parts)} parts, and each takes about a minute. With --visit, only one "
+            f"visit is measured."
+        )
     for number, part in enumerate(parts, 1):
         if len(parts) > 1:
             say(f"Part {number} of {len(parts)} of the path:")

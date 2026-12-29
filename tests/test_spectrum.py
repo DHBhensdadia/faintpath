@@ -147,6 +147,19 @@ def test_wrong_and_hidden_measurements_do_not_count():
     np.testing.assert_allclose(spectrum.channels.light, 1000, rtol=0.05)
 
 
+def test_a_place_that_is_seen_all_the_time_has_a_value_for_each_month():
+    found = measured(star, noise=0.005)
+    found = replace(found, mjd=np.random.default_rng(3).uniform(60000, 60119, len(found)))
+    brighter = found.times(np.where(found.mjd > 60080, 1.04, 1.0))
+
+    parts = Spectrum(brighter).visits
+
+    assert [part.images for part in parts] == np.histogram(found.mjd, 3, density=False)[0].tolist()
+    assert [part.brightness - parts[0].brightness for part in parts] == pytest.approx(
+        [0, 0, 0.04], abs=0.005
+    )
+
+
 def test_what_a_bright_neighbour_can_fake():
     found = measured(star, noise=0.005)
     later = found.mjd > 60100
@@ -168,7 +181,7 @@ def test_what_a_bright_neighbour_can_fake():
     assert alone[1].change.faked == 0
     assert close[1].change is not None
     assert not close[1].change.certain
-    assert close[1].change.faked == pytest.approx(0.06, rel=0.1)
+    assert close[1].change.faked == pytest.approx(0.12, rel=0.1)
 
 
 def test_too_few_measurements_are_refused():

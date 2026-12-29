@@ -26,7 +26,7 @@ from scipy.linalg import solve_triangular
 from faintpath.apart import LEFT_OVER, Measurements
 from faintpath.catalogues import GAP, LEAST_COVERED, Band, sensitivity
 from faintpath.spectra import Curves
-from faintpath.visits import NEW_VISIT
+from faintpath.visits import visits
 
 CHANNELS = 17
 """In each detector."""
@@ -112,7 +112,7 @@ class Change:
     advantage: float
     """How much more likely this change is than none, as a logarithm."""
     faked: float = 0.0
-    """Change that the light of neighbours can fake."""
+    """Change that the light of neighbours can fake (2 σ)."""
 
     @property
     def certain(self) -> bool:
@@ -152,7 +152,10 @@ class Spectrum:
         if len(self.measured) < FEWEST:
             raise ValueError(f"{len(self.measured)} good measurements are too few for a spectrum")
         self.usual_change = WORLD_CHANGE if world else VISIT_CHANGE
-        self._visit = _groups(self.measured.mjd, NEW_VISIT)
+        self._visit = np.empty(len(self.measured), np.intp)
+        order = np.argsort(self.measured.mjd)
+        for k, part in enumerate(visits(self.measured.mjd[order])):
+            self._visit[order[part]] = k
         self._moment = _groups(self.measured.mjd, MOMENT)
         self._detectors = np.unique(self.measured.detector)
         self._curves = {d: self._curve(d) for d in self._detectors.tolist()}
@@ -282,10 +285,10 @@ class Spectrum:
         reached = np.cumsum(chance) / chance.sum()
         least, typical, most = (float(np.interp(p, reached, fine)) for p in (0.05, 0.5, 0.95))
         advantage = float(likely.max() - likely[0])
-        return Change(pairs, typical, least, most, advantage, self._left(self.used))
+        return Change(pairs, typical, least, most, advantage, 2 * self._left(self.used))
 
     def _left(self, own: NDArray[np.bool_]) -> float:
-        """Return what neighbours can leave behind, as a share of the light of the object."""
+        """Return what neighbours usually leave behind, as a share of the light of the object."""
         usual = max(np.median(self.expected[own]), np.median(self.measured.noise[own]))
         return float(LEFT_OVER * np.median(self.measured.beside[own]) / usual)
 
