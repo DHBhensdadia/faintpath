@@ -10,6 +10,7 @@ from faintpath.spectrum import (
     CHANNELS,
     RANGES,
     SHARPNESS,
+    Change,
     Spectrum,
     centres,
     detector_at,
@@ -233,6 +234,17 @@ def test_what_a_neighbour_leaves_is_not_a_change():
     change = Spectrum(found).change
     assert change is not None
     assert change.certain
+    # The light of the neighbour is an error that both detectors share, so it explains the change.
+    assert change.typical == pytest.approx(0.02, abs=0.005)
+    assert beside.typical < 0.01
+
+
+def test_a_change_must_be_larger_than_what_a_neighbour_fakes():
+    change = Change(pairs=100, typical=0.07, least=0.05, most=0.09, advantage=50)
+
+    assert change.certain
+    assert replace(change, faked=0.04).certain
+    assert not replace(change, faked=0.06).certain
 
 
 def test_a_change_needs_images_that_were_taken_together():

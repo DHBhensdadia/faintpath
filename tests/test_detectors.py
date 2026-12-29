@@ -18,6 +18,7 @@ from test_watch_drawing import images
 from faintpath.cli import main
 from faintpath.detectors_drawing import SIDE, UNSEEN, Look, draw_detectors
 from faintpath.stack import STEP
+from faintpath.study import StarLists
 from faintpath.target import Target
 
 pytestmark = pytest.mark.usefixtures("artificial")
@@ -50,6 +51,22 @@ def aim(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         monkeypatch.setattr("faintpath.options.find_target", lambda _: target)
 
     return choose
+
+
+def test_a_moving_target_is_on_the_list_of_stars_once():
+    stars = SKY.stars()
+    zero = np.zeros(1)
+    # In 2016 it is where the listed star is, and ten years later 100″ north of it.
+    motion = {"motion_east": zero, "motion_north": zero + 10000}
+    moving = replace(stars[:1], **motion, epoch=zero + 2016)
+    target = Target("Test star", "star", "a test", moving)
+    then = 57388.5 + 365.25 * np.array([0, 10])  # 2016 and 2026
+    lists = [StarLists(stars, stars[:0]).including(target, mjd) for mjd in then.tolist()]
+    still = replace(target, body=stars[:1])
+
+    assert [len(each.field) for each in lists] == [len(stars), len(stars) + 1]
+    assert lists[1].field.motion_north[-1] == 10000
+    assert len(StarLists(stars, stars[:0]).including(still, then[1]).field) == len(stars)
 
 
 def test_a_place_in_two_detectors(archive, aim, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
