@@ -47,6 +47,13 @@ CLOSE = 1.0
 FAINT = 100.0
 """... if it has less than this many σ in a typical image. The shape of a star is only known within
 a few percent. In finer steps, this error of a bright star would be taken for a hidden one."""
+MOST = 100
+"""Stars that get a spectrum of their own: the brightest ones, and those close to the object ..."""
+FARTHER = 0.5
+"""... where a pixel of distance counts as much as this many magnitudes."""
+GROUPS = 8
+"""In a crowded place, all other stars are put into this many groups of the same colour. The stars of
+a group have the same spectrum, and Gaia says how much light each of them has."""
 STAR_NUMBERS, UNKNOWN_NUMBERS = 9, 4
 """Numbers that describe the spectrum of a neighbour, and that of unknown light, in a detector."""
 CHANGE = 0.02
@@ -299,13 +306,30 @@ class Surroundings:
         waves = self.wavelength[np.arange(len(self.images)), row.astype(int), column.astype(int)]
         return curves.bumps(waves).astype(float)
 
-    def neighbours(self, stars: Stars) -> NDArray[np.float64]:
-        """Return the places of all known stars whose light reaches these pixels."""
+    def neighbours(self, stars: Stars) -> tuple[Stars, NDArray[np.float64]]:
+        """Return the known stars whose light reaches these pixels, and their places.
+
+        Those that disturb the most come first.
+        """
         if not len(stars):
-            return np.empty((0, len(self.images), 2))
+            return stars, np.empty((0, len(self.images), 2))
         places = self.places(*stars.seen_from(Viewpoints.of(self.exposures)))
-        away = np.abs(np.nan_to_num(places, nan=1e6) - AROUND).max(axis=2).min(axis=1) - AROUND
-        return places[(away < OUTSIDE) | ((away < FAR) & (stars.g < BRIGHT))]
+        middle = np.abs(np.nan_to_num(places, nan=1e6) - AROUND).max(axis=2).min(axis=1)
+        away = middle - AROUND
+        near = np.flatnonzero((away < OUTSIDE) | ((away < FAR) & (stars.g < BRIGHT)))
+        near = near[np.argsort(stars.g[near] + FARTHER * middle[near], kind="stable")]
+        return stars[near], places[near]
+
+    def known(self, stars: Stars) -> "_Points":
+        """Return the points of all known stars whose light reaches these pixels."""
+        near, places = self.neighbours(stars)
+        own = _Points.of(self, places[:MOST], self.curves[0], halo=True)
+        if len(near) <= MOST:
+            return own
+        others = _Points.of(self, places[MOST:], self.curves[0], halo=False)
+        red = np.where(np.isfinite(near.rp), near.rp, near.g)[MOST:]
+        order = np.argsort(near.g[MOST:] - red, kind="stable")
+        return own.joined(others.grouped(np.array_split(order, GROUPS), 10 ** (-0.4 * red)))
 
     def raster(self, *, fine: bool) -> NDArray[np.float64]:
         """Return the places where unknown light is assumed.
@@ -354,12 +378,12 @@ class Surroundings:
         """
         places = self.places(ra[None, self.images], dec[None, self.images])
         whole, *moved = self.shares(places, halo=True, shifts=True)[:, 0]
-        known, unknown = self.neighbours(stars), self.raster(fine=self._sigma(whole) < FAINT)
+        unknown = self.raster(fine=self._sigma(whole) < FAINT)
         found = _Explanation(
             self,
             whole,
             np.array(moved),
-            _Points.of(self, known, self.curves[0], halo=True),
+            self.known(stars),
             _Points.of(self, unknown, self.curves[1], halo=False),
         )
         k = np.flatnonzero(np.isin(self.images, wanted))
@@ -411,6 +435,27 @@ class _Points:
 
     def __len__(self) -> int:
         return len(self.shares)
+
+    def grouped(self, groups: Sequence[NDArray[np.intp]], light: NDArray[np.float64]) -> Self:
+        """Make one point of each group, in which each star has its share of the light."""
+        weight = np.zeros((len(groups), len(self)))
+        for k, group in enumerate(groups):
+            weight[k, group] = light[group] / light[group].sum()
+        return replace(
+            self,
+            shares=np.einsum("gj,jnp->gnp", weight, self.shares),
+            bumps=np.einsum("gj,jnm->gnm", weight, self.bumps),
+            shifts=np.einsum("gj,ajnp->agnp", weight, self.shifts),
+        )
+
+    def joined(self, others: Self) -> Self:
+        """Return these points and others with the same kind of spectrum."""
+        return replace(
+            self,
+            shares=np.concatenate([self.shares, others.shares]),
+            bumps=np.concatenate([self.bumps, others.bumps]),
+            shifts=np.concatenate([self.shifts, others.shifts], axis=1),
+        )
 
     def light(self) -> NDArray[np.float64]:
         """Return the light in each pixel from each number, with the axes image, number, pixel."""

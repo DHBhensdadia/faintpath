@@ -284,9 +284,40 @@ def test_only_stars_whose_light_arrives_are_neighbours():
     stars = without(MIDDLE.add(1, 1, 1))[np.zeros(5, int)]
     stars = replace(stars, ra=ra, dec=dec, g=np.array([19, 19, 19, 12.0, 12.0]))
 
-    found = [len(around.neighbours(stars[k : k + 1])) for k in range(5)]
+    found = [len(around.neighbours(stars[k : k + 1])[0]) for k in range(5)]
+    # A bright star comes first, and of two equal ones the closer one.
+    ordered = around.neighbours(replace(stars, number=np.arange(5))[::-1])[0].number
 
     assert found == [1, 1, 0, 1, 0]
+    assert ordered.tolist() == [3, 0, 1]
+
+
+def test_a_crowded_place(monkeypatch: pytest.MonkeyPatch):
+    rng = np.random.default_rng(7)
+    sky = MIDDLE
+    for north, west, light in zip(
+        *rng.uniform(-7, 7, (2, 150)), np.exp(rng.normal(size=150)), strict=True
+    ):
+        sky = sky.add(north, west, light)
+    stars = replace(without(sky), g=20 - 2.5 * np.log10(sky.light[1:]))
+
+    every = light_of(sky.images(), stars)
+    monkeypatch.setattr(apart, "MOST", 30)
+    around = apart.Surroundings(sky.images(), *place(0, 0))
+    few = light_of(sky.images(), stars)
+
+    assert len(around.known(stars)) == 30 + apart.GROUPS
+    assert abs(together(every, 2)) < 3
+    assert abs(together(few, 2)) < 3
+    assert np.std(off(few, 2)) < 1.5
+    # The stars without a spectrum of their own are not forgotten. Their groups give their light.
+    assert few.beside == pytest.approx(every.beside, rel=0.1)
+    near, places = around.neighbours(stars)
+    light = 10 ** (-0.4 * near.g[30:]) @ around.shares(places[30:], halo=False)[:, 0]
+    groups = around.known(stars).shares[30:, 0].T
+    np.testing.assert_allclose(
+        groups @ np.linalg.lstsq(groups, light)[0], light, atol=1e-6 * light.max()
+    )
 
 
 def test_a_bright_object_does_not_get_the_fine_raster(monkeypatch: pytest.MonkeyPatch):
