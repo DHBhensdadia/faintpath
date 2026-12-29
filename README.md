@@ -23,6 +23,7 @@ Outside of the Milky Way, one visit of the telescope is enough to find half of t
 | `faintpath search` | [Looks for moving bodies](#search-for-moving-bodies), and [measures what it would have found](#what-would-have-been-found) |
 | `faintpath results` | [Keeps every result](#earlier-results), says when it is outdated, and does a search again to compare every number |
 | `faintpath images` | [Loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use |
+| `faintpath watch` | [Shows a place at every visit](#watch-a-place) of the telescope as a film, and lists what changed |
 | `faintpath index` | [Keeps the list of all images](#the-list-of-all-images), and tells when NASA has replaced one |
 | `faintpath sky` | [Subtracts everything that does not move](#subtract-everything-that-does-not-move), and shows what remains |
 | `faintpath stars` | [Measures the brightness of known stars](#how-exact-is-the-brightness), and compares it with other telescopes |
@@ -200,6 +201,48 @@ In Python, `faintpath.light.measure` gives the brightness of any place in an ima
 - **The uncertainty was tested.** If it is right, 68 % of repeated measurements differ by less than one uncertainty. At the emptiest places of four fields it is 67 to 69 % in every detector. For bright stars without close neighbours it is 68 to 69 % in detectors 1 to 4, and between 58 and 74 % in single fields. These stars also set the part of the uncertainty that grows with the light. For the eleven standard stars, which did not, it is 65 to 76 %. Beside other stars the true uncertainty is larger, because the light of the neighbours is not removed yet.
 
 [`benchmarks/star_shapes.py`](benchmarks/star_shapes.py) repeats the learning from the public images, with isolated Gaia stars at four other places and eleven standard stars.
+
+## Watch a place
+
+What did a place look like at every visit of the telescope, and what changed there?
+
+```console
+$ faintpath watch "Barnard's Star" --movie barnard.svg
+Visit  first and last day        images  D1  D2  D3
+    1  2025-08-15 to 2025-09-01          18  23  18
+    3  2026-03-11 to 2026-03-23          19  19  18
+    5  2026-08-16 to 2026-09-22          19  24  19
+Not shown, because a detector has too few images: 2 (2025-09-30 to 2025-10-01), 4 (2026-04-10 to 2026-05-04)
+From visit 1 to visit 5:
+  No         RA       Dec  what                                              D1, µJy    D2, µJy    D3, µJy
+   1   269.4460   +4.7701  star, G 8.2, moved 10.3″ (the target is here)           –          –          –
+Half of the 281 bright stars changed by less than 0.8 %, nine of ten by less than 2.1 %.
+…
+```
+
+![Barnard's Star moves by 10 arcseconds in a year, and all other stars stand still](docs/barnards-star.svg)
+
+The answer takes three to five minutes, because the whole place is explained first. The film is one file. Open it in any browser: it fades from visit to visit, stops while the mouse is on it, and shows the first and the last visit side by side if moving pictures are turned off on the computer.
+
+`--picture FILE.svg` draws two visits, their difference and all images together for a paper. White places in the difference were not measured in both visits. `--save FILE.fits` stores all pictures in MJy/sr with their uncertainties, and the list of changes. `--compare 1 3` chooses the visits. Planets, asteroids and comets move within a visit, and `--every 2` shows them in pieces of two days. The command is new and not in version 0.2.0. Until the next version, install it with `pip install git+https://github.com/DHBhensdadia/faintpath`.
+
+SPHEREx has large pixels, and every image shows a place in other colours. In a plain average of the images of a visit, the middle of a steady star changes by 8 to 17 % from visit to visit. Whoever compares two such averages sees changes everywhere. So faintpath does not average stars. It knows them from the model of the [sky that does not move](#subtract-everything-that-does-not-move), measures how bright each one was in this visit, and paints all of them with one shape. What the images show beyond that is averaged and added, so nothing new can get lost.
+
+A calm picture must not hide a real change, so this was tested with changes that we put into the images. Three test fields, detectors 1 to 3:
+
+| Tested | Result |
+|---|---|
+| Steady stars from visit to visit, in their brightest place | half of them change by less than 0.5 to 1.0 %, nine of ten by less than 1.5 to 2.4 % |
+| Stars that we made 1.03 to 3 times brighter in one visit | shown with the right light within 0.7 %. If several bright stars change at once in a field with few stars, within 1.9 % |
+| Points that nobody has listed | steady ones are shown with the right light within 0.6 %, new and moving ones within 2 % |
+| Empty places in the difference of two visits | 68 % within 0.96 to 0.98 σ, 0.2 to 0.5 % beyond 3 σ. Pure chance gives 68 % and 0.3 % |
+| The list of changes, for nine pairs of visits | five entries. One is Eris, which nobody had told the program. The other four are probably errors, two of them at the same star |
+
+A change is only listed if a second detector shows it too. Three things to know:
+
+- **The middle of a very bright star is missing in the images.** Such a star is painted with its usual light, from what is left of it. A note says so. Up to 100″ beside it, its halo can cause false changes.
+- **More images do not always show fainter things.** From some number of images on, faint stars and galaxies that nobody has listed are brighter than the noise. The last lines of the answer say for each detector where that is.
+- **Two visits are not compared if that would be wrong**, for example with fewer than six images, and the answer says why.
 
 ## Subtract everything that does not move
 
