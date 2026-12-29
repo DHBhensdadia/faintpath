@@ -31,7 +31,8 @@ jobs:
   linux:
     name: Python ${{ matrix.python }} on Linux
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Usually 5 minutes, but some machines of GitHub need more than twice as long.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +45,8 @@ jobs:
     env:
       UV_PYTHON: ${{ matrix.python }}
       TESTS: ${{ matrix.tests }}
+      # Each processor already runs its own tests.
+      OPENBLAS_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
