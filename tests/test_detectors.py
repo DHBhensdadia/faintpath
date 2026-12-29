@@ -75,6 +75,7 @@ def test_a_place_in_two_detectors(archive, aim, tmp_path: Path, capsys: pytest.C
         assert float(light.replace(",", "")) == pytest.approx(true, rel=0.04)
         assert 0 < float(error) < float(depth)
     assert "Note" not in text
+    assert f"\n{2 * len(TIMES)} images from 2 visits\n" in text
 
     drawing = picture.read_text(encoding="utf-8")
     assert set(images(drawing)) == {"d1", "d2"}
@@ -107,7 +108,9 @@ def test_the_middle_of_a_very_bright_star(archive, aim, capsys: pytest.CaptureFi
 
     assert main(["detectors", "Test star", *HERE[3:]]) == 0
 
-    assert capsys.readouterr().out.count("not measured") == 2
+    text = capsys.readouterr().out
+    assert text.count("not measured") == 2
+    assert re.search(r"Note: in detector \d, \d, no pixel at this place is good in enough", text)
 
 
 def test_a_target_that_moves_is_shown_in_one_visit(
@@ -120,6 +123,7 @@ def test_a_target_that_moves_is_shown_in_one_visit(
 
     text = capsys.readouterr().out
     assert len(re.findall(r"D\d .* µm +14 ", text)) == 2
+    assert "Visit 2 of 2: 2023-08-24 to 2023-09-06, 28 of 44 images" in text
     moved = re.search(r"Note: Test star moves by (\d+)″ in these images, so its picture is", text)
     assert moved
     assert float(moved[1]) == pytest.approx(400 * 13 / 365.25, abs=1)

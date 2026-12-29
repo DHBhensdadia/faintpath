@@ -60,7 +60,7 @@ def execute(options: argparse.Namespace) -> int:
     """Do what the command line asks for and return the exit code."""
     try:
         found = look_up(options)
-        study = next(studies(arrange(found, choose=evenly)))
+        study = next(studies(arrange(found, choose=evenly, together=True)))
     except NoStudyError as reason:
         return reason.code
     views = [Seen.of(found, part) for part in study.sky.parts]
@@ -152,6 +152,12 @@ def table(found: Found, views: list[Seen]) -> str:
     if missing:
         names = ", ".join(map(str, missing))
         lines.append(f"Note: detector {names} has not seen this place in enough images.")
+    hidden = [str(seen.detector) for seen in views if seen.place and not np.isfinite(seen.light)]
+    if hidden:
+        lines.append(
+            f"Note: in detector {', '.join(hidden)}, no pixel at this place is good in enough images. "
+            f"They are overloaded, damaged, or show the copy of a bright star."
+        )
     moved = max(seen.moved for seen in views)
     if moved > SMEARED:
         lines.append(

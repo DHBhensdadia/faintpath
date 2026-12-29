@@ -16,7 +16,7 @@ its standard stars. This is not a part of the errors here.
 
 from dataclasses import dataclass, replace
 from functools import cached_property
-from itertools import pairwise
+from itertools import combinations, pairwise
 from typing import Self
 
 import numpy as np
@@ -67,8 +67,9 @@ CERTAIN = 5.0
 """A measurement that differs by this many σ is left out."""
 SURE = 4.5
 """How much more likely a change must be than none, as a logarithm. This is 3 σ."""
-VISIT_ERROR = 0.01
-"""Differences between visits that also steady standard stars show."""
+VISIT_ERROR = 0.006
+"""Error of the brightness of a visit beyond the stated one. With it, 68 % of 198 differences between
+visits of 61 stars in our test fields are within 1 σ."""
 MOST_CHECKS = 4
 """How often it is checked at most which measurements fit."""
 ROUNDS = 6, 2
@@ -245,10 +246,11 @@ class Spectrum:
 
     @property
     def visits_differ(self) -> bool:
-        """Whether a visit is clearly brighter or fainter than the mean of all."""
+        """Whether two of the visits clearly have another brightness."""
         return any(
-            abs(visit.brightness - 1) > CERTAIN * np.hypot(visit.error, VISIT_ERROR)
-            for visit in self.visits
+            abs(one.brightness - other.brightness)
+            > CERTAIN * np.sqrt(one.error**2 + other.error**2 + 2 * VISIT_ERROR**2)
+            for one, other in combinations(self.visits, 2)
         )
 
     @cached_property

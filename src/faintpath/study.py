@@ -175,7 +175,9 @@ def look_up(options: argparse.Namespace) -> Found:
         raise NoStudyError(1) from problem
 
 
-def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) -> Order:
+def arrange(
+    found: Found, *, every: bool = False, choose: Choice | None = None, together: bool = False
+) -> Order:
     """Choose the images that a study of a field needs, and the stars.
 
     Parameters
@@ -186,6 +188,8 @@ def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) 
         As for `plan`.
     choose
         Returns the numbers of the images to use, as `spread` does.
+    together
+        Whether all visits count the same, as long as the target stays in the field.
     """
     try:
         field, entries, chosen = found.field, found.entries, found.chosen
@@ -197,7 +201,9 @@ def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) 
             raise NoStudyError(1)
         visit = f"Visit {found.number} of {found.count}: {found.when}"
         about = [f"{visit}, {len(chosen)} of {len(entries)} images"]
-        if found.target.moves:
+        if together and found.stays:
+            about = [f"{len(entries)} images from {found.count} visits"]
+        elif found.target.moves:
             about.append(where(found))
         print("\n".join(about))
 
