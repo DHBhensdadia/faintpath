@@ -10,12 +10,13 @@ import numpy as np
 from astropy.io import fits
 from astropy.table import Table
 from astropy.time import Time
+from numpy.typing import NDArray
 
 from faintpath.archive import ArchiveError
 from faintpath.catalogues import BANDS, Band, known_brightness, sensitivity
 from faintpath.environment import software_versions
 from faintpath.gather import Gathered, gather, stretches
-from faintpath.molecules import GASES, ICES, Missing, missing_light
+from faintpath.molecules import GASES, ICES, Missing, missing_light, without_contradictions
 from faintpath.options import Found, QuestionError, add_limits, add_target, find, say
 from faintpath.reflection import sunlight
 from faintpath.spectrum import (
@@ -41,8 +42,9 @@ DEEP = 0.5
 """With a band this deep, the light in J, Ks and W1 depends strongly on the exact edges of the filters.
 Compared with H, the published spectrum of Gliese 570 D (SpeX) has 24 % more light in J than 2MASS and
 17 % less in Ks. That of SIMP J0136 (Webb) has 14 % more in W1 than WISE. Ours show the same."""
-WARM, HEAT = 4.0, 2.5
-"""A world closer to the Sun than this many AU shines by its own heat beyond this many µm."""
+WARM = 4.0
+"""No ice is looked for on a world that is closer to the Sun than this many AU. Rock has bands at the
+same wavelengths, and beyond 2.5 µm the world shines by its own heat."""
 
 
 def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -157,16 +159,11 @@ class Result:
             )
         spectrum = Spectrum(gathered.measured, world=world)
         if world:
-            missing = missing_light(
-                spectrum, ICES, lambda wave: sunlight(wave, wave / SHARPNESS[detector_at(wave) - 1])
-            )
             if gathered.from_sun is not None and gathered.from_sun < WARM:
-                missing = [
-                    Missing(m.band, np.nan, np.nan, "it shines by its own heat there")
-                    if m.band.right[1] > HEAT
-                    else m
-                    for m in missing
-                ]
+                reason = "so close to the Sun, rock absorbs at the same wavelengths as ice"
+                missing = [Missing(ice, np.nan, np.nan, reason) for ice in ICES]
+            else:
+                missing = without_contradictions(missing_light(spectrum, ICES, _sunlight))
             return cls(found, gathered, spectrum, missing, [], {})
         # Catalogues measure a galaxy in larger circles than we do.
         galaxy = found.target.kind.startswith("galaxy")
@@ -274,6 +271,11 @@ class Result:
                 value = f"{missing.depth:.0%} ± {max(missing.error, 0.01):.0%}"
             elif missing.perhaps:
                 value = f"perhaps {missing.depth:.0%} ± {max(missing.error, 0.01):.0%}"
+            elif missing.against > 0:
+                value = (
+                    f"{missing.depth:.0%} ± {max(missing.error, 0.01):.0%}, but no {missing.band.molecule}: "
+                    f"nothing is missing at {missing.against:.2f} µm"
+                )
             else:
                 value = f"nothing clear, below {missing.most:.0%}"
             lines.append(f"  {missing.band.molecule:<15} {missing.band.middle:.2f} µm   {value}")
@@ -423,6 +425,11 @@ class Result:
                 fits.BinTableHDU(bands, name="MOLECULES"),
             ]
         )
+
+
+def _sunlight(wavelength: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Return the light of the Sun as each channel of SPHEREx sees it, in any unit."""
+    return sunlight(wavelength, wavelength / SHARPNESS[detector_at(wavelength) - 1])
 
 
 def _digits(error: float) -> int:

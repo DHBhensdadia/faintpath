@@ -57,6 +57,8 @@ CHANGES = 0.0, 0.005, 0.01, 0.02, 0.03, 0.05, 0.08, 0.13, 0.2, 0.3, 0.5
 """Typical change of the object from moment to moment, as a share. All are tried."""
 UNEXPLAINED = 0.0, 0.01, 0.02, 0.04, 0.08, 0.16, 0.3
 """Scatter of single images beyond what is usual, as a share. All are tried."""
+LASTING = 0.0, 0.02, 0.05, 0.1, 0.2
+"""How long a change lasts, in days. All are tried. 0 means that each moment is different."""
 VISIT_CHANGE, WORLD_CHANGE = 0.1, 0.5
 """Typical change from visit to visit that is expected of a star, and of a world."""
 MOMENT = 2e-4
@@ -190,6 +192,8 @@ class Spectrum:
         for name, values in (
             ("bend", BENDS),
             ("unexplained", UNEXPLAINED),
+            ("change", CHANGES),
+            ("lasting", LASTING),
             ("change", CHANGES),
             ("unexplained", UNEXPLAINED),
         ):
@@ -330,6 +334,7 @@ class _Guess:
     bend: float
     change: float
     unexplained: float
+    lasting: float = 0.0
 
 
 class _Fit:
@@ -342,6 +347,9 @@ class _Fit:
         visits = np.eye(spectrum._visit.max() + 1)[spectrum._visit]
         count = bumps.shape[1]
         together = spectrum._moment[:, None] == spectrum._moment
+        alike = together * 1.0
+        if guess.lasting:
+            alike = np.exp(-np.abs(measured.mjd[:, None] - measured.mjd) / guess.lasting)
         noise = measured.shared + np.diag(measured.noise**2)
         # Two detectors look through the same telescope. So what a neighbour leaves behind can be
         # the same in both, and must not be taken for a change of the object.
@@ -358,7 +366,7 @@ class _Fit:
             bright = height * factor
             usual = noise + np.diag((measured.scatter * bright) ** 2)
             uncertainty = usual + np.diag((guess.unexplained * bright) ** 2)
-            uncertainty += guess.change**2 * np.outer(bright, bright) * together
+            uncertainty += guess.change**2 * np.outer(bright, bright) * alike
             root = np.linalg.cholesky(uncertainty[np.ix_(used, used)])
             matrix = np.concatenate([bumps * factor[:, None], visits * height[:, None]], axis=1)
             # The light is the curve times the factor of the visit. So this is a step of Newton.

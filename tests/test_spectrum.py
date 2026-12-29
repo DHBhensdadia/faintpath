@@ -6,6 +6,7 @@ import pytest
 
 from faintpath.apart import Measurements
 from faintpath.catalogues import BANDS, Band, sensitivity
+from faintpath.molecules import GASES, missing_light
 from faintpath.spectrum import (
     CHANNELS,
     RANGES,
@@ -237,6 +238,27 @@ def test_what_a_neighbour_leaves_is_not_a_change():
     # The light of the neighbour is an error that both detectors share, so it explains the change.
     assert change.typical == pytest.approx(0.02, abs=0.005)
     assert beside.typical < 0.01
+
+
+def test_a_rotating_object_gets_honest_errors_and_no_molecules():
+    found = measured(star, images=80, noise=0.005)
+    # In both visits, SPHEREx goes through all wavelengths in order while the object turns.
+    order = np.lexsort([found.wavelength, found.detector])
+    step, visit = np.divmod(np.tile(np.arange(80), 6), 2)
+    pair = (found.detector[order] - 1) % 3
+    found = replace(found[order], mjd=60000 + step / 50 + pair / 500 + 181.37 * visit)
+    turned = found.times(np.exp(0.12 * np.sin(2 * np.pi * found.mjd / 0.13)))
+
+    spectrum = Spectrum(turned, world=True)
+
+    channels = spectrum.channels
+    share = channels.light / star(channels.wavelength)
+    away = (share / np.median(share) - 1) / (channels.error / channels.light)
+    assert spectrum.change is not None
+    assert spectrum.change.certain
+    assert np.sqrt(np.mean(away**2)) < 1.5
+    assert np.median(channels.error / channels.light) < 0.05
+    assert not any(gas.there for gas in missing_light(spectrum, GASES))
 
 
 def test_a_change_must_be_larger_than_what_a_neighbour_fakes():

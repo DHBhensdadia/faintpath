@@ -9,7 +9,7 @@ This is a measurement, not an identification. Other matter can absorb at the sam
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -67,6 +67,9 @@ CERTAIN, LEAST = 5.0, 0.1
 """A band is there if it has this many σ and this depth. Ordinary stars have dips up to a few
 percent at these wavelengths, for other reasons."""
 PERHAPS = 3.0
+CONTRADICTS = 0.5
+"""The bands of an ice get stronger towards longer wavelengths. If a longer one is measured and has
+less than this share of the depth, the dip is no ice."""
 
 
 @dataclass(frozen=True)
@@ -79,16 +82,20 @@ class Missing:
     error: float
     why_not: str = ""
     """Why nothing can be said."""
+    against: float = np.nan
+    """Wavelength in µm of a stronger band of the same ice that is not there. Then this one belongs to
+    something else."""
 
     @property
     def there(self) -> bool:
         """Whether the band is clearly there."""
-        return self.depth > max(LEAST, CERTAIN * self.error)
+        return np.isnan(self.against) and self.depth > max(LEAST, CERTAIN * self.error)
 
     @property
     def perhaps(self) -> bool:
         """Whether there is a hint of the band."""
-        return not self.there and self.depth > max(LEAST, PERHAPS * self.error)
+        clear = max(LEAST, PERHAPS * self.error)
+        return np.isnan(self.against) and not self.there and self.depth > clear
 
     @property
     def most(self) -> float:
@@ -114,6 +121,21 @@ def missing_light(
         the object shines by itself.
     """
     return [_missing(spectrum, band, source) for band in bands]
+
+
+def without_contradictions(ices: Sequence[Missing]) -> list[Missing]:
+    """Mark the dips that cannot belong to their ice, because its stronger bands are not there."""
+    found = []
+    for ice in ices:
+        against = [
+            other.band.middle
+            for other in ices
+            if other.band.molecule == ice.band.molecule
+            and other.band.middle > ice.band.middle
+            and other.most < CONTRADICTS * ice.depth
+        ]
+        found.append(replace(ice, against=against[-1]) if against else ice)
+    return found
 
 
 def _missing(

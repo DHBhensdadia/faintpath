@@ -2,7 +2,14 @@ import numpy as np
 import pytest
 from test_spectrum import flat, measured, star
 
-from faintpath.molecules import GASES, ICES, Band, Missing, missing_light
+from faintpath.molecules import (
+    GASES,
+    ICES,
+    Band,
+    Missing,
+    missing_light,
+    without_contradictions,
+)
 from faintpath.reflection import sunlight
 from faintpath.spectrum import SHARPNESS, Spectrum, detector_at
 
@@ -93,6 +100,31 @@ def test_a_gap_in_the_light_of_the_source_is_no_ice():
     )
 
     assert abs(found[0].depth) < 0.06
+
+
+@pytest.mark.parametrize(
+    ("strongest", "error", "real"), [(0.0, 0.02, False), (0.2, 0.02, True), (np.nan, np.nan, True)]
+)
+def test_an_ice_needs_its_stronger_bands(strongest: float, error: float, real: bool):
+    methane, water = (
+        [ice for ice in ICES if ice.molecule == f"{name} ice"] for name in ("methane", "water")
+    )
+    dips = [
+        Missing(methane[0], 0.13, 0.02),
+        Missing(methane[1], 0.05, 0.10),
+        Missing(water[2], 0.0, 0.01),
+        Missing(methane[2], strongest, error),
+    ]
+
+    first, *others = without_contradictions(dips)
+
+    assert dips[0].there
+    assert first.there == real
+    assert not first.perhaps
+    assert first.depth == 0.13
+    if not real:
+        assert first.against == pytest.approx(3.31, abs=0.01)
+    assert all(np.isnan(other.against) for other in others)
 
 
 def test_hints_and_certain_bands():

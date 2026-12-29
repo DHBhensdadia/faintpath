@@ -231,6 +231,13 @@ def test_a_galaxy_is_not_compared():
 def ices(wavelength: np.ndarray) -> np.ndarray:
     """Return sunlight without the light that frozen methane takes."""
     share = 1 - 0.7 * np.exp(-0.5 * ((wavelength - 2.33) / 0.07) ** 2)
+    share -= 0.8 * np.exp(-0.5 * ((wavelength - 3.31) / 0.10) ** 2)
+    return 1e-2 * module.sunlight(wavelength, wavelength / 40) * share
+
+
+def rock(wavelength: np.ndarray) -> np.ndarray:
+    """Return sunlight from a world with a dip at only one of the wavelengths of methane."""
+    share = 1 - 0.3 * np.exp(-0.5 * ((wavelength - 2.33) / 0.07) ** 2)
     return 1e-2 * module.sunlight(wavelength, wavelength / 40) * share
 
 
@@ -247,13 +254,26 @@ def test_a_world_far_from_the_sun():
     assert found.to_fits()[0].header["SUNDIST"] == 50.2
 
 
-def test_a_world_close_to_the_sun_shines_by_itself():
+def test_no_ice_is_named_on_a_world_close_to_the_sun():
     body = Target("Test world", "minor planet", "JPL", world("Test world"))
 
-    text = result(ices, body, {"from_sun": 2.8}).report()
+    found = result(ices, body, {"from_sun": 2.8})
 
-    assert re.search(r"  water ice +3\.05 µm   cannot be said: it shines by its own heat", text)
-    assert re.search(r"  water ice +2\.02 µm   (\d|nothing|perhaps)", text)
+    assert (
+        "Nothing can be said about molecules: so close to the Sun, rock absorbs" in found.report()
+    )
+    assert not any(ice.there or ice.perhaps for ice in found.missing)
+
+
+def test_a_dip_without_the_stronger_band_is_no_ice():
+    body = Target("Test world", "minor planet", "JPL", world("Test world"))
+
+    text = result(rock, body, {"from_sun": 50.2}).report()
+
+    assert re.search(
+        r"  methane ice +2\.33 µm   \d\d% ± \d%, but no methane ice: nothing is missing at 3\.31 µm\n",
+        text,
+    )
 
 
 def test_an_object_that_changes():
