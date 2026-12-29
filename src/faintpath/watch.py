@@ -419,9 +419,10 @@ def report(
         lines.append(f"  nothing changed by more than {CERTAIN:.0f} σ.")
     alone = len(listed) - len(sure)
     if alone:
-        changes_ = "1 change is" if alone == 1 else f"{alone} changes are"
+        left_out, them = ("1 change is", "it") if alone == 1 else (f"{alone} changes are", "them")
         lines.append(
-            f"  {changes_} left out, because only one detector shows them. Most are errors of it."
+            f"  {left_out} left out, because only one detector shows {them}. "
+            f"Most such changes are errors of the detector."
         )
     steady = np.abs(np.concatenate([c.difference.steady for c in comparisons]))
     if len(steady) >= FEWEST_STARS:
@@ -450,11 +451,10 @@ def describe(place: Watched, pair: tuple[Visit, Visit], change: Change) -> str:
         what = f"unknown, moved {change.distance:.0f}″"
     else:
         what = "unknown, brighter" if change.kind == "new" else "unknown, fainter"
-    here = np.array([change.north, change.west])
-    for visit in reversed(pair):
-        spot = place.target_place(visit)
-        if spot and np.hypot(*(here - spot)) < NEAR:
-            return f"{what} (the target {'is' if visit is pair[1] else 'was'} here)"
+    here, spots = np.array([change.north, change.west]), [place.target_place(v) for v in pair]
+    was, now = (float(np.hypot(*(here - spot))) if spot else np.inf for spot in spots)
+    if min(was, now) < NEAR:
+        what += f" (the target {'is' if now <= was else 'was'} here)"
     return what
 
 

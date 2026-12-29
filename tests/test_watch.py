@@ -382,6 +382,11 @@ def test_the_words_for_changes():
         "star, G nan, moved 4.6″",
     ]
     assert watch.describe(away, pair, changes[1]) == "unknown, brighter (the target is here)"
+    # A slow target is close to both places. The nearer one counts.
+    slow = watched(lambda time: (0, 0 if time < VISIT + 90 else 8 / PIXEL))
+    for west, word in ((1.0, "was"), (6.0, "is")):
+        text = watch.describe(slow, pair, replace(changes[1], north=0.0, west=west))
+        assert text == f"unknown, brighter (the target {word} here)"
 
 
 def report(changes: list[Change], steady: np.ndarray) -> str:
@@ -397,7 +402,7 @@ def test_what_only_one_detector_shows_is_counted():
 
     text = report([sure, alone], np.zeros(0))
     assert "   1   " in text
-    assert "  1 change is left out, because only one detector shows them." in text
+    assert "  1 change is left out, because only one detector shows it." in text
     text = report([alone, alone], np.zeros(0))
     assert "  nothing changed by more than 5 σ." in text
     assert "  2 changes are left out" in text

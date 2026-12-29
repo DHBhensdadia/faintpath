@@ -84,6 +84,8 @@ def test_the_mark_is_around_the_light(side: int, monkeypatch: pytest.MonkeyPatch
         assert windows
         for name, *numbers in windows:
             left, top, scale, across, down = map(float, numbers)
+            if name in {"d0r0v0", "r0c0"}:  # the whole field fills its window
+                assert (left, top) == (0, 0)
             points = (np.indices((side, side)) + 0.5) * scale / side
             peak = np.unravel_index(np.argmax(shown[name]), (side, side))
             away = np.hypot(*(np.indices((side, side)) - np.reshape(peak, (2, 1, 1))))
