@@ -166,7 +166,7 @@ def test_images_that_are_missing(
     offer(monkeypatch, SKY, pieces, {pieces[2].exposure.name: "damaged"})
 
     assert main(["spectrum", *WHERE]) == 1
-    assert "Note: 1 images could not be loaded. Try again later." in capsys.readouterr().out
+    assert "Note: images that could not be loaded: 1. Try again later." in capsys.readouterr().out
 
     offer(monkeypatch, SKY, pieces, {piece.exposure.name: "damaged" for piece in pieces})
     assert main(["spectrum", *WHERE]) == 1
@@ -281,9 +281,11 @@ def test_what_the_user_has_to_know():
     more = {"measured": replace(seen, light=light, seen=share), "star": stars[1:2]}
     text = result(flat, more={**more, "together": stars[2:]}).report()
 
-    assert "1 known star(s) less than 2 arcseconds away cannot be told from it." in text
-    assert "4 measurements were left out, because the object is not on enough good pixels" in text
-    assert "1 measurements do not fit to the others and were left out." in text
+    assert "known stars closer than 2 arcseconds, which cannot be told from it: 1." in text
+    assert (
+        "Note: in 4 images, the object is not on enough good pixels, so they were left out" in text
+    )
+    assert "measurements that do not fit to the others and were left out: 1." in text
     assert "is meant" not in text  # the name was clear
 
 

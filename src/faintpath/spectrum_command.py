@@ -304,8 +304,8 @@ class Result:
             )
         if gathered.together is not None:
             notes.append(
-                f"{len(gathered.together)} known star(s) less than 2 arcseconds away cannot be told "
-                f"from it. The light is that of all together."
+                f"known stars closer than 2 arcseconds, which cannot be told from it: "
+                f"{len(gathered.together)}. The light is that of all together."
             )
         if self.found.target.kind.startswith("galaxy"):
             notes.append(
@@ -323,15 +323,17 @@ class Result:
             )
         if spectrum.not_seen:
             notes.append(
-                f"{spectrum.not_seen} measurements were left out, because the object is not on enough "
-                f"good pixels: they are damaged, overloaded, or show the copy of a bright star."
+                f"in {spectrum.not_seen} images, the object is not on enough good pixels, so they were "
+                f"left out: pixels are damaged, overloaded, or show the copy of a bright star."
             )
         apart = int(np.sum(~spectrum.used))
         if apart:
-            notes.append(f"{apart} measurements do not fit to the others and were left out.")
+            notes.append(f"measurements that do not fit to the others and were left out: {apart}.")
         notes += [f"no comparison with {name}: {why}" for name, why in self.not_answered.items()]
         if gathered.failed:
-            notes.append(f"{len(gathered.failed)} images could not be loaded. Try again later.")
+            notes.append(
+                f"images that could not be loaded: {len(gathered.failed)}. Try again later."
+            )
         return notes
 
     def drawing(self) -> str:

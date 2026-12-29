@@ -93,6 +93,29 @@ def test_a_place_in_two_detectors(archive, aim, tmp_path: Path, capsys: pytest.C
         assert 0 < np.nanmedian(noise.data) < 0.05 * near[6, 6]
 
 
+@pytest.mark.usefixtures("archive")
+def test_a_faint_star_that_moves_and_is_on_no_list(
+    monkeypatch: pytest.MonkeyPatch, aim, capsys: pytest.CaptureFixture[str]
+):
+    # 3 arcseconds, half a pixel, between two visits that are half a year apart.
+    motion = 3 / (TIMES[-1] - TIMES[0]) * 365.25
+    aim(0, 1000 * motion)
+    away = [(mjd - 60000) / 365.25 * motion / 3600 for mjd in TIMES]
+    pieces = [
+        replace(SKY, dec=SKY.dec + north * (np.arange(len(SKY.dec)) == 0)).image(k, mjd)
+        for k, (mjd, north) in enumerate(zip(TIMES, away, strict=True))
+    ]
+    listed = replace(SKY, ra=SKY.ra[1:], dec=SKY.dec[1:], light=SKY.light[1:])
+    offer(monkeypatch, listed, both(pieces))
+
+    assert main(["detectors", "Test star", *HERE[3:]]) == 0
+
+    found = re.findall(r"([\d,]+) ± (\d+) µJy\n", capsys.readouterr().out)
+    assert len(found) == 2
+    for light, _ in found:
+        assert float(light.replace(",", "")) == pytest.approx(SKY.light[0] * UNIT, rel=0.04)
+
+
 def test_places_without_a_star(archive, capsys: pytest.CaptureFixture[str]):
     archive(both(SKY.images()))
     ra, dec = place(-9, 12)  # nothing is there

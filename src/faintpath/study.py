@@ -21,6 +21,7 @@ from faintpath.pieces import load_pieces
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
 from faintpath.stars import DR4, Stars, field_stars
+from faintpath.target import Target, from_earth
 
 LARGEST = 15.0
 """Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
@@ -29,6 +30,8 @@ MOST_IMAGES = 60, 90
 ecliptic there are thousands, and no computer can hold them all."""
 FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
+SAME_STAR = 2.0
+"""A star of the list this close to the target, in arcseconds, is the target."""
 AROUND = 2 * (MARGIN + 6) * STEP
 """Arcseconds that are loaded in addition to the side of a field. Stars outside also shine into it."""
 
@@ -68,6 +71,21 @@ class StarLists:
         stars, first = field_stars(wide, FAINTEST, releases[0])
         bright, second = bright_stars(wide, releases[1])
         return cls(stars, bright, (first, second))
+
+    def including(self, target: Target, mjd: float) -> Self:
+        """Return the lists with a star that moves, if it is too faint to be among them.
+
+        Light that no list explains is taken for something that stands still.
+        """
+        if not (isinstance(target.body, Stars) and target.moves):
+            return self
+        views = from_earth(mjd)
+        ra, dec = target.body.seen_from(views)
+        others = self.field.seen_from(views)
+        east = (others[0] - ra) * np.cos(np.radians(dec))
+        if np.min(np.hypot(east, others[1] - dec), initial=np.inf) * 3600 < SAME_STAR:
+            return self
+        return replace(self, field=Stars.joined([self.field, target.body]))
 
     @property
     def codes(self) -> tuple[str, str]:
@@ -189,7 +207,8 @@ def arrange(
     choose
         Returns the numbers of the images to use, as `spread` does.
     together
-        Whether all visits count the same, as long as the target stays in the field.
+        Whether all visits count the same, as long as the target stays in the field, and the target
+        belongs to what is known.
     """
     try:
         field, entries, chosen = found.field, found.entries, found.chosen
@@ -222,6 +241,10 @@ def arrange(
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
         stars = StarLists.around(field)
+        if together:
+            stars = stars.including(
+                found.target, float(np.median([entries[k].mjd for k in chosen.tolist()]))
+            )
         if set(stars.releases) != {DR4.name}:
             say("ESA's archive does not answer, so some stars are from the older Gaia DR3.")
         return Order(
