@@ -12,10 +12,11 @@ from astropy.table import Table
 from astropy.time import Time
 from numpy.typing import NDArray
 
+from faintpath.apart import MOST
 from faintpath.archive import ArchiveError
 from faintpath.catalogues import BANDS, Band, known_brightness, sensitivity
 from faintpath.environment import software_versions
-from faintpath.gather import Gathered, gather, stretches
+from faintpath.gather import CROWD, Gathered, gather, stretches
 from faintpath.molecules import GASES, ICES, Missing, missing_light, without_contradictions
 from faintpath.options import Found, QuestionError, add_limits, add_target, find, say
 from faintpath.reflection import sunlight
@@ -318,6 +319,11 @@ class Result:
             notes.append(
                 "with bands this deep, J, Ks and W1 of the catalogues can differ by 10 to 25 %. "
                 "Spectra from other telescopes show the same difference."
+            )
+        if gathered.crowd > MOST:
+            notes.append(
+                f"{gathered.crowd:,} known stars are closer than {CROWD:.0f} arcseconds, and many more "
+                f"are on no list. In such a crowd the light can be wrong by 3 times its error."
             )
         if gathered.from_sun is not None:
             notes.append(

@@ -234,6 +234,7 @@ def test_a_star_is_measured_in_each_image(archive):
 
     assert result.measured is not None
     assert result.images == len(TIMES)
+    assert result.crowd == len(SKY.ra) - 1
     assert list(result.failed) == [lost]
     assert len(result.measured) == len(TIMES) - 1
     np.testing.assert_allclose(result.measured.light, 20 * UNIT, rtol=0.03)

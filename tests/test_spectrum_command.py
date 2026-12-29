@@ -62,7 +62,7 @@ def result(
 ) -> Result:
     """Return the result for an object with a known spectrum."""
     seen = measured(curve, **how)
-    gathered = Gathered(seen, len(seen), None, 0.0, None, None, NEAR, {}, None)
+    gathered = Gathered(seen, len(seen), None, 0.0, None, None, 0, NEAR, {}, None)
     limits = {"detectors": (1, 2, 3, 4, 5, 6), "first": None, "last": None}
     aim = about or target()
     found = Found(aim, FIELD, [], [], np.arange(1), 1, 2, stays=True, limits=limits)
@@ -105,6 +105,13 @@ def test_a_star_from_its_images_to_the_file(
         assert len(Table(layers["MOLECULES"].data)) == 9
     drawing = ElementTree.fromstring(picture.read_text(encoding="utf-8"))  # noqa: S314
     assert len(list(drawing.iter("{http://www.w3.org/2000/svg}image"))) == 6
+
+
+@pytest.mark.parametrize(("stars", "told"), [(100, False), (1113, True)])
+def test_in_a_crowd_the_errors_can_be_too_small(stars: int, *, told: bool):
+    notes = "\n".join(result(more={"crowd": stars}).notes())
+
+    assert ("1,113 known stars are closer than 50 arcseconds" in notes) == told
 
 
 def test_one_visit_only(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):

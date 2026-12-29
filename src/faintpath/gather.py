@@ -53,6 +53,8 @@ GONE = 60.0
 ONE_LIGHT = 2.0
 """Known stars this close to the object cannot be told from it. They are measured together."""
 
+CROWD = 50.0
+"""Known stars up to this many arcseconds from the object can disturb it."""
 MUCH_BRIGHTER = 20.0
 """An object this many times brighter than the electronic copy of a star is measured under it."""
 
@@ -84,6 +86,8 @@ class Gathered:
     """When the star was at this place, if it has left it."""
     together: Stars | None
     """Known stars that cannot be told from the object."""
+    crowd: int
+    """How many other known stars are around the object, where there are the most."""
     near: NearLight
     """The pixels around the object, for a drawing."""
     failed: dict[str, str]
@@ -173,7 +177,7 @@ def _around(ra: NDArray[np.float64], dec: NDArray[np.float64]) -> SquareField:
 
 def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
     """Load the images and measure the object in each of them."""
-    measured, near, failed, meant = [], [], {}, None
+    measured, near, failed, meant, crowd = [], [], {}, None, 0
     if len(parts) > FEW_PARTS:
         say(
             f"The path has {len(parts)} parts, and each takes about a minute. With --visit, only one "
@@ -193,6 +197,10 @@ def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
         own = np.array([piece.exposure.name in shown for piece in loaded.pieces])
         pieces = [piece for piece, here in zip(loaded.pieces, own, strict=True) if here]
         near.append(NearLight.of(pieces, meant.ra[own], meant.dec[own]))
+        if pieces:
+            views = Viewpoints.of([piece.exposure for piece in pieces])
+            away = _between(*meant.others.seen_from(views), meant.ra[own], meant.dec[own])
+            crowd = max(crowd, int(np.sum(away < CROWD)))
         for found in _without_copies(loaded.pieces, meant, lists.bright):
             measured.append(found[np.isin(found.image, shown)])
     if meant is None:
@@ -208,6 +216,7 @@ def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
         meant.away,
         meant.year,
         meant.together,
+        crowd,
         NearLight.joined(near),
         failed,
         from_sun,
