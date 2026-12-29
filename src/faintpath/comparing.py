@@ -169,8 +169,8 @@ def why_not(earlier: Painting, later: Painting) -> str | None:
     more = difference(earlier, later).more_noise
     if more > TOO_NOISY:
         return (
-            f"the difference is {more:.1f} times larger than the noise everywhere, so an image or "
-            f"the glow of the sky is not understood"
+            f"the difference is {more:.1f} times larger than the noise everywhere, so an image, "
+            f"the glow of the sky or the halo of a very bright star is not understood"
         )
     return None
 

@@ -16,6 +16,7 @@ pytestmark = pytest.mark.usefixtures("artificial")
 
 FIRST, LAST = np.arange(8), np.arange(8, 22)
 """The images of both visits."""
+SIDES = (0, 1), (0, -1), (1, 0), (-1, 0)
 UNIT = PIXEL**2 * 23.504
 """µJy of a point that has the light 1 in MJy/sr."""
 
@@ -186,6 +187,44 @@ def without_middle(pieces: list[Piece], reach: int) -> list[Piece]:
         flags[rows, columns] |= Flag.OVERFLOW
         result.append(replace(piece, exposure=replace(piece.exposure, flags=flags)))
     return result
+
+
+def test_paint_and_average_have_the_same_shape():
+    listed = few_stars().add(4, -5, 0.5)
+    new = painter(planted(clear(few_stars()), 4, -5, 0.5), few_stars())
+
+    # A listed star is painted. What only one visit shows comes from the average of its pixels.
+    painted = painter(clear(listed), listed).paint(LAST).stars
+    averaged = new.paint(FIRST).light - new.paint(LAST).light
+
+    row, column = at(4, -5)
+    for steps, error in ((1, 0.03), (2, 0.01), (3, 0.015)):
+        shares = []
+        for picture in (painted, averaged):
+            around = [picture[row + a * steps, column + b * steps] for a, b in SIDES]
+            shares.append(np.mean(around) / picture[row, column])
+        assert shares[1] == pytest.approx(shares[0], abs=error)
+
+
+def test_a_bright_star_is_painted_with_its_whole_halo():
+    bright = replace(few_stars(), light=few_stars().light * np.where(few_stars().light == 4, 99, 1))
+    stars = painter(clear(bright), bright).paint(LAST).stars
+
+    # 74 arcseconds away, far outside the window of the shape, in a direction without other stars.
+    row, column = at(-12, 0)
+    assert stars[row, column] > 0
+    ring = [stars[at(12 * np.sin(turn), 12 * np.cos(turn))] for turn in (-1.4, -1.57, -1.74)]
+    assert np.std(ring) < 0.2 * np.mean(ring)  # round
+
+
+def test_neighbours_make_each_other_less_certain():
+    crowded = few_stars().add(1.8, 0, 4)
+    alone, beside = (painter(sky.images(), sky).paint(LAST) for sky in (few_stars(), crowded))
+
+    def noise(picture: Painting, light: float) -> float:
+        return float(picture.group_noise[np.argmin(np.abs(picture.group_light - light))])
+
+    assert noise(beside, 4 * UNIT) > 1.1 * noise(alone, 4 * UNIT)
 
 
 def test_the_middle_of_a_very_bright_star_is_painted_but_not_measured():

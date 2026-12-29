@@ -15,6 +15,7 @@ from astropy.wcs import WCS
 from conftest import DEC, RA, VISIT
 from test_comparing import calm
 from test_painting import FIRST, LAST, UNIT, few_stars, without_middle
+from test_watch_drawing import images
 
 from faintpath import options, watch
 from faintpath.archive import ImageEntry
@@ -96,8 +97,12 @@ def test_a_calm_place_stays_calm(archive, tmp_path: Path, capsys: pytest.Capture
     assert "From visit 1 to visit 2:\n  nothing changed by more than 5 σ." in text
     assert re.search(r"D1  2\d\.\d mag with 22 images", text)
     assert "Note:" not in text
-    for drawing in (movie, picture):
-        ElementTree.parse(drawing)  # noqa: S314
+    ElementTree.parse(picture)  # noqa: S314
+    shown = images(movie.read_text(encoding="utf-8"))
+    earlier, later = (shown[f"d0r0v{visit}"].astype(int) for visit in (0, 1))
+    star = np.unravel_index(np.argmax(earlier), earlier.shape)
+    assert abs(earlier[star] - later[star]) <= 3  # the same light has the same shade
+    assert np.abs(earlier - later).mean() < 12
 
 
 def test_a_change_is_listed_marked_and_saved(
@@ -137,6 +142,9 @@ def test_a_change_is_listed_marked_and_saved(
         assert table["CONFIRMED"].all()
         assert sorted(table["DETECTOR"]) == [1, 2]
         assert (table["CHANGE"] < -0.4 * 0.3 * UNIT).all()
+        for name, usual in (("LIGHT", light[1].data), ("NOISE", layers["NOISE", 11].data)):
+            assert layers[name, 12].data.shape == usual.shape
+        assert 0 < np.nanmax(layers["NOISE", 11].data) < 0.1 * np.nanmax(light[1].data)
         times = Table(layers["VISITS"].data)
         assert times["VISIT"].tolist() == [1, 2]
         np.testing.assert_allclose(times["TARGET_RA"], RA, atol=1e-6)
@@ -191,6 +199,18 @@ def test_the_middle_of_a_very_bright_star(archive, aim, capsys: pytest.CaptureFi
     )
 
 
+def test_a_detector_that_sees_the_place_on_other_days(archive, capsys: pytest.CaptureFixture[str]):
+    first = SKY.images([*TIMES, *LATEST])
+    second = [piece for piece in both(first) if piece.exposure.detector == 2]
+    archive([*first[:8], *second[8:22], *first[22:]])
+
+    assert main([*HERE, *BOTH, "--visit", "1"]) == 0
+
+    text = capsys.readouterr().out
+    assert "Note: detector 2 did not see this place in the chosen visit. With --detectors 2" in text
+    assert "D2" not in text
+
+
 def test_a_visit_in_pieces(archive, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     archive(both(SKY.images()))
     movie = tmp_path / "movie.svg"
@@ -201,6 +221,7 @@ def test_a_visit_in_pieces(archive, tmp_path: Path, capsys: pytest.CaptureFixtur
     assert code == 0
     rows = re.findall(r"Detector (\d)  (\S+ to \S+) +(\d) images", text)
     assert sum(int(count) for *_, count in rows) == 16
+    assert len(rows) == 2 * 3  # 7 days in pieces of at most 3 days
     assert {detector for detector, *_ in rows} == {"1", "2"}
     drawing = movie.read_text(encoding="utf-8")
     assert "Detectors 1, 2 in turn" in drawing

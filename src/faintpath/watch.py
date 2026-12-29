@@ -123,7 +123,8 @@ def execute(options: argparse.Namespace) -> int:
         print(report(place, pair, comparisons, listed))
     deep = [DeepImage.of(painter) for painter in place.painters]
     print(depths(deep))
-    for note in place.notes():
+    elsewhere = sorted(set(options.detectors) - {part.stack.detector for part in study.sky.parts})
+    for note in [*place.notes(), *(_other_days(detector) for detector in elsewhere)]:
         print(f"Note: {note}")
     if options.movie:
         detectors = [painter.sky.stack.detector for painter in place.painters]
@@ -137,6 +138,13 @@ def execute(options: argparse.Namespace) -> int:
         to_fits(place, pair, comparisons, listed, deep).writeto(options.save, overwrite=True)
         print(f"{options.save}: all pictures in MJy/sr, and the list of changes")
     return 0 if study.complete else 1
+
+
+def _other_days(detector: int) -> str:
+    return (
+        f"detector {detector} did not see this place in the chosen visit. With --detectors "
+        f"{detector} alone, its own visits are shown."
+    )
 
 
 def _write_film(path: Path, found: Found, detectors: list[int], shown: list[Shown]) -> None:

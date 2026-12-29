@@ -62,6 +62,16 @@ def test_the_noise_of_a_difference_is_right():
     assert np.std(calm().star_change / calm().star_noise) == pytest.approx(1, abs=0.35)
 
 
+def test_a_star_has_an_error_that_grows_with_its_light():
+    earlier, later = (replace(p, stars=100 * p.stars) for p in (calm().earlier, calm().later))
+
+    result = difference(earlier, later)
+
+    middle, empty = at(0, 0), at(4, -5)
+    assert result.noise[middle] > result.star_error * later.stars[middle]
+    assert result.noise[middle] > 5 * result.noise[empty]
+
+
 def test_a_picture_is_less_certain_where_its_images_disagree():
     pieces = SKY.images(seed=1)
     pieces[3] = planted([pieces[3]], 4, -5, 1.0)[0]  # in one of eight images
