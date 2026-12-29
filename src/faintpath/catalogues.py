@@ -12,6 +12,8 @@ from collections.abc import Collection, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from importlib.resources import files
+from queue import Empty, SimpleQueue
+from threading import Thread
 
 import numpy as np
 from numpy.typing import NDArray
@@ -27,8 +29,9 @@ GAP = 0.02
 """Largest distance to a measurement, as a share of the wavelength."""
 LEAST_COVERED = 0.97
 """Share of a band that the measurements must cover."""
-PATIENCE = 20.0
-"""Longest silence of an archive in seconds. After it, another archive is asked."""
+SOON, PATIENCE = 8.0, 45.0
+"""Seconds of silence after which another archive is asked too, and after which nobody waits any
+more."""
 SAME = 2.5
 """Largest distance in arcseconds between a star and its entry in a catalogue."""
 
@@ -201,13 +204,35 @@ def known_brightness(
 
 
 def _entries(catalogue: Catalogue, circle: str) -> NDArray[np.float64] | ArchiveError:
-    """Return the stars of a catalogue inside a circle, or the reason why there are none."""
+    """Return the stars of a catalogue inside a circle, or the reason why there are none.
+
+    An archive can be slow for hours. So after a short silence, another one that has the same list
+    is asked too, and the first good answer counts.
+    """
     main = catalogue.address, catalogue.query
-    found: NDArray[np.float64] | ArchiveError = ArchiveError(f"{catalogue.name} was not asked")
-    for address, query in (main, catalogue.copy) * 2 if catalogue.copy else (main, main):
-        found = _answer(catalogue.name, address, query.format(circle=circle))
-        if not isinstance(found, ArchiveError):
-            break
+    ways = (main, catalogue.copy) * 2 if catalogue.copy else (main, main)
+    answers: SimpleQueue[NDArray[np.float64] | ArchiveError] = SimpleQueue()
+    found: NDArray[np.float64] | ArchiveError = ArchiveError(f"{catalogue.name} did not answer")
+    waiting = 0
+
+    def question(address: str, query: str) -> None:
+        answers.put(_answer(catalogue.name, address, query))
+
+    for number, (address, query) in enumerate(ways, 1):
+        # Nobody waits for these threads when the program ends.
+        Thread(target=question, args=(address, query.format(circle=circle)), daemon=True).start()
+        waiting += 1
+        last = number == len(ways)
+        while waiting:
+            try:
+                found = answers.get(timeout=SOON if catalogue.copy and not last else PATIENCE)
+            except Empty:
+                break
+            waiting -= 1
+            if not isinstance(found, ArchiveError):
+                return found
+            if not last:
+                break
     return found
 
 

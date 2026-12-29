@@ -1,5 +1,8 @@
 import re
+import time
 from dataclasses import replace
+from threading import Event
+from typing import Any
 
 import numpy as np
 import pytest
@@ -152,6 +155,42 @@ def test_another_archive_is_asked_if_the_first_one_is_silent(archives: Archives)
     archives.asked.clear()
     assert set(known_brightness(*PLACES, bands)[1]) == {"2MASS", "WISE"}
     assert len(archives.asked) == 2 * 4  # each of the two archives is asked twice
+
+
+def test_an_archive_that_is_slow_does_not_stop_the_answer(
+    archives: Archives, monkeypatch: pytest.MonkeyPatch
+):
+    band, started = BY_NAME["J"], time.monotonic()
+    monkeypatch.setattr(module, "SOON", 0.05)
+    never = Event()
+
+    def slow(address: str, **more: Any) -> tuple[int, dict, bytes]:
+        if address == band.catalogue.address:
+            never.wait(20)
+        return archives.ask(address, **more)
+
+    monkeypatch.setattr(module, "ask", slow)
+
+    found, missing = known_brightness(*PLACES, [band])
+
+    never.set()
+    assert not missing
+    assert np.isfinite(found["J"][0])
+    assert time.monotonic() - started < 10
+
+
+def test_nobody_waits_forever(archives: Archives, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(module, "SOON", 0.02)
+    monkeypatch.setattr(module, "PATIENCE", 0.05)
+    never = Event()
+    monkeypatch.setattr(module, "ask", lambda *_, **__: (never.wait(20), {}, b""))
+
+    found, missing = known_brightness(*PLACES)
+
+    never.set()
+    assert not found
+    assert missing == {name: f"{name} did not answer" for name in ("Gaia", "2MASS", "WISE")}
+    assert not archives.asked
 
 
 def test_a_place_without_any_star(archives: Archives):

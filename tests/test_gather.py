@@ -182,6 +182,31 @@ def test_a_typed_position_means_the_star_beside_it(beside: float, *, known: bool
     assert meant.together is None
 
 
+@pytest.mark.parametrize(
+    ("speed", "year"), [(200.0, 2000), (0.0, None), (3000.0, None)], ids=["moves", "stays", "gone"]
+)
+def test_a_star_that_was_at_this_place_in_the_year_2000(speed: float, year: int | None):
+    # The other star stays: 8 pixels are 49 arcseconds.
+    exposures = [SKY.image(k, mjd).exposure for k, mjd in enumerate(TIMES[:3])]
+    motion = np.array([speed, 0, 0])
+    stars = replace(
+        SKY.stars(), motion_east=0 * motion, motion_north=motion, epoch=0 * motion + 2023.16
+    )
+    old = replace(still_body(), dec=SKY.dec[:1] - speed * 23.16 / 3.6e6)
+
+    meant = Meant.of(replace(still(), body=old), exposures, stars)
+
+    assert meant.year == year
+    if year:
+        assert meant.star is not None
+        assert meant.star.number.tolist() == [0]
+        assert meant.away == pytest.approx(speed * 23.16 / 1000, abs=0.05)
+        np.testing.assert_allclose(meant.dec, SKY.dec[0], atol=1e-6)
+    elif speed:
+        assert meant.star is None
+        np.testing.assert_allclose(meant.dec, old.dec[0], atol=1e-9)
+
+
 def still_body() -> Stars:
     body = still().body
     assert isinstance(body, Stars)

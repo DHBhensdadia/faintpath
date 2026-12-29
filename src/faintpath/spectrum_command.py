@@ -101,7 +101,7 @@ def execute(options: argparse.Namespace) -> int:
     if options.picture:
         options.picture.write_text(result.drawing(), encoding="utf-8")
         print(f"{options.picture}: the light spread out by wavelength, and the exact values")
-    return 1 if result.gathered.failed or result.not_answered else 0
+    return 1 if result.gathered.failed else 0
 
 
 @dataclass(frozen=True)
@@ -292,7 +292,12 @@ class Result:
     def notes(self) -> list[str]:
         """Return what the user has to know about this result, one sentence each."""
         gathered, spectrum, notes = self.gathered, self.spectrum, []
-        if gathered.star is not None and self.found.target.kind == "position":
+        if gathered.star is not None and gathered.year is not None:
+            notes.append(
+                f"Gaia {gathered.star.number[0]} was at this place in {gathered.year}. Now it is "
+                f"{gathered.away:.1f} arcseconds away, and this is its light."
+            )
+        elif gathered.star is not None and self.found.target.kind == "position":
             notes.append(
                 f"the star that is meant is Gaia {gathered.star.number[0]}, "
                 f"{gathered.away:.1f} arcseconds beside this position."

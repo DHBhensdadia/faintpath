@@ -10,6 +10,7 @@ from dataclasses import field as made_by
 from typing import Self
 
 import numpy as np
+from astropy.time import Time
 from numpy.typing import NDArray
 
 from faintpath.apart import Measurements, measure_apart
@@ -42,6 +43,11 @@ MOST_BEHIND, ALL_BEHIND = 25, 450
 """Images that show what is behind a moving object: for each stretch and detector, and in total."""
 SAME_STAR = 3.0
 """Arcseconds between a star that was asked for and the known star that is meant. A pixel is 6."""
+YEARS = range(2000, 2025)
+"""Many lists give the place of a star for the year 2000, and others for a year since then. If no star
+is at a place today, the one that was there in one of these years is meant."""
+GONE = 60.0
+"""Not if it is more arcseconds away today, because the loaded images do not show it well."""
 ONE_LIGHT = 2.0
 """Known stars this close to the object cannot be told from it. They are measured together."""
 
@@ -72,6 +78,8 @@ class Gathered:
     """The object in the list of Gaia, if it is there."""
     away: float
     """Arcseconds between this star and the place that was asked for."""
+    year: int | None
+    """When the star was at this place, if it has left it."""
     together: Stars | None
     """Known stars that cannot be told from the object."""
     near: NearLight
@@ -191,6 +199,7 @@ def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
         images,
         meant.star,
         meant.away,
+        meant.year,
         meant.together,
         NearLight.joined(near),
         failed,
@@ -208,6 +217,7 @@ class Meant:
     """All known stars but the object."""
     star: Stars | None = None
     away: float = 0.0
+    year: int | None = None
     together: Stars | None = None
     """These have the same meaning as in `Gathered`."""
 
@@ -223,15 +233,26 @@ class Meant:
         if isinstance(target.body, World) or not len(stars):
             return cls(ra, dec, stars)
         away = _between(*stars.seen_from(views), ra, dec)
-        nearest = int(np.argmin(away))
+        nearest, year = int(np.argmin(away)), None
         if away[nearest] > SAME_STAR:
-            return cls(ra, dec, stars)
+            nearest, year = _earlier(stars, float(np.median(ra)), float(np.median(dec)))
+            if year is None or away[nearest] > GONE:
+                return cls(ra, dec, stars)
         star = stars[nearest : nearest + 1]
         ra, dec = (part[0] for part in star.seen_from(views))
         near = _between(*stars.seen_from(views), ra, dec) < ONE_LIGHT
         others = near & (np.arange(len(stars)) != nearest)
         together = stars[others] if others.any() else None
-        return cls(ra, dec, stars[~near], star, float(away[nearest]), together)
+        return cls(ra, dec, stars[~near], star, float(away[nearest]), year, together)
+
+
+def _earlier(stars: Stars, ra: float, dec: float) -> tuple[int, int | None]:
+    """Return the number of the star that was at a place some years ago, and in which year."""
+    ras, decs = stars.seen_from(from_earth(Time(list(YEARS), format="jyear").mjd))
+    east = ((ras - ra + 180) % 360 - 180) * np.cos(np.radians(dec))
+    away = np.hypot(east, decs - dec) * 3600
+    star, year = (int(k) for k in np.unravel_index(np.argmin(away), away.shape))
+    return star, YEARS[year] if away[star, year] <= SAME_STAR else None
 
 
 def _between(

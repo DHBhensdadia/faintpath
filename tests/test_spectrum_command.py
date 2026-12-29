@@ -62,7 +62,7 @@ def result(
 ) -> Result:
     """Return the result for an object with a known spectrum."""
     seen = measured(curve, **how)
-    gathered = Gathered(seen, len(seen), None, 0.0, None, NEAR, {}, None)
+    gathered = Gathered(seen, len(seen), None, 0.0, None, None, NEAR, {}, None)
     limits = {"detectors": (1, 2, 3, 4, 5, 6), "first": None, "last": None}
     aim = about or target()
     found = Found(aim, FIELD, [], [], np.arange(1), 1, 2, stays=True, limits=limits)
@@ -115,6 +115,11 @@ def test_one_visit_only(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureF
     text = capsys.readouterr().out
     assert "14 measurements from 1 visit, 2023-08-24 to 2023-09-06." in text
     assert "Only one visit, so it is not known whether the object changes over months." in text
+
+    # The spectrum is complete without the comparison.
+    monkeypatch.setattr(module, "_compared", lambda *_: ([], {"Gaia": "it is closed"}))
+    assert main(["spectrum", *WHERE, "--visit", "2"]) == 0
+    assert "Note: no comparison with Gaia: it is closed" in capsys.readouterr().out
 
     assert main(["spectrum", *WHERE, "--visit", "3"]) == 2
     assert "There are 2 visits." in capsys.readouterr().err
@@ -280,6 +285,15 @@ def test_what_the_user_has_to_know():
     assert "4 measurements were left out, because the object is not on enough good pixels" in text
     assert "1 measurements do not fit to the others and were left out." in text
     assert "is meant" not in text  # the name was clear
+
+
+def test_a_star_that_has_left_the_place():
+    more = {"star": SKY.stars()[:1], "away": 5.32, "year": 2000}
+
+    text = result(flat, target("position"), more).report()
+
+    assert "Note: Gaia 0 was at this place in 2000. Now it is 5.3 arcseconds away" in text
+    assert "is meant" not in text
 
 
 def test_an_object_in_no_image():
