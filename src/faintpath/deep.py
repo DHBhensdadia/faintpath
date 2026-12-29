@@ -38,9 +38,9 @@ class DeepImage:
     """Typical light in µJy of unknown faint stars and galaxies at a place without a known star."""
 
     @classmethod
-    def of(cls, painter: Painter) -> Self:
-        """Put all images of a detector together."""
-        images = np.arange(len(painter.sky.stack))
+    def of(cls, painter: Painter, images: NDArray[np.intp] | None = None) -> Self:
+        """Put all images of a detector together, or only those with some numbers."""
+        images = np.arange(len(painter.sky.stack)) if images is None else images
         painting, points = painter.paint(images), painter.points(images, unknown=True)
         seen = np.isfinite(points.light) & painting.measured
         if not seen.any():

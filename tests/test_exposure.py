@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from artificial_sky import Sky, bent
 from astropy.wcs.utils import proj_plane_pixel_area
 from conftest import photo, wavelength_table
 
@@ -63,6 +64,19 @@ def test_a_part_keeps_its_place_in_the_sky(exposure: Exposure):
     place = np.array([40.01]), np.array([5.01])
     moved = np.array([20, 40])
     np.testing.assert_allclose(part.pixel(*place) + moved, exposure.pixel(*place))
+
+
+def test_positions_far_away_from_the_image_have_no_pixel():
+    exposure = bent(Sky.empty().image(0, 60000).exposure)
+    inside = np.array([[3.0, 5.0], [40.0, 60.0]])
+    ra, dec = exposure.position(inside)
+    far = np.random.default_rng(2).uniform([[60], [-90]], [[380], [90]], (2, 50))
+
+    places = exposure.pixel(np.append(ra, far[0]), np.append(dec, far[1]))
+
+    np.testing.assert_allclose(places[:2], inside, atol=1e-3)
+    assert np.isnan(places[2:]).all()
+    assert np.isnan(exposure.pixel(*far)).all()
 
 
 def test_a_stored_piece_is_the_same_and_older_files_can_be_read(exposure: Exposure, tmp_path: Path):

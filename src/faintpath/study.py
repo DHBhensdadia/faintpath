@@ -21,6 +21,8 @@ from faintpath.pieces import load_pieces
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
 from faintpath.stars import DR4, Stars, field_stars
+from faintpath.target import Target, from_earth
+from faintpath.visits import visits
 
 LARGEST = 15.0
 """Side length in arcminutes. This size needs 6 to 7 GB of memory with 250 images and 400 stars."""
@@ -29,6 +31,8 @@ MOST_IMAGES = 60, 90
 ecliptic there are thousands, and no computer can hold them all."""
 FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
+SAME_STAR = 2.0
+"""A star of the list this close to the target, in arcseconds, is the target."""
 AROUND = 2 * (MARGIN + 6) * STEP
 """Arcseconds that are loaded in addition to the side of a field. Stars outside also shine into it."""
 
@@ -68,6 +72,21 @@ class StarLists:
         stars, first = field_stars(wide, FAINTEST, releases[0])
         bright, second = bright_stars(wide, releases[1])
         return cls(stars, bright, (first, second))
+
+    def including(self, target: Target, mjd: float) -> Self:
+        """Return the lists with a star that moves, if it is too faint to be among them.
+
+        Light that no list explains is taken for something that stands still.
+        """
+        if not (isinstance(target.body, Stars) and target.moves):
+            return self
+        views = from_earth(mjd)
+        ra, dec = target.body.seen_from(views)
+        others = self.field.seen_from(views)
+        east = (others[0] - ra) * np.cos(np.radians(dec))
+        if np.min(np.hypot(east, others[1] - dec), initial=np.inf) * 3600 < SAME_STAR:
+            return self
+        return replace(self, field=Stars.joined([self.field, target.body]))
 
     @property
     def codes(self) -> tuple[str, str]:
@@ -175,7 +194,9 @@ def look_up(options: argparse.Namespace) -> Found:
         raise NoStudyError(1) from problem
 
 
-def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) -> Order:
+def arrange(
+    found: Found, *, every: bool = False, choose: Choice | None = None, together: bool = False
+) -> Order:
     """Choose the images that a study of a field needs, and the stars.
 
     Parameters
@@ -186,6 +207,9 @@ def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) 
         As for `plan`.
     choose
         Returns the numbers of the images to use, as `spread` does.
+    together
+        Whether all visits count the same, as long as the target stays in the field, and the target
+        belongs to what is known.
     """
     try:
         field, entries, chosen = found.field, found.entries, found.chosen
@@ -197,25 +221,33 @@ def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) 
             raise NoStudyError(1)
         visit = f"Visit {found.number} of {found.count}: {found.when}"
         about = [f"{visit}, {len(chosen)} of {len(entries)} images"]
-        if found.target.moves:
+        if together and found.stays:
+            about = [f"{len(entries):,} images from {found.count} visits"]
+        elif found.target.moves:
             about.append(where(found))
         print("\n".join(about))
 
         used = np.array((choose or spread)(entries, chosen))
         inside = np.isin(used, chosen)
+        if together and found.stays:
+            inside |= _elsewhere(entries, used, inside)
         groups = in_groups(entries, chosen) if every else [used[inside]]
         part = dict.fromkeys(used[~inside].tolist(), 0)
         for number, group in enumerate(groups, 1):
             part |= dict.fromkeys(group.tolist(), number)
         others = np.count_nonzero(~inside)
         if len(part) < len(entries):
-            say(
-                f"Too many images: {len(part) - others} of this visit and {others} others are used, "
-                f"spread evenly over time."
-            )
+            own = f"{len(part) - others} of this visit and {others} others"
+            if together and found.stays:
+                own = f"{len(part):,} of {len(entries):,}"
+            say(f"Too many images: {own} are used, spread evenly over time.")
         if len(groups) > 1:
             say(f"The images of this visit are studied in {len(groups)} groups.")
         stars = StarLists.around(field)
+        if together:
+            stars = stars.including(
+                found.target, float(np.median([entries[k].mjd for k in chosen.tolist()]))
+            )
         if set(stars.releases) != {DR4.name}:
             say("ESA's archive does not answer, so some stars are from the older Gaia DR3.")
         return Order(
@@ -259,6 +291,21 @@ def studies(order: Order) -> Iterator[Study]:
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         raise NoStudyError(1) from problem
+
+
+def _elsewhere(
+    entries: Sequence[ImageEntry], used: NDArray[np.intp], inside: NDArray[np.bool_]
+) -> NDArray[np.bool_]:
+    """Return images that can stand for the chosen visit, for detectors that did not look then.
+
+    They are from the visit with the most images of this detector.
+    """
+    found = np.zeros(len(used), bool)
+    detectors = np.array([entries[k].detector for k in used.tolist()])
+    for detector in np.setdiff1d(detectors, detectors[inside]):
+        own = np.flatnonzero(detectors == detector)
+        found[own[max(visits([entries[k].mjd for k in used[own].tolist()]), key=len)]] = True
+    return found
 
 
 def _wide(field: SquareField) -> SquareField:

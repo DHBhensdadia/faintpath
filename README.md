@@ -23,6 +23,8 @@ Outside of the Milky Way, one visit of the telescope is enough to find half of t
 | `faintpath search` | [Looks for moving bodies](#search-for-moving-bodies), and [measures what it would have found](#what-would-have-been-found) |
 | `faintpath results` | [Keeps every result](#earlier-results), says when it is outdated, and does a search again to compare every number |
 | `faintpath images` | [Loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use |
+| `faintpath spectrum` | [Measures the spectrum of one object](#measure-a-spectrum) from 0.75 to 5 µm, apart from its neighbours, and how much light molecules take |
+| `faintpath detectors` | [Shows a place in all six detectors](#see-a-place-in-all-six-detectors), arranged as in the telescope |
 | `faintpath watch` | [Shows a place at every visit](#watch-a-place) of the telescope as a film, and lists what changed |
 | `faintpath index` | [Keeps the list of all images](#the-list-of-all-images), and tells when NASA has replaced one |
 | `faintpath sky` | [Subtracts everything that does not move](#subtract-everything-that-does-not-move), and shows what remains |
@@ -201,6 +203,83 @@ In Python, `faintpath.light.measure` gives the brightness of any place in an ima
 - **The uncertainty was tested.** If it is right, 68 % of repeated measurements differ by less than one uncertainty. At the emptiest places of four fields it is 67 to 69 % in every detector. For bright stars without close neighbours it is 68 to 69 % in detectors 1 to 4, and between 58 and 74 % in single fields. These stars also set the part of the uncertainty that grows with the light. For the eleven standard stars, which did not, it is 65 to 76 %. Beside other stars the true uncertainty is larger, because the light of the neighbours is not removed yet.
 
 [`benchmarks/star_shapes.py`](benchmarks/star_shapes.py) repeats the learning from the public images, with isolated Gaia stars at four other places and eleven standard stars.
+
+## Measure a spectrum
+
+Every image of SPHEREx shows an object at another wavelength. `faintpath spectrum` measures it in all of them and joins the values to one spectrum:
+
+```console
+$ faintpath spectrum SIMP J013656.5+093347 --picture simp.svg
+SIMP J013656.5+093347: cold dwarf, place and motion from Gaia DR3
+311 measurements from 3 visits, 2025-07-12 to 2026-07-24. 102 of 102 channels are measured.
+
+Detector  Wavelengths      Images  Average light in µJy
+D1        0.75 to 1.10 µm      54  1,617 ± 17
+D2        1.11 to 1.63 µm      53  5,742 ± 34
+…
+No sure change from image to image. A typical one is below 1.2%.
+
+Light that is missing where a molecule absorbs
+  water           1.14 µm   39% ± 1%
+  water           1.40 µm   81% ± 1%
+  methane         1.70 µm   perhaps 10% ± 2%
+  water           1.88 µm   57% ± 2%
+  methane         2.29 µm   41% ± 2%
+  water           2.70 µm   46% ± 1%
+  methane         3.32 µm   58% ± 1%
+  carbon dioxide  4.26 µm   11% ± 2%
+  carbon monoxide 4.61 µm   43% ± 1%
+…
+```
+
+![A bright line with dark gaps, and below it a curve with deep valleys at the wavelengths of water, methane, carbon dioxide and carbon monoxide](docs/spectrum.svg)
+
+*A brown dwarf at a distance of 20 light years. Above, thin slices of all images stand side by side, as if a spectrograph had looked at it. The dark gaps are light that water and methane keep back in its atmosphere. The even line below it is an ordinary star.*
+
+This takes one and a half to three minutes with loading, and longer for worlds, because their path is cut into pieces. `--save FILE.fits` stores the 102 channels with their covariance, every single measurement, and the molecules. `--visit` uses one visit only.
+
+- **Neighbours are taken away.** A pixel is 6″ wide, so the light of close stars overlaps. All images of a detector are explained together: the object, every star of Gaia around it, and light that no catalogue lists. The uncertainty contains how well these can be told apart. Close to the centre of the Milky Way, several known stars share each pixel. Only bright objects can be measured there, and the stated errors can be too small. The answer says when.
+- **Moving objects are followed.** Planets, asteroids and comets are measured where they are in each image, against images from other days that show what is behind them. Their light is given for their usual distance from the Sun and from us, and the search for ices compares it with sunlight. An ice is only named if its stronger bands do not contradict, and never closer than 4 AU to the Sun, where rock absorbs at the same wavelengths.
+- **A change is only called one if two detectors see it.** SPHEREx looks at each place with two detectors at the same moment. What only one of them sees is no change of the object. A rotating asteroid changes while SPHEREx goes from wavelength to wavelength, which can look like a band. So the uncertainties contain how strongly and how fast the object changes.
+- **"Cannot be said" is an answer.** A band is only judged where its middle and both sides were measured well enough, and "perhaps" means between 3 and 5 σ.
+- **Old positions are understood.** If no star is at a position today, but one was there since the year 2000, that star is measured, and a note says so.
+
+How exact is it?
+
+| Measured | Compared with | Result |
+|---|---|---|
+| [Eleven stars](benchmarks/README.md#spectra) of 0.9 to 170 mJy, two of them cold dwarfs. None of them was used to set our scale | Spectra of the Hubble telescope ([CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/)), up to 2.5 µm | Middle 0.992, 0.996 and 0.989 of the light in detectors 1 to 3. Every star between 0.95 and 1.05, except one that lies on the copy of a bright star in detector 3 (0.92 ± 0.76) |
+| The brown dwarf SIMP J0136 | Spectrum of the Webb telescope | 0.95 to 0.99 of its light in the six detectors |
+| 103 stars of magnitude 11.5 to 16.5, 27 of them with a neighbour within 12″ | Gaia, 2MASS and WISE | Middle difference between −0.7 and +1.8 % in all six bands. With a neighbour, W1 is 5.6 % below WISE, which can hardly separate such stars |
+| A star with a bright neighbour 6″ beside it | 2MASS | Within 3.5 %. All light in the pixels together would be 1.4 to 1.6 times its light |
+| 576 artificial brown dwarfs, added to real images beside real stars | Their known light | Typically 1.6 % off at 3 mJy, and 12 % at 0.3 mJy (5 % where there are few stars, 41 % where there are the most). 68 % are within 1.06 and 1.09 stated errors |
+| 74 steady stars | No change at all | One is said to change. An added change of 5 % is found in 164 of 168 cases down to magnitude 15.5, and in 92 of 128 cases below |
+
+Things to know: more than about 0.2 Jy overloads detectors 1 to 4, and more than about 0.5 Jy detectors 5 and 6. So a star of magnitude 10 loses its short wavelengths, and one of magnitude 8 has only detectors 5 and 6 left. The answer says how many channels were measured. Of a galaxy, only light that looks like a point is measured. The spectrum has the resolution of SPHEREx, 35 to 130.
+
+## See a place in all six detectors
+
+```console
+$ faintpath detectors 2MASS J04151954-0935066 --size 6 --picture place.svg
+2MASS J04151954-0935066: cold dwarf, place and motion from UltracoolSheet
+412 images from 3 visits
+Detector  Wavelengths      Images  Channels  Points down to         2MASS J04151954-0935066
+D1        0.75 to 1.10 µm      61  17 of 17  20.1 mag (34 µJy)      187 ± 4 µJy
+D2        1.11 to 1.63 µm      82  17 of 17  19.8 mag (44 µJy)      574 ± 4 µJy
+D3        1.66 to 2.40 µm      60  17 of 17  19.5 mag (56 µJy)      243 ± 3 µJy
+D4        2.44 to 3.77 µm      58  17 of 17  19.2 mag (75 µJy)      261 ± 4 µJy
+D5        3.83 to 4.41 µm      84  17 of 17  19.2 mag (78 µJy)      2,489 ± 14 µJy
+D6        4.43 to 4.99 µm      62  17 of 17  18.9 mag (100 µJy)     1,707 ± 19 µJy
+The light is the average of the images, and its scale can be wrong by 3%. faintpath spectrum measures each wavelength.
+```
+
+![Six pictures of the same stars in two rows, with a ruler of wavelengths below each](docs/detectors.svg)
+
+*The same six arcminutes of sky in all six detectors, from 0.75 to 5 µm. The marked brown dwarf has only [about 750 K](https://arxiv.org/abs/astro-ph/0611062) (480 °C). In detector 1 one hardly sees it, in detectors 5 and 6 it outshines nearly everything around it. Ordinary stars do the opposite.*
+
+The pictures stand as in the telescope: two detectors above each other look at the same place at the same moment. The same shade is the same light in all of them, so an object that is brighter in one picture really shines more there. The table says how faint a point can be, and how many of the 17 channels of a detector were seen. A target that moves is shown in one visit. `--save` stores the pictures in MJy/sr with their uncertainties and the coordinates of the sky.
+
+Both commands are new and not in version 0.2.0. Until the next version, install them with `pip install git+https://github.com/DHBhensdadia/faintpath`.
 
 ## Watch a place
 

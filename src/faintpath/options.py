@@ -40,6 +40,11 @@ def add_place(
         default=10.0,
         help=f"side length in arcminutes, from {smallest:g} to {largest:g} (default: 10)",
     )
+    add_limits(command, detectors)
+
+
+def add_limits(command: argparse.ArgumentParser, detectors: tuple[int, ...] = DETECTORS) -> None:
+    """Add the choice of detectors and days to a command."""
     command.add_argument(
         "--detectors",
         type=_detectors,

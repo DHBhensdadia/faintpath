@@ -1,4 +1,8 @@
 import re
+import time
+from dataclasses import replace
+from threading import Event
+from typing import Any
 
 import numpy as np
 import pytest
@@ -67,10 +71,16 @@ class Archives:
         self.stars = "359.9999,10.0,10,11,12\n0.0050,10.0,,,\n0.0100,10.0,9,9,9\n0.0104,10.0,9,9,9"
         self.broken: dict[str, tuple[int, str]] = {}
         self.queries: list[str] = []
+        self.closed: set[str] = set()
+        """Addresses that do not answer."""
+        self.asked: list[str] = []
 
-    def ask(self, _: str, *, fields: dict[str, str], **__: object) -> tuple[int, dict, bytes]:
+    def ask(self, address: str, *, fields: dict[str, str], **__: object) -> tuple[int, dict, bytes]:
         query = fields["QUERY"]
         self.queries.append(query)
+        self.asked.append(address)
+        if address in self.closed:
+            raise ArchiveError("no connection")
         columns = len(query.partition(" FROM ")[0].split(","))
         for part, answer in self.broken.items():
             if part in query:
@@ -125,6 +135,93 @@ def test_a_missing_catalogue_does_not_stop_the_others(
 
     assert list(found) == ["J", "H", "Ks", "W1"]
     assert reason in missing["Gaia"]
+
+
+def test_another_archive_is_asked_if_the_first_one_is_silent(archives: Archives):
+    bands = [BY_NAME["J"], BY_NAME["W1"]]
+    main = {band.catalogue.address for band in bands}
+    archives.closed = set(main)
+
+    found, missing = known_brightness(*PLACES, bands)
+
+    assert not missing
+    assert np.isfinite(found["J"][0])
+    assert np.isfinite(found["W1"][0])
+    others = [address for address in archives.asked if address not in main]
+    assert len(others) == 2
+    assert all("gaiadr1" in query for query in archives.queries if "original_valid" in query)
+
+    archives.closed = set(archives.asked)
+    archives.asked.clear()
+    assert set(known_brightness(*PLACES, bands)[1]) == {"2MASS", "WISE"}
+    assert len(archives.asked) == 2 * 4  # each of the two archives is asked twice
+
+
+def test_an_archive_that_is_slow_does_not_stop_the_answer(
+    archives: Archives, monkeypatch: pytest.MonkeyPatch
+):
+    band, started = BY_NAME["J"], time.monotonic()
+    monkeypatch.setattr(module, "SOON", 0.05)
+    never = Event()
+
+    def slow(address: str, **more: Any) -> tuple[int, dict, bytes]:
+        if address == band.catalogue.address:
+            never.wait(20)
+        return archives.ask(address, **more)
+
+    monkeypatch.setattr(module, "ask", slow)
+
+    found, missing = known_brightness(*PLACES, [band])
+
+    never.set()
+    assert not missing
+    assert np.isfinite(found["J"][0])
+    assert time.monotonic() - started < 10
+
+
+def test_nobody_waits_forever(archives: Archives, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(module, "SOON", 0.02)
+    monkeypatch.setattr(module, "PATIENCE", 0.05)
+    never = Event()
+    monkeypatch.setattr(module, "ask", lambda *_, **__: (never.wait(20), {}, b""))
+
+    found, missing = known_brightness(*PLACES)
+
+    never.set()
+    assert not found
+    assert missing == {name: f"{name} did not answer" for name in ("Gaia", "2MASS", "WISE")}
+    assert not archives.asked
+
+
+def test_a_place_without_any_star(archives: Archives):
+    archives.stars = ""
+
+    found, missing = known_brightness(*PLACES)
+
+    assert not missing
+    assert all(np.isnan(light).all() for light in found.values())
+
+
+def test_the_page_of_a_busy_archive_is_not_shown(archives: Archives):
+    archives.broken["gaiadr3"] = 503, "<html><h2>Service Unavailable</h2>"
+
+    _, missing = known_brightness(*PLACES)
+
+    assert missing["Gaia"] == "Gaia failed with status 503: the archive is busy"
+
+
+@pytest.mark.network
+@pytest.mark.parametrize("name", ["J", "W1"])
+def test_both_archives_have_the_same_stars(name: str):
+    band = BY_NAME[name]
+    assert band.catalogue.copy
+    address, query = band.catalogue.copy
+    copied = replace(band, catalogue=replace(band.catalogue, address=address, query=query))
+    place = np.array([247.8909]), np.array([30.1462])
+
+    first, second = (known_brightness(*place, [one])[0][name] for one in (band, copied))
+
+    assert first[0] == pytest.approx(second[0], rel=1e-3)
 
 
 @pytest.mark.network

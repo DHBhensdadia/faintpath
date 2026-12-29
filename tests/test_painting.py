@@ -3,7 +3,7 @@ from functools import cache
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, SEARCHED, TIMES, Sky, place, planted
+from artificial_sky import FIELD, HIGH, LOW, PIXEL, SEARCHED, TIMES, Sky, place, planted
 
 from faintpath import cosmic_rays, painting
 from faintpath.field import Piece
@@ -92,13 +92,27 @@ def test_the_noise_of_a_picture_is_right():
 
 
 def test_a_star_has_its_own_light():
-    calm_light = calm().star_light
+    calm_light, sky = calm().star_light, few_stars()
+    waves = [np.median(frame.wavelength) for frame in calm().sky.stack.frames]
+    middle = (np.exp(np.log([min(waves), max(waves)]).mean()) - (LOW + HIGH) / 2) / (HIGH - LOW)
 
-    np.testing.assert_allclose(calm_light[:5], UNIT * few_stars().light[:5], rtol=0.03)
+    true = UNIT * sky.light * (1 + sky.colour * middle)
+    np.testing.assert_allclose(calm_light[:5], true[:5], rtol=0.025)
     picture = calm().paint(FIRST)
     alone = [picture.group_light[group_of(calm(), star)] for star in range(5)]
     np.testing.assert_allclose(alone, calm_light[:5], rtol=0.02)
     assert calm().point_light(picture.stars)[at(0, 0)] == pytest.approx(calm_light[0], rel=0.03)
+
+
+def test_a_wavelength_that_was_seen_often_does_not_count_more():
+    sky = few_stars()
+    longest = int(np.argmax([np.median(f.wavelength) for f in calm().sky.stack.frames]))
+    often = [sky.image(longest, TIMES[-1] + 1 + k, noise=0.1) for k in range(20)]
+
+    crowded = painter([*sky.images(noise=0.1), *often], sky)
+
+    assert crowded.channels == calm().channels
+    np.testing.assert_allclose(crowded.star_light[:5], calm().star_light[:5], rtol=0.01)
 
 
 @pytest.mark.parametrize("factor", [0.7, 1.05, 1.5, 3])

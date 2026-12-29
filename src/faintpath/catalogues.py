@@ -12,6 +12,8 @@ from collections.abc import Collection, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from importlib.resources import files
+from queue import Empty, SimpleQueue
+from threading import Thread
 
 import numpy as np
 from numpy.typing import NDArray
@@ -27,6 +29,9 @@ GAP = 0.02
 """Largest distance to a measurement, as a share of the wavelength."""
 LEAST_COVERED = 0.97
 """Share of a band that the measurements must cover."""
+SOON, PATIENCE = 8.0, 45.0
+"""Seconds of silence after which another archive is asked too, and after which nobody waits any
+more."""
 SAME = 2.5
 """Largest distance in arcseconds between a star and its entry in a catalogue."""
 
@@ -39,6 +44,10 @@ class Catalogue:
     address: str
     query: str
     """Asks for right ascension, declination and the magnitudes, inside a circle."""
+    year: float
+    """When the stars were at these places."""
+    copy: tuple[str, str] | None = None
+    """Address and query of another archive that has the same list."""
 
 
 MASS = Catalogue(
@@ -46,12 +55,28 @@ MASS = Catalogue(
     IRSA,
     "SELECT ra, dec, j_m, h_m, k_m FROM fp_psc WHERE "
     "CONTAINS(POINT('ICRS', ra, dec), {circle}) = 1 AND j_m < 16",
+    1999.5,
+    (
+        ESA,
+        (
+            "SELECT ra, dec, j_m, h_m, ks_m FROM gaiadr1.tmass_original_valid WHERE "
+            "CONTAINS(POINT('ICRS', ra, dec), {circle}) = 1 AND j_m < 16"
+        ),
+    ),
 )
 WISE = Catalogue(
     "WISE",
     IRSA,
     "SELECT ra, dec, w1mpro FROM allwise_p3as_psd WHERE "
     "CONTAINS(POINT('ICRS', ra, dec), {circle}) = 1 AND w1mpro < 15",
+    2010.5,
+    (
+        ESA,
+        (
+            "SELECT ra, dec, w1mpro FROM gaiadr1.allwise_original_valid WHERE "
+            "CONTAINS(POINT('ICRS', ra, dec), {circle}) = 1 AND w1mpro < 15"
+        ),
+    ),
 )
 GAIA = Catalogue(
     "Gaia",
@@ -59,6 +84,7 @@ GAIA = Catalogue(
     "SELECT g.ra, g.dec, s.z_sdss_mag, s.y_ps1_mag FROM gaiadr3.gaia_source AS g "
     "JOIN gaiadr3.synthetic_photometry_gspc AS s ON g.source_id = s.source_id WHERE "
     "CONTAINS(POINT('ICRS', g.ra, g.dec), {circle}) = 1",
+    2016.0,
 )
 
 
@@ -162,6 +188,9 @@ def known_brightness(
         if isinstance(entries, ArchiveError):
             missing[band.catalogue.name] = str(entries)
             continue
+        if not len(entries):
+            found[band.name] = np.full(len(ra), np.nan)
+            continue
         away = np.hypot(
             ((entries[:, 0] - middle[0] + 180) % 360 - 180) * np.cos(np.radians(middle[1]))
             - east[:, None],
@@ -175,18 +204,51 @@ def known_brightness(
 
 
 def _entries(catalogue: Catalogue, circle: str) -> NDArray[np.float64] | ArchiveError:
-    """Return the stars of a catalogue inside a circle, or the reason why there are none."""
-    query = catalogue.query.format(circle=circle)
+    """Return the stars of a catalogue inside a circle, or the reason why there are none.
+
+    An archive can be slow for hours. So after a short silence, another one that has the same list
+    is asked too, and the first good answer counts.
+    """
+    main = catalogue.address, catalogue.query
+    ways = (main, catalogue.copy) * 2 if catalogue.copy else (main, main)
+    answers: SimpleQueue[NDArray[np.float64] | ArchiveError] = SimpleQueue()
+    found: NDArray[np.float64] | ArchiveError = ArchiveError(f"{catalogue.name} did not answer")
+    waiting = 0
+
+    def question(address: str, query: str) -> None:
+        answers.put(_answer(catalogue.name, address, query))
+
+    for number, (address, query) in enumerate(ways, 1):
+        # Nobody waits for these threads when the program ends.
+        Thread(target=question, args=(address, query.format(circle=circle)), daemon=True).start()
+        waiting += 1
+        last = number == len(ways)
+        while waiting:
+            try:
+                found = answers.get(timeout=SOON if catalogue.copy and not last else PATIENCE)
+            except Empty:
+                break
+            waiting -= 1
+            if not isinstance(found, ArchiveError):
+                return found
+            if not last:
+                break
+    return found
+
+
+def _answer(name: str, address: str, query: str) -> NDArray[np.float64] | ArchiveError:
+    """Return the stars that one archive lists, or the reason why there are none."""
     question = {"REQUEST": "doQuery", "LANG": "ADQL", "FORMAT": "csv", "QUERY": query}
     try:
-        status, _, data = ask(catalogue.address, fields=question, patience=60, repeat=3)
+        status, _, data = ask(address, fields=question, patience=PATIENCE, repeat=1)
         text = data.decode(errors="replace")
         head, *lines = [*csv.reader(io.StringIO(text))] or [[]]
         if status != 200 or head[:1] != ["ra"] or not text.endswith("\n"):
-            raise ArchiveError(f"{catalogue.name} failed with status {status}: {text[:200]!r}")
+            why = "the archive is busy" if text.lstrip().startswith("<") else repr(text[:200])
+            raise ArchiveError(f"{name} failed with status {status}: {why}")
         values = [[float(v) if v not in ("", "null") else np.nan for v in line] for line in lines]
         return np.array(values, float).reshape(len(lines), len(head))
     except ValueError as problem:
-        return ArchiveError(f"{catalogue.name} sent a damaged list: {problem}")
+        return ArchiveError(f"{name} sent a damaged list: {problem}")
     except ArchiveError as problem:
         return problem

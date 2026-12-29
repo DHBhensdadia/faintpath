@@ -124,6 +124,11 @@ class Stars:
         """Return some of the stars."""
         return type(self)(*(getattr(self, f.name)[chosen] for f in fields(self)))
 
+    @classmethod
+    def joined(cls, parts: Sequence[Self]) -> Self:
+        """Put lists together."""
+        return cls(*(np.concatenate([getattr(p, f.name) for p in parts]) for f in fields(cls)))
+
     def seen_from(self, views: Viewpoints) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Return right ascensions and declinations: a row for each star, a column for each image.
 
@@ -259,7 +264,7 @@ def _load(cells: Sequence[int], faintest: float, releases: Sequence[Release]) ->
             used(path)
             with np.load(path, allow_pickle=False) as file:
                 parts.append(Stars(**file))
-        stars = _together(parts)
+        stars = Stars.joined(parts)
         return stars[np.argsort(stars.number)], release.name  # archives have no fixed order
     raise ArchiveError(f"no archive has sent the stars: {'; '.join(problems)}")
 
@@ -295,7 +300,7 @@ def _fetch(release: Release, depth: float, cells: Sequence[int]) -> None:
             else:
                 parts.append(stars)
         questions = smaller
-    stars = _together(parts)
+    stars = Stars.joined(parts)
     places = stars.number // IDS
     for cell in cells:
         _store(_file(release, depth, cell), stars[places == cell])
@@ -363,7 +368,3 @@ def _ask(release: Release, depth: float, ranges: Ranges) -> Stars:
     if asked < len(number) or len(np.unique(number)) < len(number):
         raise ArchiveError(f"Gaia {release.name} sent stars that we did not ask for")
     return Stars(number, *values.T, epoch=np.full(len(lines), release.epoch))
-
-
-def _together(parts: Sequence[Stars]) -> Stars:
-    return Stars(*(np.concatenate([getattr(p, f.name) for p in parts]) for f in fields(Stars)))

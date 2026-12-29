@@ -5,7 +5,6 @@ they are, so the eye goes to what moves. The places of the target at all visits 
 path. Who has turned off moving pictures on the computer sees the first and the last visit instead.
 """
 
-from base64 import b64encode
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -17,7 +16,18 @@ from numpy.typing import NDArray
 
 from faintpath.drawing import FONT, INK, LINES, PAPER, QUIET, write
 from faintpath.pictures import SOFT, encode
-from faintpath.planet import RANGES
+from faintpath.sky_window import (
+    MARK,
+    MARKED,
+    Place,
+    View,
+    colours,
+    corners,
+    image,
+    on_picture,
+    scale_bar,
+    window,
+)
 from faintpath.stack import STEP
 
 SIDE, SMALL_SIDE, GAP, EDGE = 352, 258, 12, 30
@@ -36,21 +46,14 @@ MOST_SIGMA = 10.0
 """Change in σ with the full colour."""
 FAINTER, SAME, BRIGHTER = (30, 93, 176), (240, 239, 236), (196, 78, 18)
 """Colours of a change. The two ends can be told apart with every kind of colour blindness."""
-MARK = "#ffb000"
-"""Colour of everything that points at the target."""
-MARKED = 9.0
-"""Arcseconds from the middle of the target to its mark."""
 STILL = 1.0
 """A target that moves by less than this many arcseconds has no path."""
-SCALES = 10, 30, 60, 120, 300
-"""Possible lengths of the scale bar in arcseconds."""
 SHORT = 150.0
 """Days up to which a line of time shows days instead of quarters of a year."""
 MOST_TICKS = 9
 MEANING = (
     "What changed: a ring is a change that a second detector confirms. White was not measured."
 )
-Place = tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -77,46 +80,6 @@ class Shown:
         return f"{start.removesuffix(f'{last: %Y}')} to {last.day} {last:%b %Y}"
 
 
-@dataclass(frozen=True)
-class View:
-    """The part of the field that a picture shows."""
-
-    middle: Place
-    wide: float
-    """Arcseconds from side to side."""
-    side: int
-    """Size on the paper."""
-
-    @classmethod
-    def whole(cls, points: int, side: int) -> "View":
-        """Return the view of a whole picture with so many points in a row.
-
-        The point with the number points // 2 is in the middle of the field. If their number is
-        even, the middle of the picture is half a point beside it.
-        """
-        beside = STEP * ((points - 1) / 2 - points // 2)
-        return cls((beside, beside), points * STEP, side)
-
-    def at(self, place: Place) -> tuple[float, float]:
-        """Return where a place is in the picture, from the upper left corner."""
-        scale = self.side / self.wide
-        down, right = (scale * (a - b) for a, b in zip(place, self.middle, strict=True))
-        return self.side / 2 + right, self.side / 2 - down
-
-    def cut(self, picture: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Return the part of a picture that can be seen."""
-        away = STEP * (np.arange(len(picture)) - len(picture) // 2)
-        rows, columns = (np.abs(away - middle) <= self.wide / 2 for middle in self.middle)
-        return picture[np.ix_(rows, columns)]
-
-    def show(self, name: str, points: int, more: str = "") -> str:
-        """Return the element that shows an image of the whole field."""
-        x, y = self.at((STEP * (points - points // 2 - 0.5), -STEP * (points // 2 + 0.5)))
-        scale = self.side / self.wide * STEP * points
-        place = f"translate({x:.2f} {y:.2f}) scale({scale:.3f})"
-        return f"<use href='#{name}' transform='{place}' {more}/>"
-
-
 def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
     """Return an SVG drawing that fades from visit to visit.
 
@@ -130,7 +93,7 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
         In the order of time.
     """
     count, points = len(visits[0].pictures), len(visits[0].pictures[0])
-    heads = [_colours(detector) for detector in detectors]
+    heads = [colours(detector) for detector in detectors]
     if count < len(detectors):
         heads = [f"Detectors {', '.join(map(str, detectors))} in turn"]
     places = [visit.place for visit in visits if visit.place]
@@ -157,7 +120,7 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
         for r, view in enumerate(views):
             greys = _greys([visit.pictures[d] for visit in visits], view, places)
             names = [f"d{d}r{r}v{v}" for v in range(len(visits))]
-            images += [_image(key, grey) for key, grey in zip(names, greys, strict=True)]
+            images += [image(key, grey) for key, grey in zip(names, greys, strict=True)]
             pictures = [
                 view.show(key, points, f"class='v{v}' opacity='{int(v == 0)}'")
                 for v, key in enumerate(names)
@@ -165,9 +128,9 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
             marks = [
                 *(_path(view, places) if r else [_outline(view, views[1])]),
                 *_frame(view, visits, "tc" if r else "tf"),
-                *(_scale_bar(view) if d == 0 else []),
+                *(scale_bar(view) if d == 0 else []),
             ]
-            moving += _window(corner(d, r), SIDE, [*pictures, *marks])
+            moving += window(corner(d, r), SIDE, [*pictures, *marks])
         # Without movement: the first visit and the last one, both close to the target.
         view = views[1]
         for r, v in enumerate((0, len(visits) - 1)):
@@ -175,8 +138,8 @@ def film(name: str, detectors: Sequence[int], visits: Sequence[Shown]) -> str:
             if r:
                 shown += _path(view, places)
             if d == 0:
-                shown += [*_scale_bar(view), _on_picture(14, 26, visits[v].dates)]
-            still += _window(corner(d, r), SIDE, shown)
+                shown += [*scale_bar(view), on_picture(14, 26, visits[v].dates)]
+            still += window(corner(d, r), SIDE, shown)
     right = width - EDGE
     end = "text-anchor='end'"
     for v, visit in enumerate(visits):
@@ -248,22 +211,22 @@ def sheet(
         parts.append(write(EDGE + column * step, 78, text, INK, 14, "font-weight='600'"))
     for r, row in enumerate(rows):
         y = top + r * (step + 24)
-        parts.append(write(EDGE, y - 10, _colours(row.detector), QUIET, 12))
+        parts.append(write(EDGE, y - 10, colours(row.detector), QUIET, 12))
         greys = _greys([row.earlier, row.later], view, known)
         contents = [*greys, _signs(row.change), *_greys([row.deep], view, known)]
         depth = f"{row.count} images, points to {row.depth:.1f} mag" if row.depth < 99 else ""
         for column, content in enumerate(contents):
-            images.append(_image(f"r{r}c{column}", content))
+            images.append(image(f"r{r}c{column}", content))
             shown = [view.show(f"r{r}c{column}", points)]
             if column < 2 and (place := targets[column]):
-                shown += _corners(view, place)
+                shown += corners(view, place)
             if column == 2:
                 shown += _numbers(view, marks)
             if column == 3:
-                shown.append(_on_picture(12, SMALL_SIDE - 12, depth))
+                shown.append(on_picture(12, SMALL_SIDE - 12, depth))
             if (r, column) == (0, 0):
-                shown += _scale_bar(view)
-            parts += _window((EDGE + column * step, y), SMALL_SIDE, shown)
+                shown += scale_bar(view)
+            parts += window((EDGE + column * step, y), SMALL_SIDE, shown)
     parts += _key(EDGE + 2 * step, height - 44)
     return "\n".join(
         [
@@ -329,11 +292,6 @@ def _numbers(view: View, places: Sequence[Place]) -> list[str]:
     return parts
 
 
-def _colours(detector: int) -> str:
-    low, high = RANGES[detector - 1]
-    return f"Detector {detector}, {low:.2f} to {high:.2f} µm"
-
-
 def _greys(
     pictures: Sequence[NDArray[np.float64]], view: View, places: Sequence[Place]
 ) -> list[bytes]:
@@ -356,19 +314,6 @@ def _greys(
     return found
 
 
-def _image(name: str, content: bytes) -> str:
-    data = b64encode(content).decode()
-    return (
-        f"<image id='{name}' width='1' height='1' preserveAspectRatio='none' "
-        f"href='data:image/png;base64,{data}'/>"
-    )
-
-
-def _window(corner: tuple[float, float], side: int, content: Sequence[str]) -> list[str]:
-    x, y = corner
-    return [f"<svg x='{x}' y='{y}' width='{side}' height='{side}'>", *content, "</svg>"]
-
-
 def _path(view: View, places: Sequence[Place]) -> list[str]:
     """Return the places of the target at all visits, joined by a line, if it moves."""
     points = [view.at(place) for place in places]
@@ -384,20 +329,7 @@ def _path(view: View, places: Sequence[Place]) -> list[str]:
 def _frame(view: View, visits: Sequence[Shown], name: str = "") -> list[str]:
     """Return four corners around the target. In a film they have a name and go with it."""
     first = next((visit.place for visit in visits if visit.place), None)
-    return _corners(view, first, f"class='{name}'" if name else "") if first else []
-
-
-def _corners(view: View, place: Place, more: str = "") -> list[str]:
-    reach = max(MARKED * view.side / view.wide, 9)
-    bit = 0.55 * reach
-    corners = "".join(
-        f"M{i * reach:.1f} {j * bit:.1f}V{j * reach:.1f}H{i * bit:.1f}"
-        for i in (-1, 1)
-        for j in (-1, 1)
-    )
-    x, y = view.at(place)
-    style = f"fill='none' stroke='{MARK}' stroke-width='1.5'"
-    return [f"<path d='{corners}' transform='translate({x:.1f} {y:.1f})' {more} {style}/>"]
+    return corners(view, first, f"class='{name}'" if name else "") if first else []
 
 
 def _outline(view: View, inner: View) -> str:
@@ -408,24 +340,6 @@ def _outline(view: View, inner: View) -> str:
         f"<rect x='{x - side / 2:.1f}' y='{y - side / 2:.1f}' width='{side:.1f}' "
         f"height='{side:.1f}' fill='none' stroke='#fff' stroke-opacity='0.55'/>"
     )
-
-
-def _scale_bar(view: View) -> list[str]:
-    """Return a line of a round length, with its length."""
-    long = max((s for s in SCALES if s < 0.4 * view.wide), default=SCALES[0])
-    x, y, end = 14, view.side - 14, 14 + long * view.side / view.wide
-    # A dark line below the light one, so that it can be read on every picture.
-    return [
-        f"<path d='M{x} {y}H{end:.1f}' stroke='#000' stroke-opacity='0.55' stroke-width='5'/>",
-        f"<path d='M{x} {y}H{end:.1f}' stroke='#fff' stroke-width='2'/>",
-        _on_picture(x, y - 8, f"{long}″" if long < 60 else f"{long // 60}′"),
-    ]
-
-
-def _on_picture(x: float, y: float, text: str) -> str:
-    """Return a light text with a dark edge."""
-    edge = "stroke='#000' stroke-opacity='0.55' stroke-width='3' paint-order='stroke'"
-    return write(x, y, text, "#fff", 13, edge)
 
 
 def _movement(visits: Sequence[Shown], views: Sequence[View]) -> str:

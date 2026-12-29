@@ -188,6 +188,31 @@ uv run python benchmarks/star_shapes.py finish
 
 The names of the standard stars are in the file. None of the places used for learning is a test field.
 
+## Spectra
+
+`spectra.py` compares [measured spectra](../README.md#measure-a-spectrum) with spectra of the Hubble telescope ([CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/)). None of the eleven stars was used to set the brightness scale:
+
+```console
+$ uv run python benchmarks/spectra.py
+Measured light / light seen by Hubble       D1       D2       D3       D4       D5       D6
+1732526_stisnic_009                      0.987    0.985    0.986    0.986    1.000    1.009
+1743045_stiswfcnic_001                   1.005    0.991    0.988    0.992    1.003    0.980
+1812095_stisnic_008                      0.992    0.997    1.000    1.002    0.998    0.993
+2m003618_stiswfcnic_006                  1.016    1.004    0.989      nan      nan      nan
+2m055914_stiswfcnic_005                  0.992    0.951    0.965      nan      nan      nan
+agk_81d266_stisnic_007                   0.989    0.998    0.997      nan      nan      nan
+c26202_stiswfcnic_008                    0.998    0.996    1.051    1.112    1.142    1.377
+g191b2b_stiswfcnic_004                   0.990    1.007    0.918    1.010    1.001    1.005
+lds749b_stiswfcnic_001                   1.021    1.007    0.996    0.940    0.968    0.706
+vb8_stiswfcnic_004                       0.991    0.968    0.977      nan      nan      nan
+wd1057_719_stiswfcnic_001                0.980    0.981    1.046    1.024    0.920    1.285
+middle                                   0.992    0.996    0.989    1.002    1.000    1.005
+```
+
+The Hubble spectra end near 2.5 µm. Beyond that, in detectors 4 to 6, the files have a calculated spectrum, or nothing (`nan`). The largest differences there belong to the three faintest stars, which have less than 0.4 mJy at these wavelengths. The largest one compared with its uncertainty is C26202 in detector 4: 1.11 ± 0.04. In detector 3, G191-B2B lies on the electronic copy of a bright star, and its uncertainty is 0.76.
+
+It takes about half an hour. Each spectrum is stored, and is not measured again.
+
 ## Images and detectors
 
 Two more programs measure the [list of all images](../README.md#the-list-of-all-images):

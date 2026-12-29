@@ -3,11 +3,20 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, offer, place
+from artificial_sky import FIELD, PIXEL, SEARCHED, Sky, bent, offer, place
 from test_stars import FIELD as PLACE
 
 from faintpath import copies as module
-from faintpath.copies import COPIES, REACH, bright_stars, infrared, without_copies
+from faintpath.copies import (
+    COPIES,
+    MAGNITUDE_ZERO,
+    REACH,
+    STRENGTH,
+    bright_stars,
+    copies_on,
+    infrared,
+    without_copies,
+)
 from faintpath.exposure import Exposure
 from faintpath.flags import Flag
 from faintpath.stars import Stars
@@ -86,6 +95,36 @@ def test_red_stars_are_brighter_in_the_infrared():
     # The same star needs no care in detector 1, but it does in detector 3.
     assert not marked(9.2, 0, 64, detector=1).any()
     assert marked(9.2, 0, 64, detector=3).any()
+
+
+@pytest.mark.parametrize(("rows", "columns"), [copy[:2] for copy in COPIES])
+def test_the_light_that_a_copy_adds_to_an_object(rows: float, columns: float):
+    exposure = Sky.empty().image(0, 60000).exposure
+    bright = star(exposure, exposure.row + 40 - rows, exposure.column + 40 - columns, 5)
+    (ra,), (dec,) = np.array(exposure.position(np.array([[40.0, 40.0]]))).reshape(2, 1)
+    beside = np.array(exposure.position(np.array([[40.0, 52.0]]))).reshape(2, 1)
+
+    (light,) = copies_on([exposure], bright, np.array([ra]), np.array([dec]))
+    (away,) = copies_on([exposure], bright, *beside)
+    (long,) = copies_on([replace(exposure, detector=4)], bright, np.array([ra]), np.array([dec]))
+
+    magnitude = infrared(bright, 1)[0]
+    one = STRENGTH * MAGNITUDE_ZERO[1] * 10 ** (-0.4 * magnitude)
+    assert light == pytest.approx(one, rel=1e-6) or light == pytest.approx(2 * one, rel=1e-6)
+    assert away in (0, pytest.approx(one, rel=1e-6))  # on the trail there are several copies
+    assert long == 0
+    assert copies_on([exposure], bright[:0], np.array([ra]), np.array([dec])).tolist() == [0]
+
+
+def test_an_object_that_is_not_in_the_image_has_no_copy():
+    # Far away from a real image, its relation to the sky has no solution.
+    exposure = bent(Sky.empty().image(0, 60000).exposure)
+    bright = star(exposure, exposure.row + 10, exposure.column + 10, 4)
+    ra, dec = np.random.default_rng(2).uniform([[0], [-90]], [[360], [90]], (2, 50))
+
+    light = copies_on([exposure] * 50, bright, ra, dec)
+
+    assert not light.any()
 
 
 def test_a_star_beside_the_detector_has_no_copy():

@@ -76,6 +76,12 @@ class World:
             distance = np.linalg.norm(away, axis=1)
         return *sky(away), distance
 
+    def from_sun(self, views: Viewpoints) -> NDArray[np.float64]:
+        """Return the distances from the Sun in AU."""
+        return np.linalg.norm(
+            CubicHermiteSpline(self.mjd, self.place, self.speed)(views.mjd), axis=1
+        )
+
     def uncertainty(self, views: Viewpoints) -> NDArray[np.float64]:
         """Return how far the world can be from its path on the sky, in arcseconds (1 σ).
 

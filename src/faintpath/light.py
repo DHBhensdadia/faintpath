@@ -101,7 +101,7 @@ def measure(piece: Piece, places: NDArray[np.float64], shapes: StarShapes | None
     shares = shapes.shares(places + corner)
     seen = np.sum(shares * good, axis=(1, 2)) / shares.sum(axis=(1, 2))
     growth = GROWTH[exposure.detector]
-    quiet = _quiet(exposure.variance[pixels] - growth * light, good)
+    quiet = without_stars(exposure.variance[pixels] - growth * light, good)
 
     amount, sky, noise, quality = _fit(light, shares, good / quiet)
     for _ in range(ROUNDS - 1):
@@ -131,7 +131,7 @@ def measure(piece: Piece, places: NDArray[np.float64], shapes: StarShapes | None
     )
 
 
-def _quiet(variance: NDArray[np.float64], good: NDArray[np.bool_]) -> NDArray[np.float64]:
+def without_stars(variance: NDArray[np.float64], good: NDArray[np.bool_]) -> NDArray[np.float64]:
     """Return the variance without any light from stars, at least half of what is usual nearby."""
     known = np.where(good, variance, np.nan)
     usual = np.ones(len(known))

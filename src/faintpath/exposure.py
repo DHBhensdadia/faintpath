@@ -63,9 +63,19 @@ class Exposure:
         return WCS(Header.fromstring(self.header)).celestial
 
     def pixel(self, ra: NDArray[np.float64], dec: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Return (row, column) inside this piece for positions on the sky in degrees."""
-        column, row = self.wcs.all_world2pix(ra, dec, 0)
-        return np.stack([row - self.row, column - self.column], axis=-1)
+        """Return (row, column) inside this piece for positions on the sky in degrees.
+
+        They are NaN for positions that are farther away than a whole image. There, the exact
+        relation has no solution.
+        """
+        ra, dec = np.asarray(ra), np.asarray(dec)
+        column, row = self.wcs.wcs_world2pix(ra, dec, 0)  # off by 15 pixels in the corners
+        near = (np.abs(row - SIDE / 2) < 1.5 * SIDE) & (np.abs(column - SIDE / 2) < 1.5 * SIDE)
+        places = np.full((*near.shape, 2), np.nan)
+        if near.any():
+            exact = self.wcs.all_world2pix(ra[near], dec[near], 0)
+            places[near] = np.stack(exact[::-1], axis=-1) - [self.row, self.column]
+        return places
 
     def position(self, places: NDArray[np.float64]) -> tuple[NDArray[np.float64], ...]:
         """Return right ascension and declination of each (row, column) inside this piece."""
