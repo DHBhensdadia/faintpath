@@ -74,6 +74,7 @@ def test_a_place_in_two_detectors(archive, aim, tmp_path: Path, capsys: pytest.C
         true = SKY.light[0] * UNIT
         assert float(light.replace(",", "")) == pytest.approx(true, rel=0.04)
         assert 0 < float(error) < float(depth)
+    assert "The light is the average of the images" in text
     assert "Note" not in text
     assert f"\n{2 * len(TIMES)} images from 2 visits\n" in text
 
@@ -133,6 +134,7 @@ def test_the_middle_of_a_very_bright_star(archive, aim, capsys: pytest.CaptureFi
 
     text = capsys.readouterr().out
     assert text.count("not measured") == 2
+    assert "The light is" not in text
     assert re.search(r"Note: in detector \d, \d, no pixel at this place is good in enough", text)
 
 

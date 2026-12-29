@@ -205,6 +205,20 @@ def test_an_object_can_be_far_away_from_an_image():
     assert apart._shows(piece, *inside)
 
 
+def test_a_world_that_was_far_away_at_other_visits():
+    sky = Sky.empty().add(0, 0, 2)
+    pieces = [replace(piece, exposure=bent(piece.exposure)) for piece in sky.images()]
+    early = np.array([piece.exposure.name not in SEARCHED for piece in pieces])
+    ra, dec = (
+        np.where(early, far, here) for far, here in zip((200, -60), place(0, 0), strict=True)
+    )
+
+    (found,) = measure_apart(pieces, ra, dec, without(sky, 0))
+
+    assert len(found) == np.sum(~early)
+    assert np.isfinite(found.light).all()
+
+
 def _within(piece: Piece, sky: Sky) -> np.ndarray:
     return piece.exposure.pixel(sky.ra, sky.dec)[0] < np.array(piece.exposure.image.shape) - 0.5
 

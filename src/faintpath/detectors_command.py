@@ -148,6 +148,11 @@ def table(found: Found, views: list[Seen]) -> str:
             f"D{seen.detector}        {first:.2f} to {last:.2f} µm  {len(seen.wavelengths):6d}  "
             f"{f'{seen.painter.channels} of {CHANNELS}':<8}  {depth:<21}  {light}"
         )
+    if any(np.isfinite(seen.light) for seen in views):
+        lines.append(
+            "The light is the average of the images, and its scale can be wrong by 3%. faintpath "
+            "spectrum measures each wavelength."
+        )
     missing = sorted(set(found.limits["detectors"]) - {seen.detector for seen in views})
     if missing:
         names = ", ".join(map(str, missing))
