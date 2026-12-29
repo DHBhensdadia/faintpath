@@ -222,7 +222,7 @@ Half of the 281 bright stars changed by less than 0.8 %, nine of ten by less tha
 
 ![Barnard's Star moves by 10 arcseconds in a year, and all other stars stand still](docs/barnards-star.svg)
 
-The answer takes three to five minutes, because the whole place is explained first. The film is one file. Open it in any browser: it fades from visit to visit, stops while the mouse is on it, and shows the first and the last visit side by side if moving pictures are turned off on the computer.
+The answer takes three to five minutes, because the whole place is explained first. The film is one file. Open it in any browser: it fades from visit to visit, stops while the mouse is on it, and shows only the first and the last visit, without movement, if moving pictures are turned off on the computer.
 
 `--picture FILE.svg` draws two visits, their difference and all images together for a paper. White places in the difference were not measured in both visits. `--save FILE.fits` stores all pictures in MJy/sr with their uncertainties, and the list of changes. `--compare 1 3` chooses the visits. Planets, asteroids and comets move within a visit, and `--every 2` shows them in pieces of two days. The command is new and not in version 0.2.0. Until the next version, install it with `pip install git+https://github.com/DHBhensdadia/faintpath`.
 
