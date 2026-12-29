@@ -3,7 +3,7 @@
 import argparse
 import hashlib
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from dataclasses import field as made_by
 from typing import Any, Self
@@ -16,7 +16,7 @@ from faintpath.copies import bright_stars, without_copies
 from faintpath.exposure import Exposure
 from faintpath.field import FieldImages
 from faintpath.fixedsky import FixedSky
-from faintpath.options import find, introduction, say, where
+from faintpath.options import Found, find, introduction, say, where
 from faintpath.pieces import load_pieces
 from faintpath.square import SquareField
 from faintpath.stack import MARGIN, STEP
@@ -31,6 +31,9 @@ FAINTEST = 20.0
 """G magnitude of the faintest stars that are taken from Gaia."""
 AROUND = 2 * (MARGIN + 6) * STEP
 """Arcseconds that are loaded in addition to the side of a field. Stars outside also shine into it."""
+
+Choice = Callable[[Sequence[ImageEntry], NDArray[np.intp]], list[int]]
+"""Gets all images, and the numbers of those of the chosen visit. Returns the numbers to use."""
 
 
 @dataclass(frozen=True)
@@ -160,8 +163,31 @@ def plan(options: argparse.Namespace, *, every: bool = False) -> Order:
         Whether to use all images of the visit. If they are too many for one study, there are
         several, and each has a part of the images from the whole time of the visit.
     """
+    return arrange(look_up(options), every=every)
+
+
+def look_up(options: argparse.Namespace) -> Found:
+    """Return the target that was asked for, a field around it, and the images that show it."""
     try:
-        found = find(options)
+        return find(options)
+    except (ArchiveError, ValueError) as problem:
+        say(str(problem))
+        raise NoStudyError(1) from problem
+
+
+def arrange(found: Found, *, every: bool = False, choose: Choice | None = None) -> Order:
+    """Choose the images that a study of a field needs, and the stars.
+
+    Parameters
+    ----------
+    found
+        The target and the field.
+    every
+        As for `plan`.
+    choose
+        Returns the numbers of the images to use, as `spread` does.
+    """
+    try:
         field, entries, chosen = found.field, found.entries, found.chosen
         if not entries:
             print("No image shows this place.")
@@ -175,7 +201,7 @@ def plan(options: argparse.Namespace, *, every: bool = False) -> Order:
             about.append(where(found))
         print("\n".join(about))
 
-        used = np.array(spread(entries, chosen))
+        used = np.array((choose or spread)(entries, chosen))
         inside = np.isin(used, chosen)
         groups = in_groups(entries, chosen) if every else [used[inside]]
         part = dict.fromkeys(used[~inside].tolist(), 0)
