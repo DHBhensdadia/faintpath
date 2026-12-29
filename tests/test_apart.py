@@ -213,6 +213,42 @@ def test_measurements_are_joined_and_chosen():
     assert np.diag(some.shared).tolist() == [first.shared[1, 1], second.shared[3, 3]]
 
 
+def test_a_factor_for_each_image():
+    pieces = MIDDLE.images(noise=0.5)
+    found = light_of(pieces, without(MIDDLE))
+    factor = np.linspace(0.5, 2, len(found))
+
+    after = found.times(factor)
+
+    np.testing.assert_allclose(after.light, found.light * factor)
+    np.testing.assert_allclose(after.noise / after.light, found.noise / found.light)
+    np.testing.assert_allclose(after.beside, found.beside * factor)
+    np.testing.assert_allclose(np.diag(after.shared), np.diag(found.shared) * factor**2)
+    assert after.shared[2, 5] == pytest.approx(found.shared[2, 5] * factor[2] * factor[5])
+
+
+@pytest.mark.parametrize(("left", "exact"), [(0, 1), (1, 1), (1, 1e-8), (3, 1)])
+def test_a_place_where_almost_no_pixel_is_left(left: int, exact: float):
+    # The middle of a very bright star: only its edge is good, or not even this. One pixel cannot
+    # tell the star from the sky, however small its noise is.
+    pieces = []
+    for piece in PAIR.images(noise=0.5):
+        image = np.full_like(piece.exposure.image, np.nan)
+        image[40 : 40 + left, 40 : 40 + left] = piece.exposure.image[40 : 40 + left, 40 : 40 + left]
+        variance = piece.exposure.variance * exact
+        pieces.append(
+            replace(piece, exposure=replace(piece.exposure, image=image, variance=variance))
+        )
+
+    (part,) = measure_apart(
+        pieces, *(np.full(len(pieces), v) for v in place(0, 0)), without(PAIR)
+    ) or [None]
+
+    if part is not None:
+        assert (part.seen < 0.9).all()
+        assert (part.noise > (1e4 if left < 2 else 10)).all()
+
+
 def test_only_stars_whose_light_arrives_are_neighbours():
     around = apart.Surroundings(MIDDLE.images(TIMES[:1]), *place(0, 0))
     exposure = around.exposures[0]

@@ -111,7 +111,7 @@ class Target:
         if isinstance(self.body, Stars) and not self.moves:
             count = np.size(mjd)
             return np.repeat(self.body.ra, count), np.repeat(self.body.dec, count)
-        views = _from_earth(mjd)
+        views = from_earth(mjd)
         if isinstance(self.body, World):
             return self.body.seen_from(views)[:2]
         ra, dec = self.body.seen_from(views)
@@ -119,21 +119,22 @@ class Target:
 
     def distances(self, mjd: ArrayLike) -> NDArray[np.float64] | None:
         """Return the distances of a world from the Earth in AU."""
-        return self.body.seen_from(_from_earth(mjd))[2] if isinstance(self.body, World) else None
+        return self.body.seen_from(from_earth(mjd))[2] if isinstance(self.body, World) else None
 
     def uncertainty(self, mjd: ArrayLike) -> NDArray[np.float64]:
         """Return how far the target can be from its place, in arcseconds, or NaN if unknown.
 
         It grows with time, because no motion is known exactly.
         """
-        views = _from_earth(mjd)
+        views = from_earth(mjd)
         if isinstance(self.body, World):
             return SURE * self.body.uncertainty(views)
         years = np.abs((views.mjd - 51544.5) / 365.25 + 2000 - 2016)
         return np.hypot(self.exactness, SURE * self.drift / 1000 * years)
 
 
-def _from_earth(mjd: ArrayLike) -> Viewpoints:
+def from_earth(mjd: ArrayLike) -> Viewpoints:
+    """Return the place of the Earth at some moments (MJD, UTC)."""
     moments = dynamical_time(np.atleast_1d(np.asarray(mjd, float)))
     return Viewpoints(moments, earth(moments))
 

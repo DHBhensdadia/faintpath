@@ -13,6 +13,7 @@ from faintpath import (
     results_command,
     search,
     sky,
+    spectrum_command,
     watch,
 )
 from faintpath.baseline import Baseline
@@ -28,6 +29,7 @@ COMMANDS = {
     "stars": known_stars,
     "sky": sky,
     "watch": watch,
+    "spectrum": spectrum_command,
     "search": search,
     "results": results_command,
     "planet": planet,

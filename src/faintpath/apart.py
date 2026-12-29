@@ -18,7 +18,7 @@ An object that moves is at a place only in some of the images. All others show w
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Self
 
 import numpy as np
@@ -55,6 +55,8 @@ SHIFT = 0.02
 """Typical error of the place of an image, in pixels."""
 UNLIMITED = 1e-12
 """Nothing is known before. Not 0, because an image may have no good pixel at all."""
+ROUNDING = 1e-11
+"""Share that is added on the diagonal of equations, far above the last digit of a number."""
 FIRST_GUESS = 0.3
 """Typical unknown light at a place, in units of the noise of a pixel, before it is measured."""
 ALIKE = 2.0
@@ -120,6 +122,16 @@ class Measurements:
         columns = [part.name for part in fields(cls) if part.name != "shared"]
         joined = {name: np.concatenate([getattr(p, name) for p in parts]) for name in columns}
         return cls(**joined, shared=shared)
+
+    def times(self, factor: NDArray[np.float64]) -> Self:
+        """Return the same with a factor for each image."""
+        return replace(
+            self,
+            light=self.light * factor,
+            noise=self.noise * factor,
+            shared=self.shared * np.outer(factor, factor),
+            beside=self.beside * factor,
+        )
 
     @property
     def scatter(self) -> NDArray[np.float64]:
@@ -454,7 +466,11 @@ class _Explanation:
             free[:, 2:4] = 1 / SHIFT**2
             free[:, 4:] = 1 / np.maximum(CHANGE * np.abs(amounts.T), 1e-3 * usual) ** 2
             weighted = single * weight[:, None]
-            matrix = weighted @ single.swapaxes(1, 2) + free[:, :, None] * np.eye(single.shape[1])
+            matrix = weighted @ single.swapaxes(1, 2)
+            # If only a few pixels are left, they cannot tell everything apart. A tiny share on the
+            # diagonal keeps the equations solvable. It changes no other result.
+            free += ROUNDING * np.diagonal(matrix, axis1=1, axis2=2)
+            matrix += free[:, :, None] * np.eye(single.shape[1])
             inverse = np.linalg.inv(matrix)
             right = (weighted @ light[:, :, None])[..., 0]
             both = weighted @ steady

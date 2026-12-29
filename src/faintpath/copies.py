@@ -54,6 +54,11 @@ other three detectors have no copies."""
 USUAL_COLOUR = 1.0
 """BP - RP of stars for which Gaia does not know it."""
 REDDEST = 5.0
+MAGNITUDE_ZERO = {1: 1594e6, 2: 1024e6, 3: 666.8e6}
+"""Light of a star of magnitude 0 in J, H and K, in µJy (2MASS)."""
+STRENGTH = 5e-5
+"""Light of a copy or trail, as a share of the star. It is the largest one that was measured beside
+bright stars in 1,014 images. Most are weaker, and places without a copy show nearly as much."""
 FAINTEST = DEPTHS[0]
 """G magnitude of the faintest stars that are looked at. Red stars are much brighter in the infrared."""
 REACH = 4 * STRIP * 6.2
@@ -100,6 +105,40 @@ def without_copies(exposures: Sequence[Exposure], stars: Stars) -> list[Exposure
         flags = np.where(shown, exposure.flags | int(Flag.CROSSTALK), exposure.flags)
         marked.append(replace(exposure, flags=flags))
     return marked
+
+
+def copies_on(
+    exposures: Sequence[Exposure],
+    stars: Stars,
+    ra: NDArray[np.float64],
+    dec: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Return the light in µJy that copies of stars can add to an object, for each exposure.
+
+    Parameters
+    ----------
+    exposures, stars
+        As for `without_copies`.
+    ra, dec
+        Where the object is in each exposure, in degrees.
+    """
+    light = np.zeros(len(exposures))
+    if not len(stars):
+        return light
+    views = Viewpoints.of(exposures)
+    star_ra, star_dec = stars.seen_from(views)
+    for k, exposure in enumerate(exposures):
+        if exposure.detector not in INFRARED:
+            continue
+        own = exposure.pixel(ra[k : k + 1], dec[k : k + 1])[0] + [exposure.row, exposure.column]
+        found, places = exposure.on_detector(star_ra[:, k], star_dec[:, k])
+        magnitudes = infrared(stars[found], exposure.detector)
+        for up, right, faintest, smallest in COPIES:
+            away = np.hypot(*(places + np.array([up, right]) - own).T)
+            there = (magnitudes < faintest) & (away < smallest + GROWTH * (9 - magnitudes) + 1)
+            star_light = MAGNITUDE_ZERO[exposure.detector] * 10 ** (-0.4 * magnitudes[there])
+            light[k] += STRENGTH * star_light.sum()
+    return light
 
 
 def _copies(

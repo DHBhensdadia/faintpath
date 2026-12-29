@@ -374,6 +374,7 @@ def artificial() -> Iterator[None]:
         patch.setattr("faintpath.stack.exact_wavelengths", sky.waves)
         patch.setattr("faintpath.planting.exact_wavelengths", sky.waves)
         patch.setattr("faintpath.apart.exact_wavelengths", sky.waves)
+        patch.setattr("faintpath.strip.exact_wavelengths", sky.waves)
         patch.setattr("faintpath.stack.StarShapes.of", lambda _: sky.SHAPES)
         patch.setattr("faintpath.stack.Halo.of", lambda _: sky.halo())
         yield
