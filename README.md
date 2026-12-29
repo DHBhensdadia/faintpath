@@ -248,11 +248,11 @@ How exact is it?
 
 | Measured | Compared with | Result |
 |---|---|---|
-| [Eleven stars](benchmarks/README.md#spectra) of 0.9 to 170 mJy, two of them cold dwarfs. None of them was used to set our scale | Spectra of the Hubble telescope ([CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/)), up to 2.5 µm | Middle 0.994, 0.996 and 0.990 of the light in detectors 1 to 3. Every star between 0.96 and 1.05, except one that lies on the copy of a bright star in detector 3 (0.92 ± 0.76) |
+| [Eleven stars](benchmarks/README.md#spectra) of 0.9 to 170 mJy, two of them cold dwarfs. None of them was used to set our scale | Spectra of the Hubble telescope ([CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/)), up to 2.5 µm | Middle 0.992, 0.996 and 0.989 of the light in detectors 1 to 3. Every star between 0.95 and 1.05, except one that lies on the copy of a bright star in detector 3 (0.92 ± 0.76) |
 | The brown dwarf SIMP J0136 | Spectrum of the Webb telescope | 0.95 to 0.99 of its light in the six detectors |
-| 64 stars of magnitude 10.5 to 16.5, 20 of them with a neighbour within 12″ | Gaia, 2MASS and WISE | Middle difference between −1.1 and +1.7 % in all six bands |
+| 103 stars of magnitude 11.5 to 16.5, 27 of them with a neighbour within 12″ | Gaia, 2MASS and WISE | Middle difference between −0.7 and +1.8 % in all six bands. With a neighbour, W1 is 5.6 % below WISE, which can hardly separate such stars |
 | A star with a bright neighbour 6″ beside it | 2MASS | Within 3.5 %. All light in the pixels together would be 1.4 to 1.6 times its light |
-| 576 artificial brown dwarfs, added to real images beside real stars | Their known light | Typically 1.6 % off at 3 mJy, 11 % at 0.3 mJy. 68 % are within 1.06 stated errors |
+| 576 artificial brown dwarfs, added to real images beside real stars | Their known light | Typically 1.6 % off at 3 mJy, and 12 % at 0.3 mJy (5 % where there are few stars, 41 % where there are the most). 68 % are within 1.06 and 1.09 stated errors |
 | 74 steady stars | No change at all | One is said to change. An added change of 5 % is found in 164 of 168 cases down to magnitude 15.5, and in 92 of 128 cases below |
 
 Things to know: more than about 0.2 Jy overloads detectors 1 to 4, and more than about 0.5 Jy detectors 5 and 6. So a star of magnitude 10 loses its short wavelengths, and one of magnitude 8 has only detectors 5 and 6 left. The answer says how many channels were measured. Of a galaxy, only light that looks like a point is measured. The spectrum has the resolution of SPHEREx, 35 to 130.
