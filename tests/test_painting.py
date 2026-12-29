@@ -260,6 +260,15 @@ def test_places_without_a_star_and_without_images_stay_empty():
     assert len(picture.brighter) == len(picture.group_light) == 0
 
 
+def test_one_image_of_many_is_not_enough():
+    pieces = Sky.empty().images()
+    picture = painter([pieces[0], *without_middle(pieces[1:], 3)], Sky.empty()).paint(FIRST)
+
+    assert picture.count[at(0, 0)] == 1
+    assert not picture.measured[at(0, 0)]
+    assert picture.measured[at(10, 10)]
+
+
 def test_stars_that_are_too_close_together_are_one_group():
     sky = few_stars().add(0.6, 0.6, 1.0).add(3, 0, 1.0)
     both = painter(clear(sky), sky)
