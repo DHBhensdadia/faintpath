@@ -13,6 +13,7 @@ from faintpath import (
     results_command,
     search,
     sky,
+    watch,
 )
 from faintpath.baseline import Baseline
 from faintpath.bench import command as bench
@@ -26,6 +27,7 @@ COMMANDS = {
     "images": images,
     "stars": known_stars,
     "sky": sky,
+    "watch": watch,
     "search": search,
     "results": results_command,
     "planet": planet,

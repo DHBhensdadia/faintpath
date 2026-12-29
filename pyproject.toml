@@ -131,8 +131,11 @@ source_modules = [
     "faintpath.calibration",
     "faintpath.catalogues",
     "faintpath.chance",
+    "faintpath.comparing",
     "faintpath.completeness",
     "faintpath.copies",
+    "faintpath.cosmic_rays",
+    "faintpath.deep",
     "faintpath.drawing",
     "faintpath.engine",
     "faintpath.environment",
@@ -163,6 +166,7 @@ source_modules = [
     "faintpath.orbits",
     "faintpath.outcome",
     "faintpath.pace",
+    "faintpath.painting",
     "faintpath.pictures",
     "faintpath.pieces",
     "faintpath.planet",
@@ -186,6 +190,8 @@ source_modules = [
     "faintpath.tracks",
     "faintpath.trial",
     "faintpath.visits",
+    "faintpath.watch",
+    "faintpath.watch_drawing",
     "faintpath.worlds",
 ]
 forbidden_modules = ["faintpath.bench"]

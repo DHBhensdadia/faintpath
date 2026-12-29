@@ -19,6 +19,7 @@ else: how much unknown light there is at each place, and where more than noise r
 import os
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from dataclasses import dataclass
 from typing import Self
 
@@ -88,6 +89,9 @@ rule, chance looks like a planet equally often everywhere. It was measured in 68
 kinds of searches that no planet can follow, and all of them gave the same number."""
 MOST_LOST = 5.0
 """Magnitudes from which on no more noise is added. Nothing is seen there anyway."""
+OWN_PLACE, HELD = 9.0, 1e4
+"""Unknown light closer than this many arcseconds to a star that is not steady is held back by this
+factor. The light there belongs to the star."""
 FOR_STAR, FOR_PLACE = 3000, 300
 """Bytes of memory that the fit needs for each star and for each place of the raster, in every image.
 Measured in a field with 32,000 stars and in an empty one. In a nebula it is up to 2.4 times as
@@ -451,6 +455,65 @@ class DetectorSky:
             float(sum(after[place] - before[place] for place in path)),
             float(sum(whole[place] - before[place] for place in path)),
         )
+
+    def expected(self, *blocks: int) -> NDArray[np.float64]:
+        """Return the light that some parts of the model expect in every pixel.
+
+        Parameters
+        ----------
+        blocks
+            0 for the stars, 1 to 4 for their changes from image to image (light, place down, place
+            right, halo), 5 for the glow of the sky, and 6 or -1 for the unknown light.
+        """
+        light = np.zeros(len(self.rest))
+        for block in blocks:
+            own = self.numbers[self.model.parts[block]]
+            light += self.model.blocks[block].light(own)
+        return light
+
+    def with_changes(self, factor: NDArray[np.float64]) -> Self:
+        """Return the same sky, fitted once more with stars that are not steady.
+
+        The fit takes every star for a steady one. If one becomes brighter, it explains a part of
+        this with unknown light at the same place, and then the star is wrong in all visits. In the
+        result the whole change of a star belongs to the rest.
+
+        Parameters
+        ----------
+        factor
+            How bright each star (column) is in each image (row) compared with its usual light, 1
+            for steady stars.
+        """
+        steady, *others, cells = self.model.blocks
+        if not isinstance(cells, Spectra) or not isinstance(steady, Spectra):
+            raise TypeError("only a finished fit can be repeated")
+        side, north_west = self.stack.side, []
+        for places in np.divmod(self.places, side):
+            north_west.append((places - side // 2) * STEP)
+        stars = self.stack.field.offsets(*self.stars.seen_from(self.stack.views))
+        changing = np.flatnonzero(np.any(factor != 1, axis=0))
+        away = np.full(len(self.places), np.inf)
+        for star in changing.tolist():
+            middle = (part[star].mean() for part in stars)
+            away = np.minimum(
+                away, np.hypot(*(a - b for a, b in zip(north_west, middle, strict=True)))
+            )
+        stiffness = cells.stiffness * np.where(away < OWN_PLACE, HELD, 1)[:, None, None]
+        cells = Spectra(cells.shares, cells.bumps, stiffness)
+        bumps = steady.bumps * factor[..., None].astype(np.float32)
+        model = Model([Spectra(steady.shares, bumps, steady.stiffness), *others, cells])
+        numbers = self.numbers
+        for _ in range(2):
+            kept = self._explained(self.stack.light - model.light(numbers))
+            weights = np.where(kept, 1 / self.variance, 0)
+            model.prepare(weights)
+            right_side = model.back(weights * self.stack.light)
+            numbers = model.solve(right_side, numbers, precision=USUAL)
+        again = copy(self)
+        again.model, again.numbers = Model([steady, *others, cells]), numbers
+        again.rest = self.stack.light - again.model.light(numbers)
+        again._calm = again._at_places(again.rest)
+        return again
 
     def _in_pixels(self, changes: Mapping[int, NDArray[np.floating]]) -> NDArray[np.float64]:
         """Return the changes of some images for the pixels of all images."""

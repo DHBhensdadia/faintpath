@@ -8,7 +8,6 @@ from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
-from astropy.wcs import WCS
 from numpy.typing import NDArray
 
 from faintpath.bench.planets import draw, observer, star_image
@@ -199,13 +198,8 @@ def to_fits(field: SquareField, pictures: Sequence[SkyPicture], when: str) -> fi
     first.header["SIZE"] = field.size, "[arcsec] side length of the field"
     first.header["VISIT"] = when, "first and last day"
     file = fits.HDUList([first])
-    wcs = WCS(naxis=2)
-    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
-    wcs.wcs.crval = [field.ra, field.dec]
-    wcs.wcs.cdelt = [-STEP / 3600, STEP / 3600]
     for picture in pictures:
-        middle = len(picture.noise) // 2 + 1
-        wcs.wcs.crpix = [middle, middle]
+        place = field.coordinates(STEP, len(picture.noise))
         light = "uJy", "light of a point at this place"
         lost = "mag", "what a planet needs beyond empty sky"
         for name, values, unit in (
@@ -214,9 +208,7 @@ def to_fits(field: SquareField, pictures: Sequence[SkyPicture], when: str) -> fi
             ("NOISE", picture.noise, light),
             ("WEAKER", weaker([picture]), lost),
         ):
-            layer = fits.ImageHDU(
-                values.astype(np.float32), wcs.to_header(), name=name, ver=picture.detector
-            )
+            layer = fits.ImageHDU(values.astype(np.float32), place, name=name, ver=picture.detector)
             layer.header["DETECTOR"] = picture.detector
             layer.header["BUNIT"] = unit
             file.append(layer)

@@ -1,5 +1,6 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from dataclasses import replace
 
 import numpy as np
@@ -8,6 +9,7 @@ from artificial_sky import FIELD, LOW, SEARCHED, SHAPES, TIMES, Sky, halo, place
 from conftest import VISIT
 
 from faintpath import fixedsky
+from faintpath.blocks import Model
 from faintpath.field import Piece
 from faintpath.fixedsky import INSIDE, MOST, DetectorSky, FixedSky
 from faintpath.flags import Flag
@@ -496,3 +498,48 @@ def test_a_field_without_known_stars():
 
     light, weight = part.remaining({})
     assert np.quantile(np.abs(light / np.sqrt(weight)), 0.683) == pytest.approx(1, abs=0.06)
+
+
+def test_the_parts_of_the_model_add_up(calm: FixedSky):
+    part = only_part(calm)
+
+    whole = sum(part.expected(block) for block in range(len(part.model.blocks)))
+
+    np.testing.assert_allclose(whole, part.stack.light - part.rest, atol=1e-5)
+    np.testing.assert_allclose(part.expected(0, 1), part.expected(0) + part.expected(1), atol=1e-6)
+    np.testing.assert_array_equal(part.expected(-1), part.expected(6))
+
+
+def test_a_star_that_changes_belongs_to_the_rest_if_the_fit_knows_it(sky: Sky):
+    star, later = 5, np.arange(8, 22)
+    light = sky.light.copy()
+    light[star] *= 3
+    pieces = sky.images()[:8] + replace(sky, light=light).images()[8:]
+    before = only_part(fit(pieces, sky))
+    known = len(before.stars)  # some are too far outside
+    ((own_number,),) = np.nonzero(before.stars.number == star)
+    factor = np.ones((22, known))
+    factor[later, own_number] = 3
+
+    after = before.with_changes(factor)
+
+    def light_of(part: DetectorSky) -> float:
+        numbers = part.numbers[part.model.parts[0]]
+        return float(np.median(part.star_light.amounts(numbers)[:8, own_number]))
+
+    # The steady part is the light of the first visit, and the rest shows what came later.
+    assert light_of(after) == pytest.approx(sky.light[star], rel=0.05)
+    shares = after.star_light.shares
+    own = [shares[:, k * known + own_number].toarray().ravel() for k in (3, 15)]
+    more = [float(after.rest @ share / (share @ share)) for share in own]
+    assert more == pytest.approx([0, 2 * sky.light[star]], abs=0.1 * sky.light[star])
+    assert after is not before
+    assert light_of(before) != pytest.approx(sky.light[star], rel=0.05)
+
+
+def test_only_a_finished_fit_can_be_repeated(calm: FixedSky):
+    part = copy(only_part(calm))
+    part.model = Model(part.model.blocks[:-1])
+
+    with pytest.raises(TypeError, match="only a finished fit"):
+        part.with_changes(np.ones((22, len(part.stars))))

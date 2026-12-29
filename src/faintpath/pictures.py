@@ -54,17 +54,31 @@ def png(rows: list[list[NDArray[np.float64]]], width: int = 480) -> bytes:
             top, left = gap + r * (side + gap), gap + c * (side + gap)
             large = np.kron(picture[::-1], np.ones((each, each)))
             whole[top : top + side, left : left + side] = large
-    grey = np.rint(255 * whole).astype(np.uint8)
-    lines = np.pad(grey, ((0, 0), (1, 0))).tobytes()  # each line begins with its filter, 0
+    return encode(np.rint(255 * whole).astype(np.uint8))
+
+
+def encode(numbers: NDArray[np.uint8], palette: NDArray[np.uint8] | None = None) -> bytes:
+    """Return the content of a PNG file, a pixel for each number.
+
+    Parameters
+    ----------
+    numbers
+        The first row is at the top.
+    palette
+        Red, green and blue for each number. Without it, 0 is black and 255 is white.
+    """
+    lines = np.pad(numbers, ((0, 0), (1, 0))).tobytes()  # each line begins with its filter, 0
 
     def chunk(kind: bytes, content: bytes) -> bytes:
         check = zlib.crc32(kind + content)
         return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", check)
 
-    header = struct.pack(">IIBBBBB", grey.shape[1], grey.shape[0], 8, 0, 0, 0, 0)
+    colours = 0 if palette is None else 3
+    header = struct.pack(">IIBBBBB", numbers.shape[1], numbers.shape[0], 8, colours, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
+        + (b"" if palette is None else chunk(b"PLTE", palette.tobytes()))
         + chunk(b"IDAT", zlib.compress(lines, 9))
         + chunk(b"IEND", b"")
     )
