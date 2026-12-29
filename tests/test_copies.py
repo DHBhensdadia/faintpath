@@ -55,6 +55,15 @@ def test_the_trail_is_only_on_one_side_of_a_star():
     assert np.argwhere(beside)[:, 0].mean() == pytest.approx(8.5, abs=0.3)
 
 
+@pytest.mark.parametrize("detector", [4, 5, 6])
+def test_long_wavelengths_have_no_copies(detector: int):
+    exposure = replace(Sky.empty().image(0, 60000).exposure, detector=detector)
+    beside = star(exposure, exposure.row + 40, exposure.column + 40 - 64, 3)
+    (after,) = without_copies([exposure], beside)
+    assert after is exposure
+    assert marked(3, 0, 64, detector=3).any()
+
+
 def test_the_copy_of_a_brighter_star_is_larger():
     sizes = [np.count_nonzero(marked(m, 0, 64)[20:61]) for m in (8.9, 7.0, 5.0, 3.0)]
     radii = np.sqrt(np.array(sizes) / np.pi)
