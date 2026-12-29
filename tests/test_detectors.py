@@ -53,6 +53,31 @@ def aim(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     return choose
 
 
+@pytest.mark.usefixtures("archive")
+@pytest.mark.parametrize("bright", [True, False])
+def test_the_light_of_a_close_neighbour_is_not_that_of_the_target(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], bright: bool
+):
+    north, west = 0.5, 0.9  # one pixel away
+    light = SKY.light[0] * np.array([0.4, 1])[int(bright)]
+    sky = replace(SKY, light=np.append(light, SKY.light[1:])).add(north, west, 0.7 * SKY.light[0])
+    zero = np.zeros(1)
+    body = replace(sky.stars()[:1], motion_east=zero, motion_north=zero, epoch=zero + 2023.16)
+    target = Target("Test star", "star", "a test", body)
+    monkeypatch.setattr("faintpath.options.find_target", lambda _: target)
+    offer(monkeypatch, sky, both(sky.images()))
+
+    main(["detectors", "Test star", "--size", "4.1", "--detectors", "12"])
+
+    lights = re.findall(r"D\d .* ([\d,]+) ± (\d+) µJy", capsys.readouterr().out)
+    assert len(lights) == 2
+    for found, error in lights:
+        away = float(found.replace(",", "")) - light * UNIT
+        assert abs(away) < 0.05 * light * UNIT
+        assert abs(away) < 3 * float(error)
+        assert float(error) < 0.12 * SKY.light[0] * UNIT
+
+
 def test_detectors_that_look_on_other_days(archive, aim, capsys: pytest.CaptureFixture[str]):
     first, second = (
         [piece for piece in both(SKY.images()) if piece.exposure.detector == detector]

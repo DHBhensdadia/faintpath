@@ -27,6 +27,8 @@ SEEN = 5.0
 """The target is seen if its light has this many σ."""
 SAME = 4.0
 """A known star this close to the target, in arcseconds, is the target."""
+APART = 0.1
+"""Error of the light of close neighbours that is taken away, as a share of it."""
 SMEARED = 6.0
 """A target that moves by more arcseconds has no sharp picture."""
 
@@ -114,12 +116,20 @@ class Seen:
 
     @staticmethod
     def _light(painter: Painter, deep: DeepImage, place: Place) -> tuple[float, float]:
-        """Return the light of the target and its error: that of a known star, or of a point."""
+        """Return the light of the target and its error: that of a known star, or of a point.
+
+        The images show close stars together. The model of the sky knows the share of each of them.
+        """
         painting = deep.painting
         for k, group in enumerate(painter.groups):
-            away = painter.place(int(group[0]), painting.images) - place
-            if np.hypot(*away) < SAME:
-                return float(painting.group_light[k]), float(painting.group_noise[k])
+            places = [painter.place(star, painting.images) - place for star in group.tolist()]
+            away = np.hypot(*np.transpose(places))
+            if away.min() < SAME:
+                usual = painter.star_light[group]
+                share = usual[np.argmin(away)] / usual.sum()
+                light = float(painting.group_light[k])
+                error = np.hypot(share * painting.group_noise[k], APART * (1 - share) * light)
+                return share * light, float(error)
         row, column = np.rint(np.array(place) / STEP).astype(int) + len(deep.light) // 2
         noise = float(np.hypot(deep.noise[row, column], np.nan_to_num(deep.crowd)))
         return float(deep.light[row, column]), noise
