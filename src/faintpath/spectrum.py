@@ -74,8 +74,21 @@ VISIT_ERROR = 0.006
 visits of 61 stars in our test fields are within 1 σ."""
 MOST_CHECKS = 4
 """How often it is checked at most which measurements fit."""
+ROUNDING = 1e-6
+"""A smaller share of a sum is only a rounding error."""
 ROUNDS = 6, 2
 """How often a fit is improved: the first one, and all others, which begin where it ended."""
+ROUNDS_TOGETHER = 5
+"""How often curves and a difference between images are improved together."""
+
+
+def shown(measured: Measurements) -> NDArray[np.bool_]:
+    """Return which measurements show the object on enough good pixels.
+
+    A star that spills is only right in its middle. There, a part of its light is enough.
+    """
+    enough = (measured.seen > LEAST_SEEN) | (measured.spilled & (measured.seen > 0))
+    return enough & np.isfinite(measured.light)
 
 
 def centres() -> NDArray[np.float64]:
@@ -146,7 +159,7 @@ class Spectrum:
         world
             Whether it is a world that goes around the Sun. It turns, and its distance changes.
         """
-        good = (measured.seen > LEAST_SEEN) & np.isfinite(measured.light)
+        good = shown(measured)
         self.measured = measured[good]
         """The good measurements."""
         self.not_seen = int(np.sum(~good))
@@ -256,6 +269,21 @@ class Spectrum:
             found.append(Visit(days.min(), days.max(), len(days), factor, error))
         return found
 
+    def compared(self, chosen: NDArray[np.bool_]) -> tuple[float, float]:
+        """Return how much more light there is in some images than in the others, and the error.
+
+        Both are shares of the light. They are NaN if there are not enough images to compare. The
+        curve is fitted again together with the difference. Otherwise it would hide a part of it.
+
+        Parameters
+        ----------
+        chosen
+            Whether each good measurement belongs to these images.
+        """
+        if min(np.sum(self.used & chosen), np.sum(self.used & ~chosen)) < FEWEST:
+            return np.nan, np.nan
+        return self._fit.more(chosen)
+
     @property
     def visits_differ(self) -> bool:
         """Whether two of the visits clearly have another brightness."""
@@ -264,6 +292,42 @@ class Spectrum:
             > CERTAIN * np.sqrt(one.error**2 + other.error**2 + 2 * VISIT_ERROR**2)
             for one, other in combinations(self.visits, 2)
         )
+
+    @cached_property
+    def recoloured(self) -> list[tuple[int, Visit]]:
+        """The visits in which one detector sees clearly more or less light than usual.
+
+        Each comes with its detector. This is not a change of the whole light, which `visits` shows,
+        but one of the colour: other detectors do not see it, or see the opposite. A brightness of
+        1.2 means 20 % more light than in the other visits, apart from what all detectors see.
+        """
+        found = []
+        for detector in self._detectors.tolist():
+            here = self.measured.detector == detector
+            for k, visit in enumerate(self.visits):
+                own, others = (here & self.used & (self._visit == k), here & (self._visit != k))
+                if min(np.sum(own), np.sum(others & self.used)) < FEWEST:
+                    continue
+                more, error = self._fit.more(own)
+                if not more > -1:
+                    continue  # nothing is left of the light
+                # The images of a visit are alike, so a part of their scatter is the same in all.
+                alike = float(np.median(self.measured.scatter[own]))
+                error = float(np.hypot(error, (1 + more) * np.hypot(VISIT_ERROR, alike)))
+                # Half of the light is as clear a change as twice the light.
+                if abs(np.log1p(more)) * (1 + more) > CERTAIN * error:
+                    found.append(
+                        (
+                            detector,
+                            replace(
+                                visit,
+                                images=int(own.sum()),
+                                brightness=1 + more,
+                                error=error,
+                            ),
+                        )
+                    )
+        return found
 
     @cached_property
     def change(self) -> Change | None:
@@ -378,6 +442,8 @@ class _Fit:
             numbers = self.covariance @ (both[:, :-1].T @ both[:, -1])
             height = np.maximum(bumps @ numbers[:count], 0)
         self.numbers = numbers
+        self._used, self._root = used, root
+        self._parts = light, bumps, visits, limits
         self.usual = np.diag(usual)
         """Variance of each measurement without any change."""
         self.expected = (bumps @ numbers[:count]) * (1 + visits @ numbers[count:])
@@ -390,6 +456,35 @@ class _Fit:
         sizes = [_log_determinant(part) for part in (whole, limits)]
         root_size = 2 * np.sum(np.log(np.diag(root)))
         self.likelihood = float(-0.5 * (costs + root_size + sizes[0] - sizes[1]))
+
+    def more(self, chosen: NDArray[np.bool_]) -> tuple[float, float]:
+        """Return how much more light the chosen measurements have than the others.
+
+        It is a share of the light that they would have without the difference, with its error. The
+        curves and the brightness of the visits are fitted again together with it.
+        """
+        light, bumps, visits, limits = self._parts
+        count = bumps.shape[1]
+        numbers = np.append(self.numbers, 0.0)
+        before = np.zeros((len(numbers), len(numbers)))
+        before[:-1, :-1] = limits
+        for _ in range(ROUNDS_TOGETHER):
+            factor = 1 + visits @ numbers[count:-1]
+            height = np.maximum(bumps @ numbers[:count], 0)
+            each = 1 + numbers[-1] * chosen
+            curve = np.concatenate([bumps * factor[:, None], visits * height[:, None]], axis=1)
+            matrix = np.column_stack([curve * each[:, None], height * factor * chosen])
+            both = np.column_stack([matrix, light - height * factor * each])[self._used]
+            both = solve_triangular(self._root, both, lower=True, check_finite=False)
+            matrix, rest = both[:, :-1], both[:, -1]
+            whole = matrix.T @ matrix + before
+            # What the curves and the visits can explain as well does not count.
+            hidden = whole[-1, :-1] @ np.linalg.solve(whole[:-1, :-1], whole[:-1, -1])
+            strength = whole[-1, -1] - hidden
+            if strength <= ROUNDING * whole[-1, -1]:
+                return np.nan, np.nan
+            numbers = numbers + np.linalg.solve(whole, matrix.T @ rest - before @ numbers)
+        return float(numbers[-1]), float(strength**-0.5)
 
     def freedom(self, chosen: NDArray[np.bool_]) -> float:
         """Return how many of the numbers these measurements determine."""

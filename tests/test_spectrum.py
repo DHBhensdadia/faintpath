@@ -6,6 +6,7 @@ import pytest
 
 from faintpath.apart import Measurements
 from faintpath.catalogues import BANDS, Band, sensitivity
+from faintpath.disturbances import CAUSES
 from faintpath.molecules import GASES, missing_light
 from faintpath.spectrum import (
     CHANNELS,
@@ -79,12 +80,70 @@ def measured(
                 shared=np.zeros((images, images)),
                 beside=unknown,
                 seen=unknown + 1,
+                full=unknown,
+                least=unknown,
+                causes=np.zeros((images, len(CAUSES))),
             )
             usual = part.scatter * true if scatter else 0
             errors = rng.normal(size=(2, images))
             light = part.light + errors[0] * part.noise + errors[1] * usual
             parts.append(replace(part, light=light))
     return Measurements.joined([p for p in parts if p.detector[0] in detectors])
+
+
+def test_a_star_that_changes_its_colour():
+    """One detector sees less light in the later visit, and one sees more."""
+    steady = measured(star, images=60)
+    later = steady.mjd > 60100
+    light = steady.light * np.where(later & (steady.detector == 5), 0.8, 1)
+    light *= np.where(later & (steady.detector == 1), 1.25, 1)
+
+    found = Spectrum(replace(steady, light=light))
+
+    assert not found.visits_differ
+    # Each of the two visits is compared with the other one.
+    assert [detector for detector, _ in found.recoloured] == [1, 1, 5, 5]
+    values = [visit.brightness - 1 for _, visit in found.recoloured]
+    # Detector 1 sees 1.25 times the light later, and the five others see 0.96 times as much. So its
+    # share is 1.3 times larger, or 0.77 times before. Detector 5: 0.8 and 1.05, or 0.76 and 1.31.
+    np.testing.assert_allclose(values, [-0.23, 0.30, 0.31, -0.24], atol=0.03)
+    assert {visit.images for _, visit in found.recoloured} == {30}
+    assert Spectrum(steady).recoloured == []
+
+
+def test_brighter_and_fainter_are_equally_clear():
+    steady = measured(star, images=60, noise=0.25)
+    changed = (steady.mjd > 60100) & (steady.detector == 2)
+
+    found = Spectrum(replace(steady, light=steady.light * np.where(changed, 1.8, 1))).recoloured
+
+    assert [(detector, visit.brightness > 1) for detector, visit in found] == [
+        (2, False),
+        (2, True),
+    ]
+
+
+@pytest.mark.parametrize("times", [0.4, 1.0, 3.0])
+def test_how_much_brighter_some_images_are(times: float):
+    steady = measured(star, images=60)
+    chosen = (steady.mjd > 60100) & (steady.detector == 2)
+    spectrum = Spectrum(replace(steady, light=steady.light * np.where(chosen, times, 1)))
+
+    more, error = spectrum.compared(chosen)
+
+    assert 1 + more == pytest.approx(times, rel=0.02)
+    assert 0.002 < error < 0.1 * times
+    # The curve can be moved to where a whole detector is. So nobody knows whether it is brighter.
+    assert np.isnan(spectrum.compared(steady.detector == 2)).all()
+
+
+def test_the_error_of_a_comparison_contains_both_sides():
+    steady = measured(star, images=60, noise=0.05)
+
+    _, error = Spectrum(steady).compared((steady.mjd > 60100) & (steady.detector == 2))
+
+    # Each side has 30 images with an error of about 0.055, so 0.014 is the best that is possible.
+    assert 0.014 < error < 0.02
 
 
 def test_channels_agree_with_the_map_of_nasa():

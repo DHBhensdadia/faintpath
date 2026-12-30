@@ -9,27 +9,32 @@ import pytest
 from artificial_sky import FIELD, PIXEL, TIMES, Sky, offer, place
 from astropy.io import fits
 from astropy.table import Table
+from test_overfull import camera
 from test_spectrum import Curve, dwarf, flat, measured, star
 from test_target import world
 
 from faintpath import spectrum_command as module
-from faintpath.apart import Measurements
 from faintpath.archive import ArchiveError
 from faintpath.catalogues import Band
 from faintpath.cli import main
+from faintpath.field import Piece
 from faintpath.gather import Gathered
 from faintpath.options import Found
+from faintpath.overfull import HALF_FULL
 from faintpath.spectrum import CHANNELS, RANGES, centres
 from faintpath.spectrum_command import Result
 from faintpath.stars import Stars
 from faintpath.strip import NearLight
 from faintpath.target import Target
+from faintpath.wings import whole
 
 pytestmark = pytest.mark.usefixtures("artificial")
 
 UNIT = PIXEL**2 * 23.504
 SKY = Sky.empty().add(0, 0, 20).add(5, 6, 8).add(-7, 3, 4)
 """The object, and two neighbours."""
+TOP = 0.23
+"""Usual share of the light of a star that its brightest pixel gets."""
 WHERE = [str(value) for value in place(0, 0)]
 NEAR = NearLight(*(np.zeros(0, int if k == 1 else float) for k in range(6)))
 YEARS: list[tuple[str, float]] = []
@@ -152,7 +157,7 @@ def test_nothing_is_there(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captur
     assert "No image shows this object." in capsys.readouterr().out
 
 
-def test_a_star_that_is_too_bright(
+def test_an_object_that_no_image_shows_well(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     blind = []
@@ -163,10 +168,80 @@ def test_a_star_that_is_too_bright(
         blind.append(replace(piece, exposure=replace(piece.exposure, image=image)))
     offer(monkeypatch, SKY, blind)
 
-    assert main(["spectrum", *WHERE]) == 1
+    assert main(["spectrum", *WHERE]) == 0
 
-    assert "of 22 images show" in (told := capsys.readouterr().err)
-    assert "It is too bright for SPHEREx, or it lies at an edge." in told
+    told = capsys.readouterr().out
+    assert re.search(r"cannot be measured: only 1 of 22 images show it well\.", told)
+    assert "What disturbed the images (21 of 22 are left out)" in told
+    assert re.search(r"  pixels that do not work +21 +21  –", told)
+    assert "too bright" not in told
+
+
+def bright(times: float) -> list[Piece]:
+    """Return images of the object with this many times the light that fills a pixel by half."""
+    stars = replace(SKY, light=np.array([times * HALF_FULL[1] / TOP, 8, 4]))
+    return [camera(piece) for piece in stars.images(noise=0.2)]
+
+
+def test_a_star_that_is_too_bright(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    offer(monkeypatch, SKY, bright(60))
+    file = tmp_path / "star.fits"
+
+    assert main(["spectrum", *WHERE, "--save", str(file)]) == 0
+
+    told, said = capsys.readouterr()
+    assert f"There is no spectrum, so this was not written: {file}" in said
+    assert not file.exists()
+    assert "cannot be measured: no image shows it well." in told
+    least = re.findall(r"D1 +0\.75 to 1\.10 µm +22  too bright, at least ([\d,]+)", told)[0]
+    true = 60 * HALF_FULL[1] / TOP * UNIT
+    assert 0.1 * true < float(least.replace(",", "")) < 0.3 * true
+    assert "fills its middle pixels more than 6 times during one exposure" in told
+    assert re.search(r"it fills its own pixels +22 +22  –", told)
+
+
+def test_a_star_of_which_only_the_middle_is_right(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    offer(monkeypatch, SKY, bright(5))
+    file = tmp_path / "star.fits"
+
+    assert main(["spectrum", *WHERE, "--save", str(file)]) == 0
+
+    told = capsys.readouterr().out
+    (light, _) = re.findall(r"D1 +0\.75 to 1\.10 µm +22  ([\d,]+) ± ([\d,]+)", told)[0]
+    true = 5 * HALF_FULL[1] / TOP * UNIT
+    # A real star would lose a part of its light, and the program gives it back.
+    assert float(light.replace(",", "")) == pytest.approx(true * whole(true), rel=0.03)
+    assert "In 22 images, only the pixels that stopped in time are used" in told
+    assert "has an error of 8 %" in told
+    with fits.open(file) as layers:
+        every = Table(layers["MEASUREMENTS"].data)
+        assert set(every["CAUSES"]) == {"OVERFULL"}
+        np.testing.assert_allclose(every["HALF_FULL"], 5, rtol=0.3)
+        assert (every["SEEN"] < 0.7).any()
+        assert len(Table(layers["LEFT_OUT"].data)) == 0
+
+
+def test_a_star_that_changes_its_colour():
+    steady = measured(flat, images=60)
+    later = steady.mjd > 60100
+    light = steady.light * np.where(later & (steady.detector == 1), 1.6, 1)
+
+    text = result(more={"measured": replace(steady, light=light)}).report()
+
+    assert "But its colour changes.\nCompared with the other detectors:\n  D1 is " in text
+    found = re.findall(r"  D(\d) is (\d+)% ± \d% (brighter|fainter) from (\d{4}-\d\d)", text)
+    assert [(detector, word) for detector, _, word, _ in found] == [
+        ("1", "fainter"),
+        ("1", "brighter"),
+    ]
+    # 1 / 1.6 is 38 % less, and 1.6 is 60 % more.
+    assert [int(size) for _, size, _, _ in found] == pytest.approx([38, 60], abs=4)
+    assert [month for *_, month in found] == ["2023-02", "2023-08"]
+    assert "So the spectrum is an average of different ones, and can look wavy." in text
 
 
 def test_images_that_are_missing(
@@ -311,11 +386,10 @@ def test_what_the_user_has_to_know():
     more = {"measured": replace(seen, light=light, seen=share), "star": stars[1:2]}
     text = result(flat, more={**more, "together": stars[2:]}).report()
 
-    assert "known stars closer than 2 arcseconds, which cannot be told from it: 1." in text
-    assert (
-        "Note: in 4 images, the object is not on enough good pixels, so they were left out" in text
-    )
-    assert "measurements that do not fit to the others and were left out: 1." in text
+    assert "known stars that cannot be told from it" in text
+    assert "in the same pixel: 1. The light is that of all together." in text
+    assert "What disturbed the images (5 of 300 are left out)" in text
+    assert re.search(r"  no known reason +5 +5  –", text)
     assert "is meant" not in text  # the name was clear
 
 
@@ -331,11 +405,44 @@ def test_a_star_that_has_left_the_place():
 def test_an_object_in_no_image():
     with pytest.raises(ArchiveError, match="in none of the images"):
         result(flat, more={"measured": None})
-    few: Measurements = measured(flat)[np.arange(3)]
-    with pytest.raises(ArchiveError, match="Only 3 of 3 images show Test star"):
-        result(flat, more={"measured": few})
 
 
 @pytest.mark.parametrize(("error", "digits"), [(250, 0), (12, 0), (4.2, 1), (0.31, 2)])
 def test_numbers_have_as_many_digits_as_they_deserve(error: float, digits: int):
     assert module._digits(error) == digits
+
+
+def test_a_star_that_is_too_bright_for_some_images():
+    m = measured(flat, images=60)
+    count = np.arange(len(m)) // 6  # every detector in turn
+    spoiled = count % 5 < 2
+    left_out = (m.detector == 2) & spoiled
+    light = np.where(left_out, np.nan, m.light)
+    seen = np.where(left_out, 0.0, m.seen)
+    full = np.where(left_out, np.inf, 0.0)
+    at_limit = replace(m, light=light, seen=seen, full=full)
+    most = replace(at_limit, least=np.where((m.detector == 2) & (count % 5 < 3), 9000.0, 0))
+
+    for every in (at_limit, most):
+        found = result(more={"measured": every})
+
+        assert found.blind == []
+        assert found.at_limit == [2]
+        assert (
+            "too high or too low by 3%.\nIn detector 2 by 6%, because many images there"
+            in found.report()
+        )
+        header = found.to_fits()[0].header
+        assert header["SCALERR2"] == 0.06
+        assert "SCALERR1" not in header
+    few = np.flatnonzero((m.detector == 2) & ~spoiled)[2:]
+    light[few], seen[few], full[few] = np.nan, 0, np.inf
+    blind = replace(most, light=light, seen=seen, full=full)
+    found = result(more={"measured": blind})
+    assert (found.blind, found.at_limit) == ([2], [])
+    text = found.report()
+    assert re.search(r"\nD2 +1\.11 to 1\.63 µm +60  too bright, at least 9,000\n", text)
+    assert re.search(r"\nNote: in detector 2, .+ fills its middle pixels more than 6 times", text)
+    assert "too bright: its middle pixels" not in found.drawing()  # this one has no room for it
+    assert "too bright" in found.drawing()
+    assert result().at_limit == []

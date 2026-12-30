@@ -7,11 +7,13 @@ import numpy as np
 import pytest
 from artificial_sky import PIXEL, SEARCHED, TIMES, Sky, moving, name_of, offer, place
 from conftest import VISIT
+from test_overfull import camera
 from test_target import world
 
 from faintpath import gather as module
 from faintpath.apart import Measurements
 from faintpath.archive import ArchiveError, ImageEntry
+from faintpath.disturbances import CAUSES
 from faintpath.field import Piece
 from faintpath.gather import (
     LONGEST,
@@ -27,6 +29,8 @@ from faintpath.gather import (
 )
 from faintpath.motion import Viewpoints
 from faintpath.options import Found
+from faintpath.overfull import HALF_FULL, Filling
+from faintpath.spectrum import shown
 from faintpath.square import SquareField
 from faintpath.stars import Stars
 from faintpath.target import Target
@@ -225,6 +229,38 @@ def test_stars_that_cannot_be_told_apart_are_measured_together():
     assert len(Meant.of(still(), exposures, Sky.empty().stars()).others) == 0
 
 
+@pytest.mark.parametrize(("light", "alone"), [(0.1, False), (0.4, True)], ids=["phantom", "real"])
+def test_much_fainter_stars_in_the_same_pixel_change_nothing(light: float, *, alone: bool):
+    # 0.6 pixels are 3.7 arcseconds. The object has the light 20.
+    exposures = [SKY.image(0, TIMES[0]).exposure]
+
+    sky = SKY.add(0, 0.6, light).add(0, 1.2, 0.1)
+
+    meant = Meant.of(still(), exposures, replace(sky.stars(), g=10 - 2.5 * np.log10(sky.light)))
+
+    together = [] if meant.together is None else meant.together.number.tolist()
+    assert together == ([] if alone else [3])
+    assert meant.others.number.tolist() == [1, 2, *([3] if alone else []), 4]
+
+
+def test_a_star_gets_its_motion_from_another_list():
+    listed = replace(SKY.stars(), epoch=np.full(3, 2016.0))
+    body = replace(still_body(), motion_north=np.array([200.0]), epoch=np.array([2000.0]))
+    # In 16 years it has moved by 3.2 arcseconds.
+    body = replace(body, dec=body.dec - 200 * 16 / 3.6e6)
+
+    stars = module.with_motion(listed, body)
+
+    np.testing.assert_allclose(stars.motion_north, [200, np.nan, np.nan])
+    np.testing.assert_allclose(stars.motion_east, [0, np.nan, np.nan], atol=1e-9)
+    # What the list knows itself stays, and so do lists without this star.
+    own = replace(listed, motion_east=np.ones(3), motion_north=np.ones(3))
+    assert module.with_motion(own, body) is own
+    elsewhere = replace(body, dec=body.dec + 0.01)
+    assert module.with_motion(listed, elsewhere) is listed
+    assert module.with_motion(listed, still_body()) is listed
+
+
 def test_a_star_is_measured_in_each_image(archive):
     pieces = SKY.images(noise=0.2)
     lost = pieces[3].exposure.name
@@ -282,6 +318,9 @@ def test_the_light_of_a_world_is_given_for_one_distance():
         shared=np.diag((1e3 / true**2) ** 2),
         beside=empty,
         seen=empty + 1,
+        full=empty,
+        least=empty,
+        causes=np.zeros((3, len(CAUSES))),
     )
 
     result, from_sun = module._at_one_distance(seen, near)
@@ -312,6 +351,48 @@ def test_an_object_under_the_copy_of_a_bright_star(archive, light: float, *, mea
         assert (np.sqrt(np.diag(result.shared)) >= 40).all()
     else:
         assert not good.any()
+
+
+@pytest.mark.parametrize(("blind_ones", "kept"), [(10, 12), (18, 0)], ids=["some", "most"])
+def test_an_object_that_is_too_bright_for_most_images(archive, blind_ones: int, kept: int):
+    sky = replace(SKY, light=np.array([5 * HALF_FULL[1] / 0.23, 8, 4]))
+    pieces = [camera(piece) for piece in sky.images(noise=0.2)]
+    archive(sky, pieces)
+    middle = np.full(len(pieces), 0.4)
+
+    def filled(pieces: list[Piece], *_: Any) -> tuple[list[Piece], Filling]:
+        times = np.where(np.arange(len(pieces)) < blind_ones, np.inf, 5)
+        return pieces, Filling(times, middle, np.where(np.isinf(times), 1e6, 0))
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(module, "in_time", filled)
+        result = everything(still(), pieces).measured
+
+    assert result is not None
+    assert np.sum(shown(result)) == kept
+    assert np.sum(np.isinf(result.full)) == len(pieces) - kept
+
+
+def test_light_beside_a_bright_star_is_less_certain(archive):
+    # The star is 6 pixels away, where nothing spills.
+    dark, star = SKY, SKY.add(-6, 0, 3000)
+    pieces = star.images(noise=0.2)
+    errors = []
+    for known in (dark, star):
+        archive(star, pieces)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(module, "without_spilled", lambda pieces, _: pieces)
+            patch.setattr(
+                module, "left_beside", lambda e, stars, *_: np.full(len(e), 100.0 * len(stars))
+            )
+            patch.setattr("faintpath.study.bright_stars", lambda *_, k=known: (k.stars(), "DR4"))
+            result = everything(still(), pieces).measured
+        assert result is not None
+        errors.append(result)
+
+    less, more = errors
+    np.testing.assert_allclose(more.noise**2 - less.noise**2, 0.5 * (300**2 - 200**2), rtol=0.01)
+    np.testing.assert_allclose(more.shared - less.shared, 0.5 * (300**2 - 200**2), rtol=0.01)
 
 
 def blind(exposure: Any) -> Any:

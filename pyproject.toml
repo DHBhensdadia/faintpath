@@ -179,6 +179,7 @@ source_modules = [
     "faintpath.planet",
     "faintpath.planting",
     "faintpath.positions",
+    "faintpath.quality",
     "faintpath.reach",
     "faintpath.reader",
     "faintpath.reflection",
