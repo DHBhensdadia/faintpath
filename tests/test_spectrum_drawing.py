@@ -177,8 +177,10 @@ def test_where_an_object_is_too_bright():
     spectrum = Spectrum(measured(flat, detectors=(4, 6)))
     least = {1: 4000.0, 2: 4000.0, 3: 2000.0, 5: 3000.0}
 
-    text = draw("Test star", "", spectrum, near(flat), [], (), 0.03, least)
+    text = draw("Test star", "", spectrum, near(flat), [], (), 0.03, least, {4: 0.06, 6: 0.06})
 
+    assert "all points together can be wrong by ± 3 %, and in detectors 4 and 6 by ± 6 %." in text
+    assert "can be wrong by ± 3 %." in drawing(flat)
     said = [(x, word) for x, _, word in words(text) if word.startswith("too bright")]
     # One sentence for the first three together, and a short one for the narrow one.
     assert [word for _, word in said] == [WHY[0], WHY[-1]]

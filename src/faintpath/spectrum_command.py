@@ -423,6 +423,7 @@ class Result:
             references,
             SCALE_ERROR,
             {d: self.every.at_least(d) for d in self.blind},
+            dict.fromkeys(self.at_limit, LIMIT_ERROR),
         )
 
     def to_fits(self) -> fits.HDUList:

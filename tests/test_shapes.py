@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -163,7 +164,7 @@ def test_every_detector_has_a_small_correction():
 def test_the_shapes_are_read_once_for_each_detector(monkeypatch: pytest.MonkeyPatch):
     asked = []
     monkeypatch.setattr(StarShapes, "of", lambda exposure: asked.append(exposure) or len(asked))
-    images = [SimpleNamespace(detector=detector) for detector in (2, 5, 2, 2, 5)]
+    images: list[Any] = [SimpleNamespace(detector=detector) for detector in (2, 5, 2, 2, 5)]
 
     assert StarShapes.by_detector(images) == {2: 1, 5: 2}
     assert len(asked) == 2

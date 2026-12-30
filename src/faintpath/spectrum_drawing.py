@@ -15,6 +15,7 @@ from numpy.typing import ArrayLike, NDArray
 from faintpath.drawing import FONT, INK, LINES, PAPER, QUIET, write
 from faintpath.molecules import Missing
 from faintpath.pictures import SOFT, encode
+from faintpath.quality import listed
 from faintpath.spectrum import CHANNELS, RANGES, Spectrum
 from faintpath.strip import REACH, STEP, NearLight
 
@@ -79,6 +80,7 @@ def draw(
     references: Sequence[Reference],
     scale_error: float,
     least: Mapping[int, float] | None = None,
+    larger: Mapping[int, float] | None = None,
 ) -> str:
     """Return an SVG drawing of a spectrum.
 
@@ -98,11 +100,16 @@ def draw(
         Share by which all points together can be wrong.
     least
         Light in µJy that the object has at least, for each detector for which it is too bright.
+    larger
+        The detectors with a larger `scale_error`, and this error.
     """
     least = least or {}
     recoloured = bool(spectrum.recoloured)
     below = CHART_TOP + CHART_HEIGHT
-    meaning = _meaning(below + 68, missing, references, scale_error, least, recoloured=recoloured)
+    errors = f"± {100 * scale_error:.0f} %"
+    if larger:
+        errors += f", and in {listed(list(larger))} by ± {100 * max(larger.values()):.0f} %"
+    meaning = _meaning(below + 68, missing, references, errors, least, recoloured=recoloured)
     height = below + max(BELOW, 66 + 17 * len(meaning))
     chart = _Chart.of(spectrum, [*(reference.light for reference in references), *least.values()])
     middle, centred = SLIT_TOP + SLIT_HEIGHT / 2, "text-anchor='middle'"
@@ -369,7 +376,7 @@ def _meaning(
     y: float,
     missing: Sequence[Missing],
     references: Sequence[Reference],
-    scale_error: float,
+    errors: str,
     least: Mapping[int, float],
     recoloured: bool,
 ) -> list[str]:
@@ -383,7 +390,7 @@ def _meaning(
         ),
         (
             f"Below: dots are single images, the line is the spectrum, its shade is ± 1 σ. The bracket at "
-            f"the right: all points together can be wrong by ± {100 * scale_error:.0f} %."
+            f"the right: all points together can be wrong by {errors}."
         ),
     ]
     if recoloured:
@@ -397,9 +404,9 @@ def _meaning(
             "amount."
         )
     if found:
-        listed = ", ".join(f"{SYMBOLS.get(name, name)} = {name}" for name in names)
+        symbols = ", ".join(f"{SYMBOLS.get(name, name)} = {name}" for name in names)
         lines.append(
-            f"Numbers: share of the light that is missing where a molecule absorbs. {listed}."
+            f"Numbers: share of the light that is missing where a molecule absorbs. {symbols}."
         )
     elif any(not part.why_not for part in missing):
         lines.append("No molecule or ice takes a clear part of the light.")

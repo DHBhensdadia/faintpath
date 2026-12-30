@@ -435,6 +435,7 @@ def test_a_star_that_is_too_bright_for_some_images():
         header = found.to_fits()[0].header
         assert header["SCALERR2"] == 0.06
         assert "SCALERR1" not in header
+        assert "by ± 3 %, and in detector 2 by ± 6 %." in found.drawing()
     few = np.flatnonzero((m.detector == 2) & ~spoiled)[2:]
     light[few], seen[few], full[few] = np.nan, 0, np.inf
     blind = replace(most, light=light, seen=seen, full=full)
