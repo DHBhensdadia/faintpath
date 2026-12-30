@@ -248,14 +248,65 @@ How exact is it?
 
 | Measured | Compared with | Result |
 |---|---|---|
-| [Eleven stars](benchmarks/README.md#spectra) of 0.9 to 170 mJy, two of them cold dwarfs. None of them was used to set our scale | Spectra of the Hubble telescope ([CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/)), up to 2.5 µm | Middle 0.992, 0.996 and 0.989 of the light in detectors 1 to 3. Every star between 0.95 and 1.05, except one that lies on the copy of a bright star in detector 3 (0.92 ± 0.76) |
+| [Eleven stars](benchmarks/README.md#spectra) of 0.9 to 170 mJy, two of them cold dwarfs. None of them was used to set our scale, but two were among the 38 that set the correction for bright stars | Spectra of the Hubble telescope ([CALSPEC](https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/)), up to 2.5 µm | Middle 0.998, 0.998 and 0.996 of the light in detectors 1 to 3. Every star between 0.95 and 1.05, except one that lies on the copy of a bright star in detector 3 (0.92 ± 0.76) |
 | The brown dwarf SIMP J0136 | Spectrum of the Webb telescope | 0.95 to 0.99 of its light in the six detectors |
 | 103 stars of magnitude 11.5 to 16.5, 27 of them with a neighbour within 12″ | Gaia, 2MASS and WISE | Middle difference between −0.7 and +1.8 % in all six bands. With a neighbour, W1 is 5.6 % below WISE, which can hardly separate such stars |
 | A star with a bright neighbour 6″ beside it | 2MASS | Within 3.5 %. All light in the pixels together would be 1.4 to 1.6 times its light |
 | 576 artificial brown dwarfs, added to real images beside real stars | Their known light | Typically 1.6 % off at 3 mJy, and 12 % at 0.3 mJy (5 % where there are few stars, 41 % where there are the most). 68 % are within 1.06 and 1.09 stated errors |
 | 74 steady stars | No change at all | One is said to change. An added change of 5 % is found in 164 of 168 cases down to magnitude 15.5, and in 92 of 128 cases below |
 
-Things to know: more than about 0.2 Jy overloads detectors 1 to 4, and more than about 0.5 Jy detectors 5 and 6. So a star of magnitude 10 loses its short wavelengths, and one of magnitude 8 has only detectors 5 and 6 left. The answer says how many channels were measured. Of a galaxy, only light that looks like a point is measured. The spectrum has the resolution of SPHEREx, 35 to 130.
+Of a galaxy, only light that looks like a point is measured. The spectrum has the resolution of SPHEREx, 35 to 130.
+
+### Stars that are too bright, and images that are disturbed
+
+```console
+$ faintpath spectrum "Barnard's Star" --picture barnard.svg
+Barnard's Star: star, place and motion from Gaia DR3
+88 measurements from 4 visits, 2025-08-15 to 2026-09-22. 34 of 102 channels are measured.
+
+Detector  Wavelengths      Images  Average light in µJy
+D1        0.75 to 1.10 µm      26  too bright, at least 1,700,000
+D2        1.11 to 1.63 µm      55  too bright, at least 1,500,000
+D3        1.66 to 2.40 µm      38  too bright, at least 1,500,000
+D4        2.44 to 3.77 µm      57  too bright, at least 1,300,000
+D5        3.83 to 4.41 µm      33  4,861,073 ± 119,553
+D6        4.43 to 4.99 µm      55  3,652,831 ± 70,756
+…
+
+What disturbed the images (204 of 292 are left out)
+                                            Images  Left out  Light, compared with the other images
+  it fills its own pixels                      292       202  –
+  pixels that do not work                       10         0  -1.8% ± 4.7%
+  electronic copy of a bright star               5         0  –
+  afterglow of an earlier star                   3         0  –
+  edge of the mirror that splits the light       2         2  –
+Nothing of this changes the light clearly.
+
+All points together can be too high or too low by 3%.
+In detector 5 by 6%, because many images there cannot be used: it is too bright.
+Note: it is so bright that its middle pixels get full and spill into others. In 88 images, only the pixels that stopped in time are used, and each of these values has an error of 6 to 9 %.
+Note: in detectors 1, 2, 3 and 4, Barnard's Star fills its middle pixels more than 6 times during one exposure. They spill into all others around, so nothing there is right. It is only known how bright it is at least.
+barnard.svg: the light spread out by wavelength, and the exact values
+```
+
+![A bright line that is dark in the middle for the first four detectors, with the words: too bright. Below, dotted lines with arrows that point up, and a curve in the last two detectors](docs/too-bright.svg)
+
+*Barnard's Star is too bright for four of the six detectors. There the picture shows only how bright it is at least.*
+
+The camera stops a pixel when it is half full. The light until then is right. But the pixel goes on filling, and after twice that time it spills into its neighbours. They look up to 5 times too bright, and often no mark in the image warns about it. This begins at about 0.2 Jy in detector 4, 0.3 Jy in detectors 1 to 3, and 1 Jy in detectors 5 and 6. That is a star of magnitude 8 to 9 in the infrared.
+
+- **Bright stars are measured with the pixels that stopped in time.** These are the ones that get at least half as much light as the brightest one. They have stopped before anything spilled. This reaches stars that are 6 times too bright. Bright stars also lose 3 to 8 % of their light in the fit, and get it back.
+- **Above that, the answer is a refusal with a reason**, and the light that the star has at least. No number is better than a wrong one.
+- **Every disturbance has a name and a measured effect.** The table counts the images that were hit by particles, crossed by a satellite, or show the afterglow of an earlier star, a reflection, or the electronic copy of a bright one. It also compares the light in these images with the light in all others. Usually nothing changes, because the disturbed pixels are left out. If something does change, a sentence says so. The names of 524 exposures with strange light come from [NASA's list](https://spherex.caltech.edu/page/anomalyimages).
+- **Close to a bright star, the uncertainty is larger.** What such a star leaves beside it is up to 30 times the noise of a faint object. We measured it at empty places around 14 stars, and it is a part of the uncertainty. If the star spills over the place itself, nothing is measured there, and the answer says that the star is the reason.
+
+| Measured | Compared with | Result |
+|---|---|---|
+| [Twelve standard stars](benchmarks/README.md#bright-stars) of 0.02 to 12 Jy, in six detectors | Their known light (CALSPEC) | 46 of the 49 measured values are between 0.93 and 1.04 of the known light. The other three are the ones closest to the limit, with 0.83 to 0.87. The other 23 are refused, and the star is really brighter than the stated "at least" |
+| 37 standard stars, with 40 images in each detector | Their known light | Where less than a tenth of the images is refused, 68 % of the values are closer than 2.4 %. Where it is more, they are closer than 5.7 %, and the program states an error of 6 % |
+| Empty places beside six bright stars | No light at all | 68 % are within 0.87 to 1.08 stated errors. Before, a place could be wrong by 31 |
+| The electronic copies in three examples that NASA shows | The places where they are | Named in 161 of 168 images, and never at 43 places without a copy |
+| 429 comparisons of one visit of a steady star with its other visits | No change of the colour | None is called a change |
 
 ## See a place in all six detectors
 
@@ -319,7 +370,7 @@ A calm picture must not hide a real change, so this was tested with changes that
 
 A change is only listed if a second detector shows it too. Three things to know:
 
-- **The middle of a very bright star is missing in the images.** Such a star is painted with its usual light, from what is left of it. A note says so. Up to 100″ beside it, its halo can cause false changes.
+- **The middle of a very bright star is missing in the images.** Such a star is painted with its usual light, from what is left of it. A note says so, and why. Up to 100″ beside it, its halo can cause false changes.
 - **More images do not always show fainter things.** From some number of images on, faint stars and galaxies that nobody has listed are brighter than the noise. The last lines of the answer say for each detector where that is.
 - **Two visits are not compared if that would be wrong**, for example with fewer than six images, and the answer says why.
 
