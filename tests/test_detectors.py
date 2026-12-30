@@ -11,12 +11,14 @@ from artificial_sky import FIELD, PIXEL, TIMES, VISIT, offer, place
 from astropy.io import fits
 from astropy.wcs import WCS
 from conftest import DEC, RA
+from test_overfull import camera
 from test_painting import few_stars, without_middle
 from test_watch import EveryImage, both
 from test_watch_drawing import images
 
 from faintpath.cli import main
 from faintpath.detectors_drawing import SIDE, UNSEEN, Look, draw_detectors
+from faintpath.overfull import HALF_FULL
 from faintpath.stack import STEP
 from faintpath.study import StarLists
 from faintpath.target import Target
@@ -228,7 +230,23 @@ def test_the_middle_of_a_very_bright_star(archive, aim, capsys: pytest.CaptureFi
     text = capsys.readouterr().out
     assert text.count("not measured") == 2
     assert "The light is" not in text
-    assert re.search(r"Note: in detector \d, \d, no pixel at this place is good in enough", text)
+    assert re.search(r"Note: in detectors \d and \d, no pixel of Test star is good in enough", text)
+    assert "The usual reason: " in text
+    assert "faintpath spectrum can" not in text
+
+
+def test_a_star_that_spills(archive, aim, capsys: pytest.CaptureFixture[str]):
+    bright = replace(SKY, light=np.append(60 * HALF_FULL[1] / 0.23, SKY.light[1:]))
+    archive(both([camera(piece) for piece in bright.images()]))
+    aim(0)
+
+    assert main(["detectors", "Test star", *HERE[3:]]) == 0
+
+    text = capsys.readouterr().out
+    assert (
+        "The usual reason: it fills its own pixels. faintpath spectrum can use a part of them."
+        in text
+    )
 
 
 def test_a_target_that_moves_is_shown_in_one_visit(

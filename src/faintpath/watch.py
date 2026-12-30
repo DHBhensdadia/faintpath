@@ -23,9 +23,11 @@ from faintpath.comparing import (
     why_not,
 )
 from faintpath.deep import DeepImage, magnitude
+from faintpath.disturbances import TOO_BRIGHT, Cause
 from faintpath.fixedsky import DetectorSky
 from faintpath.options import Found, QuestionError, add_place, add_visit, between, say
 from faintpath.painting import Painter, Painting
+from faintpath.quality import why_hidden
 from faintpath.square import SquareField
 from faintpath.stack import STEP
 from faintpath.study import (
@@ -346,20 +348,30 @@ class Watched:
         """Return what the user has to know about the target in these pictures."""
         name, notes = self.found.target.name, []
         seen = [visit for visit in self.shown if self.target_place(visit)]
-        blind = []
+        blind: dict[Cause, list[str]] = {}
         for k, painter in enumerate(self.painters):
-            own = [v for v in seen if self._too_bright(painter, self.paintings[v.number][k], v)]
-            if own:
-                when = " and ".join(str(visit.number) for visit in own)
-                detector = f"detector {painter.sky.stack.detector}"
-                blind.append(detector if len(own) == len(seen) else f"{detector} in visit {when}")
-        if blind:
-            # The halo of such a star is wide, and it changes and moves with the star.
-            notes.append(
-                f"the middle of {name} is too bright for {', '.join(blind)}. It is painted with "
-                f"its usual light there, so these pictures cannot say whether it got brighter. "
-                f"Changes closer than {HALO:.0f}″ to it can be errors of its halo."
-            )
+            paintings = [self.paintings[visit.number][k] for visit in seen]
+            hidden = [self._hidden(painter, *both) for both in zip(paintings, seen, strict=True)]
+            for cause in dict.fromkeys(filter(None, hidden)):
+                own = [v.number for v, why in zip(seen, hidden, strict=True) if why == cause]
+                where = f"detector {painter.sky.stack.detector}"
+                if len(own) < len(seen):
+                    where += f" in visit {' and '.join(map(str, own))}"
+                blind.setdefault(cause, []).append(where)
+        for cause, where in blind.items():
+            painted = "It is painted with its usual light there"
+            if cause == TOO_BRIGHT:
+                # The halo of such a star is wide, and it changes and moves with the star.
+                notes.append(
+                    f"the middle of {name} is too bright for {', '.join(where)}. {painted}, so these "
+                    f"pictures cannot say whether it got brighter. faintpath spectrum can measure "
+                    f"stars that are not much too bright. Changes closer than {HALO:.0f}″ to it can be "
+                    f"errors of its halo."
+                )
+            else:
+                notes.append(
+                    f"the middle of {name} is not seen by {', '.join(where)}: {cause.name}. {painted}."
+                )
         for visit in seen:
             moved = float(np.max(np.ptp(self._places(visit.times), axis=1)))
             if moved > SMEARED:
@@ -370,15 +382,19 @@ class Watched:
                 break
         return notes
 
-    def _too_bright(self, painter: Painter, painting: Painting, visit: Visit) -> bool:
-        """Return whether the target is a known star whose middle these images do not show."""
+    def _hidden(self, painter: Painter, painting: Painting, visit: Visit) -> Cause | None:
+        """Return what hides the middle of the target, if it is a known star without a middle."""
         place = np.array(self.target_place(visit) or (np.nan, np.nan))
-        return any(
+        if not any(
             np.isnan(painting.group_light[k])
             and painter.star_light[group].sum() > 0
             and np.hypot(*(painter.place(int(group[0]), painting.images) - place)) < NEAR
             for k, group in enumerate(painter.groups)
-        )
+        ):
+            return None
+        own = [painter.sky.stack.frames[k].exposure for k in painting.images.tolist()]
+        times = np.array([exposure.mjd for exposure in own])
+        return why_hidden(own, *self.found.target.places(times))
 
 
 def _sort_in(number: int, times: NDArray[np.float64], parts: Sequence[DetectorSky]) -> Visit:

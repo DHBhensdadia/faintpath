@@ -14,6 +14,7 @@ from astropy.table import Table
 from astropy.wcs import WCS
 from conftest import DEC, RA, VISIT
 from test_comparing import calm
+from test_overfull import camera
 from test_painting import FIRST, LAST, UNIT, few_stars, without_middle
 from test_watch_drawing import images
 
@@ -23,6 +24,7 @@ from faintpath.cli import main
 from faintpath.comparing import Change, Comparison, Look
 from faintpath.deep import DeepImage
 from faintpath.field import Piece
+from faintpath.overfull import HALF_FULL
 from faintpath.target import Target
 
 pytestmark = pytest.mark.usefixtures("artificial")
@@ -194,9 +196,21 @@ def test_the_middle_of_a_very_bright_star(archive, aim, capsys: pytest.CaptureFi
 
     assert main(["watch", "Test star", "--size", "4.1", *BOTH]) == 0
 
-    assert "the middle of Test star is too bright for detector 1, detector 2 in visit 2." in (
-        capsys.readouterr().out
-    )
+    told = capsys.readouterr().out
+    assert "the middle of Test star is not seen by detector 1, detector 2 in visit 2: " in told
+    assert "It is painted with its usual light there." in told
+
+
+def test_a_star_that_spills(archive, aim, capsys: pytest.CaptureFixture[str]):
+    bright = replace(SKY, light=np.append(60 * HALF_FULL[1] / 0.23, SKY.light[1:]))
+    archive(both([camera(piece) for piece in bright.images()]))
+    aim(0)
+
+    assert main(["watch", "Test star", "--size", "4.1", *BOTH]) == 0
+
+    told = capsys.readouterr().out
+    assert "the middle of Test star is too bright for detector 1, detector 2. It is" in told
+    assert "faintpath spectrum can measure stars that are not much too bright." in told
 
 
 def test_a_detector_that_sees_the_place_on_other_days(archive, capsys: pytest.CaptureFixture[str]):
