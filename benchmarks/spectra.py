@@ -40,14 +40,14 @@ STARS = {
 }
 
 
-def measured(name: str) -> NDArray:
-    """Return the measured channels of a star."""
+def measured(name: str, target: list[str], layer: str = "SPECTRUM") -> NDArray:
+    """Return a table from the measurement of a star, usually the one with its channels."""
     path = _store(f"{name}-measured")
     if not path.exists():
         with redirect_stdout(StringIO()):
-            main(["spectrum", *STARS[name], "--save", str(path)])
+            main(["spectrum", *target, "--save", str(path)])
     with fits.open(path) as file:
-        return np.array(file["SPECTRUM"].data)
+        return np.array(file[layer].data)
 
 
 def known(name: str, channels: NDArray) -> NDArray:
@@ -72,7 +72,7 @@ def compare(names: list[str]) -> None:
     print("Measured light / light seen by Hubble", *(f"     D{d}" for d in DETECTORS), sep="  ")
     table = []
     for name in names:
-        channels = measured(name)
+        channels = measured(name, STARS[name])
         true = known(name, channels)
         row = []
         for detector in DETECTORS:
