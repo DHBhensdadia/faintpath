@@ -344,9 +344,9 @@ Visit  first and last day        images  D1  D2  D3
     5  2026-08-16 to 2026-09-22          19  24  19
 Not shown, because a detector has too few images: 2 (2025-09-30 to 2025-10-01), 4 (2026-04-10 to 2026-05-04)
 From visit 1 to visit 5:
-  No         RA       Dec  what                                              D1, µJy    D2, µJy    D3, µJy
-   1   269.4460   +4.7701  star, G 8.2, moved 10.3″ (the target is here)           –          –          –
-Half of the 281 bright stars changed by less than 0.8 %, nine of ten by less than 2.1 %.
+  No         RA       Dec  what                                                   D1, µJy           D2, µJy           D3, µJy
+   1   269.4460   +4.7701  star, G 8.2, moved 10.3″ (the target is here)                 –                 –                 –
+Half of the 280 bright stars changed by less than 0.8 %, nine of ten by less than 2.1 %.
 …
 ```
 
