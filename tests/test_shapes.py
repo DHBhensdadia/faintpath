@@ -166,5 +166,7 @@ def test_the_shapes_are_read_once_for_each_detector(monkeypatch: pytest.MonkeyPa
     images = [SimpleNamespace(detector=detector) for detector in (2, 5, 2, 2, 5)]
 
     assert StarShapes.by_detector(images) == {2: 1, 5: 2}
-    assert asked == images[:2]
+    assert len(asked) == 2
+    assert asked[0] is images[0]
+    assert asked[1] is images[1]
     assert StarShapes.by_detector([]) == {}

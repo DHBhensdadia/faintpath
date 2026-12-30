@@ -47,11 +47,11 @@ from faintpath.worlds import World
 
 SCALE_ERROR = 0.03
 """All points together can be wrong by this share. It is the error of the brightness scale."""
-AT_LIMIT = 0.25
+AT_LIMIT = 0.1
 """If an object is too bright for this share of the images of a detector, ..."""
 LIMIT_ERROR = 0.06
-"""... its light there can be wrong by this share. For 25 values of standard stars, 68 % are closer to
-the truth than 0.056, and for the 121 others closer than 0.03."""
+"""... its light there can be wrong by this share. For 43 such values of 37 standard stars, 68 % are
+closer to the truth than 0.057, and for the 103 others closer than 0.024."""
 SEEN = 3.0
 """An object is seen by a detector if its average light there has this many σ."""
 SURE = 1.645
