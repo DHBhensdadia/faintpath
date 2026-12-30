@@ -139,6 +139,7 @@ source_modules = [
     "faintpath.deep",
     "faintpath.detectors_command",
     "faintpath.detectors_drawing",
+    "faintpath.disturbances",
     "faintpath.drawing",
     "faintpath.engine",
     "faintpath.environment",
@@ -170,6 +171,7 @@ source_modules = [
     "faintpath.orbit_search",
     "faintpath.orbits",
     "faintpath.outcome",
+    "faintpath.overfull",
     "faintpath.pace",
     "faintpath.painting",
     "faintpath.pictures",
@@ -202,6 +204,7 @@ source_modules = [
     "faintpath.visits",
     "faintpath.watch",
     "faintpath.watch_drawing",
+    "faintpath.wings",
     "faintpath.worlds",
 ]
 forbidden_modules = ["faintpath.bench"]
