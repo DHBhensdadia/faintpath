@@ -139,6 +139,7 @@ source_modules = [
     "faintpath.deep",
     "faintpath.detectors_command",
     "faintpath.detectors_drawing",
+    "faintpath.disturbances",
     "faintpath.drawing",
     "faintpath.engine",
     "faintpath.environment",
