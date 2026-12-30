@@ -81,8 +81,9 @@ def in_time(
     ra, dec
         Where the object is in each of them, in degrees.
     """
+    shapes = StarShapes.by_detector(piece.exposure for piece in pieces)
     places = zip(pieces, ra.tolist(), dec.tolist(), strict=True)
-    found = [_look(piece, a, d) for piece, a, d in places]
+    found = [_look(piece, a, d, shapes[piece.exposure.detector]) for piece, a, d in places]
     columns = np.array([one[1:] for one in found], float).reshape(-1, 3).T
     return [one[0] for one in found], Filling(*columns)
 
@@ -92,15 +93,24 @@ def without_spilled(pieces: Sequence[Piece], stars: Stars) -> list[Piece]:
     if not pieces or not len(stars):
         return list(pieces)
     ra, dec = stars.seen_from(Viewpoints.of([piece.exposure for piece in pieces]))
+    shapes = StarShapes.by_detector(piece.exposure for piece in pieces)
     cleaned = list(pieces)
     for k in range(len(pieces)):
-        near, _ = pieces[k].exposure.on_detector(ra[:, k], dec[:, k])
-        for star in near.tolist():
-            cleaned[k] = _look(cleaned[k], float(ra[star, k]), float(dec[star, k]))[0]
+        exposure = pieces[k].exposure
+        near, places = exposure.on_detector(ra[:, k], dec[:, k])
+        places -= [exposure.row, exposure.column]
+        reached = np.all(
+            (places > -SPOILED) & (places < np.array(exposure.image.shape) + SPOILED), axis=1
+        )
+        for star in near[reached].tolist():
+            there = float(ra[star, k]), float(dec[star, k])
+            cleaned[k] = _look(cleaned[k], *there, shapes[exposure.detector])[0]
     return cleaned
 
 
-def _look(piece: Piece, ra: float, dec: float) -> tuple[Piece, float, float, float]:
+def _look(
+    piece: Piece, ra: float, dec: float, shapes: StarShapes
+) -> tuple[Piece, float, float, float]:
     """Return a piece without the spoiled pixels of a star, and the values of `Filling`."""
     exposure, unchanged = piece.exposure, (piece, 0.0, 0.0, 0.0)
     place = exposure.pixel(np.array([ra]), np.array([dec]))[0]
@@ -110,13 +120,14 @@ def _look(piece: Piece, ra: float, dec: float) -> tuple[Piece, float, float, flo
     rows, columns = (int(np.rint(middle)) + WINDOW for middle in place)
     inside = np.ix_((rows >= 0) & (rows < height), (columns >= 0) & (columns < width))
     pixels = np.ix_(rows[inside[0].ravel()], columns[inside[1].ravel()])
-    share = StarShapes.of(exposure).shares(
-        (place + np.array([exposure.row, exposure.column]))[None]
-    )[0]
-    top, share = float(share.max()), share[inside]
     flags, light = exposure.flags[pixels], (exposure.image - piece.glow)[pixels]
-    middle = share >= IN_TIME * top
     stopped = ((flags & int(STOPPED)) != 0) & ((flags & int(PARTICLE)) == 0)
+    if not stopped.any():
+        return unchanged  # nearly always, and the rest is slow
+
+    share = shapes.shares((place + np.array([exposure.row, exposure.column]))[None])[0]
+    top, share = float(share.max()), share[inside]
+    middle = share >= IN_TIME * top
     if not np.any(middle & stopped):
         return unchanged
 
@@ -141,7 +152,7 @@ def _look(piece: Piece, ra: float, dec: float) -> tuple[Piece, float, float, flo
     if times < SPILLS:
         whole = exposure.flags.copy()
         whole[pixels] = np.where(jumped, flags, flags & ~int(Flag.OVERFLOW))
-        return replace(piece, exposure=replace(exposure, flags=whole)), times, 0.0, 0.0
+        return replace(piece, exposure=exposure.marked(whole)), times, 0.0, 0.0
     if times > MOST:
         early = middle & stopped & np.isnan(light)
         area = float(np.median(exposure.pixel_areas()[pixels])) * TO_MICROJANSKY
@@ -163,4 +174,4 @@ def _marked(
     away = np.hypot(np.arange(height)[:, None] - place[0], np.arange(width) - place[1])
     whole = np.where(away < SPOILED, exposure.flags | int(Flag.SPILLED), exposure.flags)
     whole[pixels] = np.where(kept, exposure.flags[pixels] & ~int(STOPPED), whole[pixels])
-    return replace(piece, exposure=replace(exposure, flags=whole))
+    return replace(piece, exposure=exposure.marked(whole))

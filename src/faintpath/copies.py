@@ -103,7 +103,7 @@ def without_copies(exposures: Sequence[Exposure], stars: Stars) -> list[Exposure
         found, places = exposure.on_detector(ra[:, k], dec[:, k])
         shown = _copies(exposure, places, brightness[exposure.detector][found])
         flags = np.where(shown, exposure.flags | int(Flag.CROSSTALK), exposure.flags)
-        marked.append(replace(exposure, flags=flags))
+        marked.append(exposure.marked(flags))
     return marked
 
 
