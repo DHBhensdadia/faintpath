@@ -33,6 +33,8 @@ class Flag(IntFlag):
     SNOWBALL = 1 << 27
     HALO = 1 << 28
     SATELLITE_HALO = 1 << 29
+    SPILLED = 1 << 30
+    """Ours, not NASA's: spoiled by a star that is too bright, see `faintpath.overfull`."""
 
 
 HARMLESS = Flag.FULLSAMPLE | Flag.OUTLIER | Flag.SOURCE
