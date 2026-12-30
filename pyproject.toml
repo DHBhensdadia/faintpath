@@ -203,6 +203,7 @@ source_modules = [
     "faintpath.visits",
     "faintpath.watch",
     "faintpath.watch_drawing",
+    "faintpath.wings",
     "faintpath.worlds",
 ]
 forbidden_modules = ["faintpath.bench"]
