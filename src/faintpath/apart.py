@@ -25,11 +25,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from faintpath.calibration import exact_wavelengths
+from faintpath.disturbances import CAUSES
 from faintpath.field import Piece
 from faintpath.halo import REACH as HALO_REACH
 from faintpath.halo import Halo
 from faintpath.light import GROWTH, NOISE_FACTOR, SCATTER, TO_MICROJANSKY, without_stars
 from faintpath.motion import Viewpoints
+from faintpath.overfull import SPILLED_SCATTER, SPILLS
 from faintpath.shapes import REACH, WINDOW, StarShapes
 from faintpath.spectra import Curves
 from faintpath.stack import PIXEL
@@ -62,6 +64,8 @@ SHIFT = 0.02
 """Typical error of the place of an image, in pixels."""
 UNLIMITED = 1e-12
 """Nothing is known before. Not 0, because an image may have no good pixel at all."""
+QUIETEST = 0.2
+"""Smallest variance of a pixel, compared with the usual one in the whole image of the field."""
 ROUNDING = 1e-11
 """Share that is added on the diagonal of equations, far above the last digit of a number."""
 FIRST_GUESS = 0.3
@@ -108,6 +112,14 @@ class Measurements:
     """Light of known neighbours that lies on top of the object, in µJy. It was taken away."""
     seen: NDArray[np.float64]
     """Share of the light of the object that falls on usable pixels."""
+    full: NDArray[np.float64]
+    """How often the brightest pixel would be half full, see `faintpath.overfull`. 0 if the camera
+    did not stop there."""
+    least: NDArray[np.float64]
+    """Light in µJy that the object has at least, if it is too bright for this image. Otherwise 0."""
+    causes: NDArray[np.float64]
+    """Share of its light that each cause touches. A column for each one of
+    `faintpath.disturbances.CAUSES`."""
 
     def __len__(self) -> int:
         """Return the number of images."""
@@ -138,12 +150,27 @@ class Measurements:
             noise=self.noise * factor,
             shared=self.shared * np.outer(factor, factor),
             beside=self.beside * factor,
+            least=self.least * factor,
         )
 
     @property
     def scatter(self) -> NDArray[np.float64]:
         """Usual scatter of steady bright stars, as a share of their light."""
-        return np.array([SCATTER[detector] for detector in self.detector.tolist()])
+        tables = zip(self.detector.tolist(), self.spilled.tolist(), strict=True)
+        return np.array([(SPILLED_SCATTER if spilled else SCATTER)[d] for d, spilled in tables])
+
+    @property
+    def spilled(self) -> NDArray[np.bool_]:
+        """Whether the object is so bright that only the pixels in its middle are right."""
+        return self.full >= SPILLS
+
+    def at_least(self, detector: int) -> float:
+        """Return the light in µJy that the object has at least, or 0 if this is not known.
+
+        It is known if the object is too bright for most images of a detector.
+        """
+        least = self.least[self.detector == detector]
+        return float(np.median(least[least > 0])) if 2 * np.sum(least > 0) > len(least) else 0.0
 
     @property
     def error(self) -> NDArray[np.float64]:
@@ -233,6 +260,7 @@ class Surroundings:
         size = len(used), SIDE, SIDE
         light, variance = np.full((2, *size), np.nan)
         waves = np.empty((*size, 2))
+        least = np.ones(len(used))
         self.unit = np.empty(len(used))
         """Light in µJy of a pixel with 1 MJy/sr."""
         for k, (number, first) in enumerate(zip(used, self.first, strict=True)):
@@ -245,9 +273,14 @@ class Surroundings:
             light[k][inside] = piece.clean[nearest][inside]
             variance[k][inside] = exposure.variance[nearest][inside]
             self.unit[k] = exposure.pixel_areas()[nearest][AROUND, AROUND] * TO_MICROJANSKY
+            whole = exposure.variance[exposure.usable()]
+            if whole.size:
+                least[k] = QUIETEST * float(np.median(whole))
         good = np.isfinite(light) & np.isfinite(variance)
         light[~good] = 0
         quiet = without_stars(variance - GROWTH[self.detector] * light, good)
+        # In the light of an extremely bright star, no pixel tells how large it is without light.
+        quiet = np.maximum(quiet, least[:, None, None])
         self.good, self.light = good.reshape(len(used), -1), light.reshape(len(used), -1)
         self.quiet = quiet.reshape(len(used), -1) * NOISE_FACTOR[self.detector] ** 2
         """Variance of the pixels without any star."""
@@ -404,6 +437,9 @@ class Surroundings:
             shared=shared + LEFT_OVER**2 * np.outer(beside, beside),
             beside=beside,
             seen=np.where(middle, seen, 0)[k],
+            full=np.zeros(len(k)),
+            least=np.zeros(len(k)),
+            causes=np.zeros((len(k), len(CAUSES))),
         )
 
 

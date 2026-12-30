@@ -12,10 +12,12 @@ from numpy.typing import NDArray
 from faintpath.archive import DETECTORS
 from faintpath.deep import DeepImage, magnitude
 from faintpath.detectors_drawing import Look, draw_detectors
+from faintpath.disturbances import TOO_BRIGHT, Cause
 from faintpath.fixedsky import DetectorSky
 from faintpath.gather import earlier
 from faintpath.options import Found, add_place, add_visit
 from faintpath.painting import Painter
+from faintpath.quality import listed, why_hidden
 from faintpath.sky_window import Place
 from faintpath.spectrum import CHANNELS, RANGES
 from faintpath.square import SquareField
@@ -97,6 +99,8 @@ class Seen:
     error: float
     moved: float
     """Arcseconds that the target moves in these images."""
+    hidden: Cause | None = None
+    """Why the target was not measured although it is in the field."""
 
     @classmethod
     def of(cls, found: Found, sky: DetectorSky) -> Self:
@@ -116,7 +120,11 @@ class Seen:
         inside = max(abs(north), abs(west)) <= found.field.size / 2  # false for NaN
         place = (north, west) if inside else None
         light = cls._light(painter, deep, place) if place else (np.nan, np.nan)
-        return cls(painter, deep, waves, place, *light, moved)
+        hidden = None
+        if place and not np.isfinite(light[0]):
+            own = [frames[k].exposure for k in images.tolist()]
+            hidden = why_hidden(own, *found.target.places(times[images]))
+        return cls(painter, deep, waves, place, *light, moved, hidden)
 
     @staticmethod
     def _light(painter: Painter, deep: DeepImage, place: Place) -> tuple[float, float]:
@@ -170,13 +178,14 @@ def table(found: Found, views: list[Seen]) -> str:
     lines += _left(found)
     missing = sorted(set(found.limits["detectors"]) - {seen.detector for seen in views})
     if missing:
-        names = ", ".join(map(str, missing))
-        lines.append(f"Note: detector {names} has not seen this place in enough images.")
-    hidden = [str(seen.detector) for seen in views if seen.place and not np.isfinite(seen.light)]
-    if hidden:
+        have = "have" if missing[1:] else "has"
+        lines.append(f"Note: {listed(missing)} {have} not seen this place in enough images.")
+    for cause in dict.fromkeys(seen.hidden for seen in views if seen.hidden):
+        hidden = listed([seen.detector for seen in views if seen.hidden == cause])
+        more = " faintpath spectrum can use a part of them." if cause == TOO_BRIGHT else ""
         lines.append(
-            f"Note: in detector {', '.join(hidden)}, no pixel at this place is good in enough images. "
-            f"They are overloaded, damaged, or show the copy of a bright star."
+            f"Note: in {hidden}, no pixel of {found.target.name} is good in enough images. "
+            f"The usual reason: {cause.name}.{more}"
         )
     moved = max(seen.moved for seen in views)
     if moved > SMEARED:

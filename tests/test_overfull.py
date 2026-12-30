@@ -189,6 +189,50 @@ def test_what_a_neighbour_spills_is_left_out():
     assert without_spilled(pieces, NOWHERE) == pieces
 
 
+def test_an_empty_place_beside_a_star_that_spills_is_not_too_bright_itself():
+    sky = Sky.empty().add(0, 0, 30 * HALF / 0.4)
+    pieces = [camera(piece) for piece in sky.images(TIMES[:4], noise=0.2)]
+    beside = where(4, 0.7, 0)
+
+    _, alone = in_time(pieces, *beside)
+    after, filling = in_time(without_spilled(pieces, neighbours(0, 0)), *beside)
+
+    assert np.all(alone.least > 0)
+    assert not filling.times.any()
+    assert not filling.least.any()
+    (found,) = measure_apart(after, *beside, neighbours(0, 0))
+    assert not np.any(found.seen > 0)
+
+
+def test_a_neighbour_beside_another_one_still_spills():
+    north = 4
+    sky = Sky.empty().add(0, 0, 6 * HALF / 0.4).add(north, 0, 6 * HALF / 0.4)
+    pieces = [camera(piece) for piece in sky.images(TIMES[:4], noise=0.2)]
+
+    after = without_spilled(pieces, Sky.empty().add(0, 0, 1).add(north, 0, 1).stars())
+
+    for piece in after:
+        rows, columns = np.indices(piece.exposure.image.shape)
+        first, second = (
+            np.hypot(rows - row, columns - column)
+            for row, column in (piece.exposure.pixel(*where(1, n))[0] for n in (0, north))
+        )
+        behind = (second < SPOILED - 0.5) & (first > SPOILED + 0.5)
+        assert behind.sum() > 10
+        assert np.all(piece.exposure.flags[behind] & int(Flag.SPILLED))
+
+
+def test_a_faint_neighbour_cannot_spill():
+    pieces, _ = star(6.0, count=4)
+    beside = neighbours(0.5, 0)
+    faint, bright = (replace(beside, g=np.array([g])) for g in (14.0, 9.0))
+
+    assert without_spilled(pieces, faint) == pieces
+    for stars in (bright, beside):  # one of them has no known brightness
+        after = without_spilled(pieces, stars)
+        assert all(np.any(piece.exposure.flags & int(Flag.SPILLED)) for piece in after)
+
+
 def test_a_star_outside_of_the_image_changes_nothing():
     pieces, _ = star(5.0, count=2)
 

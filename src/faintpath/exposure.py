@@ -62,6 +62,13 @@ class Exposure:
         """The relation between sky and detector pixels of the complete image."""
         return WCS(Header.fromstring(self.header)).celestial
 
+    def marked(self, flags: NDArray[np.int32]) -> Self:
+        """Return the same image with other flags."""
+        other = replace(self, flags=flags)
+        if "wcs" in vars(self):
+            vars(other)["wcs"] = self.wcs  # it takes 20 ms, and depends only on the header
+        return other
+
     def pixel(self, ra: NDArray[np.float64], dec: NDArray[np.float64]) -> NDArray[np.float64]:
         """Return (row, column) inside this piece for positions on the sky in degrees.
 

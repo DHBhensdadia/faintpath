@@ -66,6 +66,21 @@ def test_a_part_keeps_its_place_in_the_sky(exposure: Exposure):
     np.testing.assert_allclose(part.pixel(*place) + moved, exposure.pixel(*place))
 
 
+def test_other_flags_leave_the_rest_as_it_is(exposure: Exposure):
+    flags = exposure.flags | int(Flag.CROSSTALK)
+
+    before = exposure.marked(flags)
+    relation = exposure.wcs
+    after = exposure.marked(flags)
+
+    for other in (before, after):
+        np.testing.assert_array_equal(other.flags, flags)
+        assert other.image is exposure.image
+        assert not np.array_equal(other.flags, exposure.flags)
+    assert "wcs" not in vars(before)
+    assert after.wcs is relation  # not calculated again
+
+
 def test_positions_far_away_from_the_image_have_no_pixel():
     exposure = bent(Sky.empty().image(0, 60000).exposure)
     inside = np.array([[3.0, 5.0], [40.0, 60.0]])

@@ -15,12 +15,14 @@ from numpy.typing import NDArray
 
 from faintpath.apart import Measurements, measure_apart
 from faintpath.archive import ArchiveError, ImageEntry
-from faintpath.copies import copies_on, without_copies
+from faintpath.copies import copies_on, infrared, without_copies
+from faintpath.disturbances import disturbances
 from faintpath.exposure import Exposure
 from faintpath.field import Piece
 from faintpath.index_update import find_images
 from faintpath.motion import Viewpoints
 from faintpath.options import Found, say
+from faintpath.overfull import SPILLS, in_time, without_spilled
 from faintpath.pieces import load_pieces
 from faintpath.square import SquareField
 from faintpath.stars import Stars
@@ -28,6 +30,7 @@ from faintpath.strip import NearLight
 from faintpath.study import StarLists
 from faintpath.target import Target, from_earth
 from faintpath.visits import visits
+from faintpath.wings import left_beside, whole
 from faintpath.worlds import World
 
 NEEDED = 180.0
@@ -53,8 +56,16 @@ GONE = 60.0
 ONE_LIGHT = 2.0
 """Known stars this close to the object cannot be told from it. They are measured together."""
 
+ONE_PIXEL = 6.15
+MUCH_FAINTER = 0.01
+"""So are stars in the same pixel that have less than this share of its light. They change nothing,
+but the fit could give them much of its light: 23 to 70 % of HD 163466 and HD 2811 went to stars that
+do not exist. Gaia's newest list has such entries around bright stars."""
 CROWD = 50.0
 """Known stars up to this many arcseconds from the object can disturb it."""
+MOSTLY = 0.75
+"""If an object is too bright for more than this share of the images of a detector, the others are not
+used either. They are the ones in which it looked too faint by chance: by 12 % in the middle."""
 MUCH_BRIGHTER = 20.0
 """An object this many times brighter than the electronic copy of a star is measured under it."""
 
@@ -192,6 +203,12 @@ def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
         if not loaded.pieces:
             continue
         lists = StarLists.around(part.field)
+        if isinstance(target.body, Stars):
+            lists = replace(
+                lists,
+                field=with_motion(lists.field, target.body),
+                bright=with_motion(lists.bright, target.body),
+            )
         meant = Meant.of(target, [piece.exposure for piece in loaded.pieces], lists.field)
         shown = [entry.name for entry in part.shown]
         own = np.array([piece.exposure.name in shown for piece in loaded.pieces])
@@ -201,7 +218,7 @@ def gather(target: Target, parts: Sequence[Stretch]) -> Gathered:
             views = Viewpoints.of([piece.exposure for piece in pieces])
             away = _between(*meant.others.seen_from(views), meant.ra[own], meant.dec[own])
             crowd = max(crowd, int(np.sum(away < CROWD)))
-        for found in _without_copies(loaded.pieces, meant, lists.bright):
+        for found in measure_object(loaded.pieces, meant, lists.bright):
             measured.append(found[np.isin(found.image, shown)])
     if meant is None:
         raise ArchiveError("None of the images could be used.")
@@ -256,10 +273,40 @@ class Meant:
                 return cls(ra, dec, stars)
         star = stars[nearest : nearest + 1]
         ra, dec = (part[0] for part in star.seen_from(views))
-        near = _between(*stars.seen_from(views), ra, dec) < ONE_LIGHT
+        away_now = _between(*stars.seen_from(views), ra, dec)
+        light = 10 ** (-0.4 * infrared(stars, 3))
+        fainter = light < MUCH_FAINTER * light[nearest]
+        near = (away_now < ONE_LIGHT) | (fainter & (away_now < ONE_PIXEL))
         others = near & (np.arange(len(stars)) != nearest)
         together = stars[others] if others.any() else None
         return cls(ra, dec, stars[~near], star, float(away[nearest]), year, together)
+
+
+def with_motion(stars: Stars, known: Stars) -> Stars:
+    """Return stars in which one gets its motion from another source, if its list does not know it.
+
+    The newest list of Gaia has no motion for some stars with companions, even for bright ones.
+
+    Parameters
+    ----------
+    stars
+        The list.
+    known
+        One star, with its motion.
+    """
+    resting = np.flatnonzero(np.isnan(stars.motion_east))
+    if not len(resting) or not np.any([known.motion_east, known.motion_north]):
+        return stars
+    then = known.in_year(float(np.median(stars.epoch[resting])))
+    away = _between(stars.ra[resting, None], stars.dec[resting, None], then.ra, then.dec)
+    if away.min() > SAME_STAR:
+        return stars
+    same = np.arange(len(stars)) == resting[np.argmin(away)]
+    east, north, parallax = (
+        np.where(same & np.isnan(getattr(stars, name)), getattr(then, name), getattr(stars, name))
+        for name in ("motion_east", "motion_north", "parallax")
+    )
+    return replace(stars, motion_east=east, motion_north=north, parallax=parallax)
 
 
 def earlier(stars: Stars, ra: float, dec: float) -> tuple[int, int | None]:
@@ -280,6 +327,43 @@ def _between(
     """Return the usual distance between each star and an object, in arcseconds."""
     east = ((ras - ra + 180) % 360 - 180) * np.cos(np.radians(dec))
     return np.median(np.hypot(east, decs - dec), axis=1) * 3600
+
+
+def measure_object(pieces: Sequence[Piece], meant: Meant, bright: Stars) -> list[Measurements]:
+    """Measure an object with the pixels that can be trusted, and an honest uncertainty.
+
+    Bright stars around it spill into the pixels beside them, spread light over their surroundings,
+    and have electronic copies. The object itself can be too bright for its middle pixels.
+    """
+    ra, dec, exposures = meant.ra, meant.dec, [piece.exposure for piece in pieces]
+    around = bright[_between(*bright.seen_from(Viewpoints.of(exposures)), ra, dec) > ONE_LIGHT]
+    apart = without_spilled(pieces, around)
+    pieces, filling = in_time(apart, ra, dec)
+    copied = without_copies([piece.exposure for piece in apart], around)
+    causes = disturbances(copied, ra, dec, filling.times)
+    left = left_beside(exposures, around, ra, dec) * np.sqrt(0.5)
+    lines, found = {exposure.name: k for k, exposure in enumerate(exposures)}, []
+    for part in _without_copies(pieces, meant, bright):
+        own = np.array([lines[name] for name in part.image.tolist()], np.intp)
+        full = filling.times[own]
+        if np.mean(np.isinf(full)) > MOSTLY:
+            full = np.where(full >= SPILLS, np.inf, full)
+        seen = np.where(full >= SPILLS, np.where(np.isinf(full), 0, filling.seen[own]), part.seen)
+        some = (seen > 0) & np.isfinite(part.light)
+        factor = whole(float(np.median(part.light[some]))) if some.any() else 1.0
+        found.append(
+            replace(
+                part,
+                light=part.light * factor,
+                noise=np.hypot(part.noise, left[own]) * factor,
+                shared=(part.shared + np.outer(left[own], left[own])) * factor**2,
+                seen=seen,
+                full=full,
+                least=filling.least[own],
+                causes=causes[own],
+            )
+        )
+    return found
 
 
 def _without_copies(pieces: Sequence[Piece], meant: Meant, bright: Stars) -> list[Measurements]:

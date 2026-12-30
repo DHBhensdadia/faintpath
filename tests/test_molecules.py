@@ -72,7 +72,7 @@ def test_faint_and_missing_light_cannot_be_judged():
     faint = missing_light(Spectrum(found), GASES)
     part = missing_light(Spectrum(measured(star, detectors=(1, 2, 3))), GASES)
 
-    assert {one.why_not for one in faint} == {"too faint"}
+    assert {one.why_not for one in faint} == {"not measured well enough"}
     assert not any(one.there or one.perhaps for one in faint)
     assert [bool(one.why_not) for one in part] == [False] * 4 + [True] * 5
     assert part[-1].why_not == "not measured at all these wavelengths"

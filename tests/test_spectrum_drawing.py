@@ -1,5 +1,6 @@
 import re
 from base64 import b64decode
+from dataclasses import replace
 from xml.etree import ElementTree
 
 import numpy as np
@@ -9,7 +10,7 @@ from test_spectrum import Curve, dwarf, flat, measured, star
 
 from faintpath.molecules import GASES, Missing, missing_light
 from faintpath.spectrum import CHANNELS, RANGES, Spectrum
-from faintpath.spectrum_drawing import WIDTH, Reference, draw
+from faintpath.spectrum_drawing import WHY, WIDTH, Reference, draw
 from faintpath.strip import NearLight
 
 SVG = "{http://www.w3.org/2000/svg}"
@@ -153,3 +154,46 @@ def test_an_object_without_any_pixel():
 
     ElementTree.fromstring(text)  # noqa: S314
     assert "<image" not in text
+
+
+def test_a_star_that_changes_its_colour():
+    steady = measured(star, images=60)
+    changed = (steady.mjd > 60100) & (steady.detector == 2)
+    spectrum = Spectrum(replace(steady, light=steady.light * np.where(changed, 2, 1)))
+    references = (Reference("J", (1.1, 1.4), 900.0),)
+    missing = missing_light(spectrum, GASES)
+
+    text = draw("Test star", "", spectrum, near(star), missing, references, 0.03, {6: 1000.0})
+
+    lines = [(y, word) for _, y, word in words(text) if y > 640]
+    assert any("Its colour changed between the visits." in word for _, word in lines)
+    height = float(re.findall(r"viewBox='0 0 \d+ ([\d.]+)'", text)[0])
+    assert 10 < height - max(y for y, _ in lines) < 25
+    assert "Its colour changed" not in drawing(star)
+
+
+def test_where_an_object_is_too_bright():
+    """In detectors 1, 2, 3 and 5 it is only known how bright it is at least."""
+    spectrum = Spectrum(measured(flat, detectors=(4, 6)))
+    least = {1: 4000.0, 2: 4000.0, 3: 2000.0, 5: 3000.0}
+
+    text = draw("Test star", "", spectrum, near(flat), [], (), 0.03, least, {4: 0.06, 6: 0.06})
+
+    assert "all points together can be wrong by ± 3 %, and in detectors 4 and 6 by ± 6 %." in text
+    assert "can be wrong by ± 3 %." in drawing(flat)
+    said = [(x, word) for x, _, word in words(text) if word.startswith("too bright")]
+    # One sentence for the first three together, and a short one for the narrow one.
+    assert [word for _, word in said] == [WHY[0], WHY[-1]]
+    assert said[0][0] < said[1][0]
+    assert any(word.startswith("Arrows: it is too bright here.") for _, _, word in words(text))
+    scale = numbers(text)
+    unit = 1000 if max(scale) < 100 else 1
+    heights = [
+        float(line)
+        for line in re.findall(
+            r"<path d='M[\d.]+ ([\d.]+)H[\d.]+' stroke='#\w+' stroke-width='1.6'", text
+        )
+    ]
+    values = np.interp(heights, sorted(scale.values()), sorted(scale, reverse=True)) * unit
+    np.testing.assert_allclose(values, list(least.values()), atol=70)
+    assert "too bright" not in drawing(flat)

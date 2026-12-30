@@ -8,6 +8,7 @@ counted light depends on the place inside the pixel: in most detectors it is a f
 the corners. `benchmarks/star_shapes.py` measures all this.
 """
 
+from collections.abc import Iterable
 from importlib.resources import files
 from typing import Self
 
@@ -101,6 +102,14 @@ class StarShapes:
     def of(cls, exposure: Exposure) -> Self:
         """Return the shapes for the detector of an image."""
         return cls(star_shape_table(exposure), *corrections()[exposure.detector])
+
+    @classmethod
+    def by_detector(cls, exposures: Iterable[Exposure]) -> dict[int, Self]:
+        """Return the shapes for each detector of some images. They are read only once."""
+        first: dict[int, Exposure] = {}
+        for exposure in exposures:
+            first.setdefault(exposure.detector, exposure)
+        return {detector: cls.of(exposure) for detector, exposure in first.items()}
 
     def shares(self, places: NDArray[np.float64]) -> NDArray[np.float64]:
         """Return the shares of the light in the 7 x 7 pixels around the pixel of each star.

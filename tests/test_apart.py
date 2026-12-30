@@ -5,7 +5,7 @@ import pytest
 from artificial_sky import PIXEL, SEARCHED, TIMES, Sky, bent, moving, place, waves
 
 from faintpath import apart
-from faintpath.apart import AROUND, Measurements, measure_apart
+from faintpath.apart import AROUND, Measurements, Surroundings, measure_apart
 from faintpath.field import Piece
 from faintpath.flags import Flag
 from faintpath.stars import Stars
@@ -333,3 +333,24 @@ def test_a_bright_object_does_not_get_the_fine_raster(monkeypatch: pytest.Monkey
         light_of(sky.images(), without(sky))
 
     assert asked == [(True, 15**2 - 9 + 25), (False, 15**2)]
+
+
+def test_a_star_so_bright_that_no_pixel_shows_the_noise_of_the_sky():
+    """The noise that the light of the star is expected to have is larger than the stated one."""
+    pieces = [
+        replace(piece, exposure=replace(piece.exposure, variance=piece.exposure.variance * 0.5))
+        for piece in Sky.empty().add(0, 0, 3e5).images(noise=0)
+    ]
+    for piece in pieces:
+        middle = np.rint(piece.exposure.pixel(*(np.array([v]) for v in place(0, 0)))[0]).astype(int)
+        rows, columns = np.indices(piece.exposure.image.shape)
+        far = np.hypot(rows - middle[0], columns - middle[1]) > 3
+        near = np.maximum(np.abs(rows - middle[0]), np.abs(columns - middle[1])) < 12
+        piece.exposure.image[far & near] = np.nan
+
+    found = light_of(pieces, Sky.empty().stars())
+
+    np.testing.assert_allclose(found.light, 3e5 * UNIT, rtol=0.05)
+    assert np.isfinite(found.noise).all()
+    quiet = Surroundings(pieces, *place(0, 0)).quiet
+    assert quiet.min() > 0.05 * np.median(pieces[0].exposure.variance)

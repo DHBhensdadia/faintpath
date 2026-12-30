@@ -153,7 +153,7 @@ def _missing(
     inside, *sides = mean @ light
     errors = mean @ covariance @ mean.T
     if any(side < BRIGHT_ENOUGH * np.sqrt(errors[k, k]) for k, side in enumerate(sides, 1)):
-        return Missing(band, np.nan, np.nan, "too faint")
+        return Missing(band, np.nan, np.nan, "not measured well enough")
     left, middle, right = (
         np.log(first * last) / 2 for first, last in (ranges[k] for k in (1, 0, 2))
     )

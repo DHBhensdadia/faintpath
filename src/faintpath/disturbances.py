@@ -103,23 +103,22 @@ def disturbances(
     """
     full = np.zeros(len(exposures)) if full is None else full
     found = np.zeros((len(exposures), len(CAUSES)))
+    shapes = StarShapes.by_detector(exposures)
     for k, exposure in enumerate(exposures):
-        found[k] = _shares(exposure, ra[k : k + 1], dec[k : k + 1], own=bool(full[k] > 0))
+        place = exposure.pixel(ra[k : k + 1], dec[k : k + 1])[0]
+        found[k] = _shares(exposure, place, shapes[exposure.detector], own=bool(full[k] > 0))
         found[k, CAUSES.index(STRANGE)] = strange_light(exposure.name) is not None
     return found
 
 
 def _shares(
-    exposure: Exposure, ra: NDArray[np.float64], dec: NDArray[np.float64], *, own: bool
+    exposure: Exposure, place: NDArray[np.float64], shapes: StarShapes, *, own: bool
 ) -> NDArray[np.float64]:
     """Return the share of the light that falls on the pixels of each cause."""
     found = np.zeros(len(CAUSES))
-    place = exposure.pixel(ra, dec)[0]
     if not np.all(np.isfinite(place)):
         return found
-    share = StarShapes.of(exposure).shares(
-        (place + np.array([exposure.row, exposure.column]))[None]
-    )[0]
+    share = shapes.shares((place + np.array([exposure.row, exposure.column]))[None])[0]
     share = np.maximum(share, 0) / np.maximum(share, 0).sum()
     rows, columns = (int(np.rint(middle)) + WINDOW for middle in place)
     height, width = exposure.flags.shape

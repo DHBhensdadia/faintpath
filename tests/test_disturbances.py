@@ -47,6 +47,15 @@ def touched(exposure: Exposure, full: float = 0) -> dict[Cause, float]:
     return {cause: value for cause, value in zip(CAUSES, row.tolist(), strict=True) if value > 1e-9}
 
 
+def test_a_moving_object_is_looked_for_at_its_own_place_in_each_image():
+    hit = marked(int(Flag.TRANSIENT), reach=5)
+    ra, dec = np.array([place(0, 0), place(15, 0), place(0, 15)]).T
+
+    found = disturbances([hit, hit, hit], ra, dec)[:, CAUSES.index(HIT)]
+
+    assert found == pytest.approx([1, 0, 0], abs=0.02)
+
+
 @pytest.mark.parametrize(
     ("flags", "cause"),
     [

@@ -12,22 +12,34 @@ from astropy.table import Table
 from astropy.time import Time
 from numpy.typing import NDArray
 
-from faintpath.apart import MOST
+from faintpath.apart import MOST, Measurements
 from faintpath.archive import ArchiveError
 from faintpath.catalogues import BANDS, Band, known_brightness, sensitivity
 from faintpath.environment import software_versions
 from faintpath.gather import CROWD, Gathered, gather, stretches
 from faintpath.molecules import GASES, ICES, Missing, missing_light, without_contradictions
 from faintpath.options import Found, QuestionError, add_limits, add_target, find, say
+from faintpath.quality import (
+    HEAD,
+    Disturbed,
+    codes,
+    disturbed,
+    explained,
+    listed,
+    refusal,
+    too_bright,
+    why_middle,
+    why_too_bright,
+)
 from faintpath.reflection import sunlight
 from faintpath.spectrum import (
     CHANNELS,
     FEWEST,
-    LEAST_SEEN,
     RANGES,
     SHARPNESS,
     Spectrum,
     detector_at,
+    shown,
 )
 from faintpath.spectrum_drawing import Reference, draw
 from faintpath.visits import days, visits
@@ -35,6 +47,11 @@ from faintpath.worlds import World
 
 SCALE_ERROR = 0.03
 """All points together can be wrong by this share. It is the error of the brightness scale."""
+AT_LIMIT = 0.1
+"""If an object is too bright for this share of the images of a detector, ..."""
+LIMIT_ERROR = 0.06
+"""... its light there can be wrong by this share. For 43 such values of 37 standard stars, 68 % are
+closer to the truth than 0.057, and for the 103 others closer than 0.024."""
 SEEN = 3.0
 """An object is seen by a detector if its average light there has this many σ."""
 SURE = 1.645
@@ -93,7 +110,14 @@ def execute(options: argparse.Namespace) -> int:
         if not parts:
             print("No image shows this object.")
             return 0
-        result = Result.of(found, gather(found.target, parts))
+        gathered = gather(found.target, parts)
+        if gathered.measured is not None and np.sum(shown(gathered.measured)) < FEWEST:
+            print(refusal(found.target.name, gathered.measured))
+            unwritten = [str(path) for path in (options.save, options.picture) if path]
+            if unwritten:
+                say(f"There is no spectrum, so this was not written: {', '.join(unwritten)}")
+            return 1 if gathered.failed else 0
+        result = Result.of(found, gathered)
     except (ArchiveError, ValueError) as problem:
         say(str(problem))
         return 1
@@ -140,6 +164,8 @@ class Result:
 
     found: Found
     gathered: Gathered
+    every: Measurements
+    """All measurements, also those that cannot be used."""
     spectrum: Spectrum
     missing: list[Missing]
     known: list[Known]
@@ -150,26 +176,23 @@ class Result:
     def of(cls, found: Found, gathered: Gathered) -> "Result":
         """Join the measurements, and compare them with what is known."""
         world = isinstance(found.target.body, World)
-        if gathered.measured is None:
+        every = gathered.measured
+        if every is None:
             raise ArchiveError("The object is in none of the images.")
-        good = int(np.sum(gathered.measured.seen > LEAST_SEEN))
-        if good < FEWEST:
-            raise ArchiveError(
-                f"Only {good} of {len(gathered.measured)} images show {found.target.name} on good "
-                f"pixels. It is too bright for SPHEREx, or it lies at an edge."
-            )
-        spectrum = Spectrum(gathered.measured, world=world)
+        spectrum = Spectrum(every, world=world)
         if world:
             if gathered.from_sun is not None and gathered.from_sun < WARM:
                 reason = "so close to the Sun, rock absorbs at the same wavelengths as ice"
                 missing = [Missing(ice, np.nan, np.nan, reason) for ice in ICES]
             else:
                 missing = without_contradictions(missing_light(spectrum, ICES, _sunlight))
-            return cls(found, gathered, spectrum, missing, [], {})
+            return cls(found, gathered, every, spectrum, missing, [], {})
         # Catalogues measure a galaxy in larger circles than we do.
         galaxy = found.target.kind.startswith("galaxy")
         known, not_answered = ([], {}) if galaxy else _compared(found, gathered, spectrum)
-        return cls(found, gathered, spectrum, missing_light(spectrum, GASES), known, not_answered)
+        return cls(
+            found, gathered, every, spectrum, missing_light(spectrum, GASES), known, not_answered
+        )
 
     @cached_property
     def averages(self) -> list[Average]:
@@ -186,6 +209,24 @@ class Result:
             result.append(Average(detector, images, float(light.mean()), error))
         return result
 
+    @cached_property
+    def disturbed(self) -> list[Disturbed]:
+        """What disturbed the images, and whether it changed the light."""
+        return disturbed(self.every, self.spectrum)
+
+    @cached_property
+    def blind(self) -> list[int]:
+        """Detectors for which the object is too bright."""
+        seen = {average.detector for average in self.averages if average.images >= FEWEST}
+        return [d for d in range(1, len(RANGES) + 1) if self.every.at_least(d) and d not in seen]
+
+    @cached_property
+    def at_limit(self) -> list[int]:
+        """Detectors for which the object is nearly too bright."""
+        spoiled = np.isinf(self.every.full)
+        seen = [average.detector for average in self.averages if average.detector not in self.blind]
+        return [d for d in seen if np.mean(spoiled[self.every.detector == d]) >= AT_LIMIT]
+
     @property
     def name(self) -> str:
         """Name of the object."""
@@ -198,7 +239,13 @@ class Result:
             parts += ["", *self._visits(), self._changes(), "", *self._molecules()]
             if self.known:
                 parts += ["", *self._comparison()]
+            parts += ["", *explained(self.disturbed, len(self.every))]
             parts += ["", f"All points together can be too high or too low by {SCALE_ERROR:.0%}."]
+            if self.at_limit:
+                parts.append(
+                    f"In {listed(self.at_limit)} by {LIMIT_ERROR:.0%}, because many images there "
+                    f"cannot be used: it is too bright."
+                )
         else:
             what = "Nothing is" if self.found.target.kind == "position" else f"{self.name} is not"
             parts += ["", f"{what} seen in these images. The limits above are the result."]
@@ -215,9 +262,15 @@ class Result:
         )
 
     def _table(self) -> list[str]:
-        lines = ["", "Detector  Wavelengths      Images  Average light in µJy"]
-        for average in self.averages:
-            first, last = RANGES[average.detector - 1]
+        lines, averages = ["", HEAD], {average.detector: average for average in self.averages}
+        for detector, (first, last) in enumerate(RANGES, 1):
+            average = averages.get(detector)
+            if average is None or average.images < FEWEST:
+                refused = too_bright(self.every, detector)
+                if refused:
+                    lines.append(refused)
+                if refused or average is None:
+                    continue
             value = (
                 f"{average.light:,.{_digits(average.error)}f} ± "
                 f"{average.error:,.{_digits(average.error)}f}"
@@ -239,11 +292,19 @@ class Result:
             lines.append(
                 f"{dates:<26}  {visit.images:6d}  {visit.brightness:.1%} ± {visit.error:.1%}"
             )
-        lines.append(
-            "The visits differ clearly."
-            if self.spectrum.visits_differ
-            else "The visits do not differ clearly."
-        )
+        differ = "differ clearly" if self.spectrum.visits_differ else "do not differ clearly"
+        coloured = self.spectrum.recoloured
+        if not coloured:
+            return [*lines, f"The visits {differ}."]
+        lines.append(f"In all detectors together, the visits {differ}. But its colour changes.")
+        lines.append("Compared with the other detectors:")
+        for detector, visit in coloured:
+            word = "brighter" if visit.brightness > 1 else "fainter"
+            lines.append(
+                f"  D{detector} is {abs(visit.brightness - 1):.0%} ± {visit.error:.0%} {word} from "
+                f"{days(visit.first, visit.last)} than in the other visits."
+            )
+        lines.append("So the spectrum is an average of different ones, and can look wavy.")
         return lines
 
     def _changes(self) -> str:
@@ -294,7 +355,7 @@ class Result:
 
     def notes(self) -> list[str]:
         """Return what the user has to know about this result, one sentence each."""
-        gathered, spectrum, notes = self.gathered, self.spectrum, []
+        gathered, notes = self.gathered, []
         if gathered.star is not None and gathered.year is not None:
             notes.append(
                 f"Gaia {gathered.star.number[0]} was at this place in {gathered.year}. Now it is "
@@ -307,8 +368,9 @@ class Result:
             )
         if gathered.together is not None:
             notes.append(
-                f"known stars closer than 2 arcseconds, which cannot be told from it: "
-                f"{len(gathered.together)}. The light is that of all together."
+                f"known stars that cannot be told from it, because they are closer than 2 arcseconds or "
+                f"much fainter and in the same pixel: {len(gathered.together)}. The light is that of "
+                f"all together."
             )
         if self.found.target.kind.startswith("galaxy"):
             notes.append(
@@ -329,14 +391,11 @@ class Result:
             notes.append(
                 f"the light is the one at the usual distance, {gathered.from_sun:.1f} AU from the Sun."
             )
-        if spectrum.not_seen:
-            notes.append(
-                f"in {spectrum.not_seen} images, the object is not on enough good pixels, so they were "
-                f"left out: pixels are damaged, overloaded, or show the copy of a bright star."
-            )
-        apart = int(np.sum(~spectrum.used))
-        if apart:
-            notes.append(f"measurements that do not fit to the others and were left out: {apart}.")
+        middle = why_middle(self.every)
+        if middle:
+            notes.append(middle)
+        if self.blind:
+            notes.append(why_too_bright(self.name, self.blind))
         notes += [f"no comparison with {name}: {why}" for name, why in self.not_answered.items()]
         if gathered.failed:
             notes.append(
@@ -363,6 +422,8 @@ class Result:
             self.missing,
             references,
             SCALE_ERROR,
+            {d: self.every.at_least(d) for d in self.blind},
+            dict.fromkeys(self.at_limit, LIMIT_ERROR),
         )
 
     def to_fits(self) -> fits.HDUList:
@@ -372,6 +433,8 @@ class Result:
         first.header["CREATOR"] = f"faintpath {software_versions()['faintpath']}"
         first.header["OBJECT"] = self.name
         first.header["SCALERR"] = SCALE_ERROR, "error of all values together, as a share"
+        for detector in self.at_limit:
+            first.header[f"SCALERR{detector}"] = LIMIT_ERROR, f"the same in detector {detector}"
         if self.gathered.star is not None:
             first.header["GAIA"] = str(self.gathered.star.number[0]), "number of the star in Gaia"
         first.header["CROWD"] = (
@@ -405,6 +468,8 @@ class Result:
                 "ERROR": own.error,
                 "NEIGHBOURS": own.beside,
                 "SEEN": own.seen,
+                "HALF_FULL": own.full,
+                "CAUSES": codes(own.causes),
                 "USED": spectrum.used,
             },
             units={
@@ -415,6 +480,19 @@ class Result:
                 "ERROR": "uJy",
                 "NEIGHBOURS": "uJy",
             },
+        )
+        lost = self.every[~shown(self.every)]
+        left_out = Table(
+            {
+                "IMAGE": lost.image,
+                "DETECTOR": lost.detector,
+                "MJD": lost.mjd,
+                "WAVELENGTH": lost.wavelength,
+                "SEEN": lost.seen,
+                "AT_LEAST": lost.least,
+                "CAUSES": codes(lost.causes),
+            },
+            units={"MJD": "d", "WAVELENGTH": "um", "AT_LEAST": "uJy"},
         )
         bands = Table(
             {
@@ -434,6 +512,7 @@ class Result:
                 fits.BinTableHDU(table, name="SPECTRUM"),
                 matrix,
                 fits.BinTableHDU(every, name="MEASUREMENTS"),
+                fits.BinTableHDU(left_out, name="LEFT_OUT"),
                 fits.BinTableHDU(bands, name="MOLECULES"),
             ]
         )

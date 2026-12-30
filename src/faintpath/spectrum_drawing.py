@@ -5,7 +5,7 @@ molecule takes away is written at the gap itself, with its uncertainty.
 """
 
 from base64 import b64encode
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 
@@ -15,6 +15,7 @@ from numpy.typing import ArrayLike, NDArray
 from faintpath.drawing import FONT, INK, LINES, PAPER, QUIET, write
 from faintpath.molecules import Missing
 from faintpath.pictures import SOFT, encode
+from faintpath.quality import listed
 from faintpath.spectrum import CHANNELS, RANGES, Spectrum
 from faintpath.strip import REACH, STEP, NearLight
 
@@ -22,7 +23,7 @@ WIDTH, LEFT, RIGHT = 1080, 74, 30
 """Size of the drawing, and space on both sides, in points."""
 SLIT_TOP, SLIT_HEIGHT = 104, 124
 CHART_TOP, CHART_HEIGHT = 306, 268
-BELOW = 134
+BELOW = 151
 """Space under the chart."""
 ENDS = 0.735, 5.09
 """Wavelengths at both ends in µm."""
@@ -41,6 +42,14 @@ CLEAR = f"text-anchor='middle' stroke='{PAPER}' stroke-width='3' paint-order='st
 LABEL = 62.0
 """Points that the name of a molecule needs. Names that are closer stand in two rows."""
 ROW = 31.0
+WHY = (
+    "too bright: its middle pixels get full and spill, so no pixel is right here",
+    "too bright: no pixel is right here",
+    "too bright",
+)
+"""The longest one that fits into the gap is used."""
+LETTER = 6.4
+"""Width of a letter in points."""
 SYMBOLS = {
     "water": "H₂O",
     "methane": "CH₄",
@@ -70,6 +79,8 @@ def draw(
     missing: Sequence[Missing],
     references: Sequence[Reference],
     scale_error: float,
+    least: Mapping[int, float] | None = None,
+    larger: Mapping[int, float] | None = None,
 ) -> str:
     """Return an SVG drawing of a spectrum.
 
@@ -87,9 +98,20 @@ def draw(
         Measurements of other telescopes.
     scale_error
         Share by which all points together can be wrong.
+    least
+        Light in µJy that the object has at least, for each detector for which it is too bright.
+    larger
+        The detectors with a larger `scale_error`, and this error.
     """
-    height = CHART_TOP + CHART_HEIGHT + BELOW
-    chart = _Chart.of(spectrum, references)
+    least = least or {}
+    recoloured = bool(spectrum.recoloured)
+    below = CHART_TOP + CHART_HEIGHT
+    errors = f"± {100 * scale_error:.0f} %"
+    if larger:
+        errors += f", and in {listed(list(larger))} by ± {100 * max(larger.values()):.0f} %"
+    meaning = _meaning(below + 68, missing, references, errors, least, recoloured=recoloured)
+    height = below + max(BELOW, 66 + 17 * len(meaning))
+    chart = _Chart.of(spectrum, [*(reference.light for reference in references), *least.values()])
     middle, centred = SLIT_TOP + SLIT_HEIGHT / 2, "text-anchor='middle'"
     end = WIDTH - RIGHT
     parts = [
@@ -99,6 +121,7 @@ def draw(
         write(LEFT, 32, name, INK, 19, "font-weight='600'"),
         write(LEFT, 53, about, QUIET, 12),
         *_slit(near),
+        *_too_bright(sorted(least)),
         # Two marks beside the slit hold on to the row of the object.
         (
             f"<path d='M{LEFT - 12} {middle:.1f}h8M{end + 4} {middle:.1f}h8' stroke='{MARK}' "
@@ -115,13 +138,12 @@ def draw(
         label = "detector 1" if number == 1 else str(number)
         parts.append(write((a + b) / 2, SLIT_TOP - 13, label, QUIET, 11, centred))
     parts += [*chart.grid(), *chart.molecules(spectrum, missing), *chart.points(spectrum)]
+    parts += chart.least(least)
     parts += [*chart.references(references), *chart.scale(scale_error)]
-    below = CHART_TOP + CHART_HEIGHT
     parts.append(
         write((LEFT + end) / 2, below + 40, "wavelength in µm", QUIET, 12, "text-anchor='middle'")
     )
-    parts += _meaning(below + 68, missing, references, scale_error)
-    return "\n".join([*parts, "</svg>\n"])
+    return "\n".join([*parts, *meaning, "</svg>\n"])
 
 
 def _across(wavelength: ArrayLike) -> NDArray[np.float64]:
@@ -160,6 +182,20 @@ def _slit(near: NearLight) -> list[str]:
     return parts
 
 
+def _too_bright(detectors: Sequence[int]) -> list[str]:
+    """Return why there is no light in the middle of the slit, written where it is missing."""
+    parts = []
+    for first in detectors:
+        if first - 1 in detectors:
+            continue
+        last = next(d for d in range(first, len(RANGES) + 1) if d + 1 not in detectors)
+        a, b = _across([RANGES[first - 1][0], RANGES[last - 1][1]]).tolist()
+        text = next((words for words in WHY if len(words) * LETTER < b - a), "")
+        y = SLIT_TOP + SLIT_HEIGHT / 2 + 4
+        parts.append(write((a + b) / 2, y, text, PAPER, 12, "text-anchor='middle'"))
+    return parts
+
+
 @dataclass(frozen=True)
 class _Chart:
     """The exact values, on an even scale that begins at zero."""
@@ -172,11 +208,11 @@ class _Chart:
     """µJy in one unit."""
 
     @classmethod
-    def of(cls, spectrum: Spectrum, references: Sequence[Reference]) -> "_Chart":
+    def of(cls, spectrum: Spectrum, others: Sequence[float]) -> "_Chart":
         channels = spectrum.channels
         known = np.isfinite(channels.light)
         upper = np.max((channels.light + channels.error)[known], initial=0)
-        upper = max([upper, *(reference.light for reference in references)])
+        upper = max([upper, *others])
         lower = np.min((channels.light - channels.error)[known], initial=0)
         size, unit = (
             next(
@@ -297,6 +333,24 @@ class _Chart:
             parts.append(write(x, y - 9, reference.name, INK, 11, CLEAR))
         return parts
 
+    def least(self, least: Mapping[int, float]) -> list[str]:
+        """Return a dotted line with arrows where the light is only known to be higher."""
+        parts = []
+        for detector, light in least.items():
+            a, b = _across(RANGES[detector - 1]).tolist()
+            y = float(self.down(light))
+            parts.append(
+                f"<path d='M{a + 8:.1f} {y:.1f}H{b - 8:.1f}' stroke='{CURVE}' stroke-width='1.6' "
+                "stroke-dasharray='0.1 4' stroke-linecap='round'/>"
+            )
+            count = max(1, round((b - a) / 75))
+            for x in (a + (b - a) * (np.arange(count) + 0.5) / count).tolist():
+                parts.append(
+                    f"<path d='M{x:.1f} {y - 5:.1f}v-15m-3.5 4.5l3.5 -4.5l3.5 4.5' fill='none' "
+                    f"stroke='{CURVE}' stroke-width='1.3'/>"
+                )
+        return parts
+
     def scale(self, error: float) -> list[str]:
         """Return a bracket that shows how far all points together can be wrong."""
         middle = self.top / 1.08 * self.size
@@ -319,7 +373,12 @@ def _points(x: NDArray[np.float64], y: NDArray[np.float64]) -> str:
 
 
 def _meaning(
-    y: float, missing: Sequence[Missing], references: Sequence[Reference], scale_error: float
+    y: float,
+    missing: Sequence[Missing],
+    references: Sequence[Reference],
+    errors: str,
+    least: Mapping[int, float],
+    recoloured: bool,
 ) -> list[str]:
     """Return what the signs in the drawing mean, in lines."""
     found = [part for part in missing if part.there or part.perhaps]
@@ -331,13 +390,23 @@ def _meaning(
         ),
         (
             f"Below: dots are single images, the line is the spectrum, its shade is ± 1 σ. The bracket at "
-            f"the right: all points together can be wrong by ± {100 * scale_error:.0f} %."
+            f"the right: all points together can be wrong by {errors}."
         ),
     ]
-    if found:
-        listed = ", ".join(f"{SYMBOLS.get(name, name)} = {name}" for name in names)
+    if recoloured:
         lines.append(
-            f"Numbers: share of the light that is missing where a molecule absorbs. {listed}."
+            "Its colour changed between the visits. So the line is an average of different spectra, "
+            "and can look wavy."
+        )
+    if least:
+        lines.append(
+            "Arrows: it is too bright here. Its light is higher than the dotted line, by an unknown "
+            "amount."
+        )
+    if found:
+        symbols = ", ".join(f"{SYMBOLS.get(name, name)} = {name}" for name in names)
+        lines.append(
+            f"Numbers: share of the light that is missing where a molecule absorbs. {symbols}."
         )
     elif any(not part.why_not for part in missing):
         lines.append("No molecule or ice takes a clear part of the light.")

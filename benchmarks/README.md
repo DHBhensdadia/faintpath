@@ -197,21 +197,49 @@ $ uv run python benchmarks/spectra.py
 Measured light / light seen by Hubble       D1       D2       D3       D4       D5       D6
 1732526_stisnic_009                      0.987    0.985    0.986    0.986    1.000    1.009
 1743045_stiswfcnic_001                   1.005    0.991    0.988    0.992    1.003    0.980
-1812095_stisnic_008                      0.992    0.997    1.000    1.002    0.998    0.993
+1812095_stisnic_008                      1.010    1.006    1.000    1.002    0.998    0.993
 2m003618_stiswfcnic_006                  1.016    1.004    0.989      nan      nan      nan
 2m055914_stiswfcnic_005                  0.992    0.951    0.965      nan      nan      nan
 agk_81d266_stisnic_007                   0.989    0.998    0.997      nan      nan      nan
 c26202_stiswfcnic_008                    0.998    0.996    1.051    1.112    1.142    1.377
 g191b2b_stiswfcnic_004                   0.990    1.007    0.918    1.010    1.001    1.005
 lds749b_stiswfcnic_001                   1.021    1.007    0.996    0.940    0.968    0.706
-vb8_stiswfcnic_004                       0.991    0.968    0.977      nan      nan      nan
+vb8_stiswfcnic_004                       1.023    1.031    0.997      nan      nan      nan
 wd1057_719_stiswfcnic_001                0.980    0.981    1.046    1.024    0.920    1.285
-middle                                   0.992    0.996    0.989    1.002    1.000    1.005
+middle                                   0.998    0.998    0.996    1.002    1.000    1.005
 ```
 
 The Hubble spectra end near 2.5 µm. Beyond that, in detectors 4 to 6, the files have a calculated spectrum, or nothing (`nan`). The largest differences there belong to the three faintest stars, which have less than 0.4 mJy at these wavelengths. The largest one compared with its uncertainty is C26202 in detector 4: 1.11 ± 0.04. In detector 3, G191-B2B lies on the electronic copy of a bright star, and its uncertainty is 0.76.
 
 It takes about half an hour. Each spectrum is stored, and is not measured again.
+
+## Bright stars
+
+`bright_stars.py` measures [stars that are too bright for a part of the camera](../README.md#stars-that-are-too-bright-and-images-that-are-disturbed), and compares them with their known light. It shows two numbers for each detector: the known light in Jy, and the measured one as a share of it. A `>` means that the star is refused, and that only a lower limit is given.
+
+```console
+$ uv run python benchmarks/bright_stars.py
+Known light in Jy / measured share            D1            D2            D3            D4            D5            D6
+bd60d1753_mod_007                    0.31  1.026   0.19  1.021   0.11  1.002   0.05  1.007   0.03  1.000   0.02  0.980
+hd180609_mod_006                     0.45  1.023   0.31  1.015   0.17  1.004   0.08  1.007   0.05  1.003   0.04  0.980
+hd116405_mod_006                     1.01  0.980   0.59  0.974   0.32  0.975   0.15  0.983   0.09  1.000   0.07  0.996
+hd37725_mod_007                      1.31  0.964   0.91  0.989   0.52  0.964   0.25  0.980   0.15  1.015   0.11  1.011
+hd2811_mod_006                       2.81 > 0.57   1.98  0.867   1.14  0.936   0.55  0.984   0.32  1.009   0.25  1.026
+hd165459_mod_005                     4.71 > 0.35   3.13 > 0.50   1.76  0.828   0.84  1.029   0.49  0.993   0.37  0.986
+hd163466_mod_005                     5.33 > 0.32   3.77 > 0.40   2.19 > 0.60   1.05  0.998   0.61  0.999   0.47  0.985
+hd37962_mod_009                      3.52 > 0.47   3.40 > 0.46   2.28 > 0.71   1.13  0.955   0.65  1.007   0.49  0.996
+hd106252_mod_007                     5.05 > 0.33   4.63 > 0.33   3.13 > 0.46   1.53  0.990   0.88  1.005   0.67  0.962
+hd158485_mod_005                     6.94 > 0.24   4.65 > 0.34   2.67 > 0.58   1.27  0.863   0.74  1.038   0.57  1.014
+hd205905_mod_008                     9.43 > 0.19   8.57 > 0.17   5.63 > 0.27   2.77 > 0.48   1.60  1.010   1.22  1.004
+hd159222_mod_007                    11.65 > 0.15  10.74 > 0.16   7.19 > 0.22   3.49 > 0.40   2.02  1.006   1.51  0.962
+middle                                     1.001         0.989         0.969         0.987         1.006         0.991
+```
+
+Eleven of the twelve stars were not used to find out which pixels are right. But the correction that gives bright stars 3 to 8 % of their light back was learned from 38 standard stars, and these are among them. Learned from only half of the stars, it is right within 2.9 % for the other half (68 % of them).
+
+The three values below 0.9 are the ones closest to the limit, where the camera spoils up to two thirds of the images. In the others, only one to four pixels are left. The camera stopped them in the first tenth of the exposure, when the telescope is not perfectly still: one of ten such images shows more than 20 % too little light. The program states a larger error there.
+
+It takes about half an hour, and each spectrum is stored.
 
 ## Images and detectors
 

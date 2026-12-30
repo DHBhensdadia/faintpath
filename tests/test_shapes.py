@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -156,3 +159,15 @@ def test_every_detector_has_a_small_correction():
         assert np.abs(sensitivity).max() < 0.03
     # NASA's shapes are most clearly too wide in the detectors 1, 2 and 4.
     assert min(known[detector][0][16, 16] for detector in (1, 2, 4)) > 0.01
+
+
+def test_the_shapes_are_read_once_for_each_detector(monkeypatch: pytest.MonkeyPatch):
+    asked = []
+    monkeypatch.setattr(StarShapes, "of", lambda exposure: asked.append(exposure) or len(asked))
+    images: list[Any] = [SimpleNamespace(detector=detector) for detector in (2, 5, 2, 2, 5)]
+
+    assert StarShapes.by_detector(images) == {2: 1, 5: 2}
+    assert len(asked) == 2
+    assert asked[0] is images[0]
+    assert asked[1] is images[1]
+    assert StarShapes.by_detector([]) == {}
