@@ -21,6 +21,7 @@ Outside of the Milky Way, one visit of the telescope is enough to find half of t
 |---|---|
 | `faintpath find` | [Finds any star, planet or position](#find-a-target), and the images that show it |
 | `faintpath search` | [Looks for moving bodies](#search-for-moving-bodies), and [measures what it would have found](#what-would-have-been-found) |
+| `faintpath evidence` | [Tests a candidate](#is-a-candidate-real) in images that were not used to find it, and says what follows |
 | `faintpath results` | [Keeps every result](#earlier-results), says when it is outdated, and does a search again to compare every number |
 | `faintpath images` | [Loads any place in the sky](#look-at-a-place) from all SPHEREx images, cleaned and ready to use |
 | `faintpath spectrum` | [Measures the spectrum of one object](#measure-a-spectrum) from 0.75 to 5 µm, apart from its neighbours, and how much light molecules take |
@@ -524,6 +525,24 @@ How exact are the limits? Measured in the twelve test fields, and with real bodi
 
 What the limits do not tell: the own heat of a planet is left out, and a planet unlike all known worlds can be darker or brighter than these ranges. The brightness limits are for planets spread evenly over the logarithm of the distance. `--planets 500` measures with more planets, `--planets 0` leaves the limits out, and `--limits limits.csv` stores them as a table.
 
+## Is a candidate real?
+
+A search picks the strongest of millions of orbits, so the images that have found a candidate cannot prove it. `faintpath evidence` looks for it in images that were not used: in those that another telescope, [ZTF](https://www.ztf.caltech.edu), took in the same nights, and in the other visits of SPHEREx, months earlier or later. This is Sedna, 84 AU away. The first line of the search has found it, and its name is not told here:
+
+```console
+$ faintpath evidence dbe5f2565d7c 1 --all
+…
+```
+
+How it works:
+
+- **Every orbit that fits is followed.** A visit of some weeks does not fix an orbit. So up to 40,000 orbits that show the same light are calculated to the nights of the other images. In the same nights they agree within some arcseconds. Half a year later they spread over a strip of several arcminutes, and much more for near bodies. The strip is covered with fields, the most probable one first, and everything that does not move is removed there as in a search.
+- **Chance gets the same freedom.** The best of all these orbits always shows some light. So the same orbits are laid over 24 other places of the same images, where the candidate cannot be. What they find there is what chance shows.
+- **One number for each set of images** says how many times more often a body shows this light than chance does. A body may be fainter or brighter than in the first visit: known worlds differ by 7 to 17 % between two visits, and we allow 20 %. The ratio of their light in visible colours and in those of SPHEREx differs more, and a planet with an atmosphere can be 20 times brighter for ZTF. No set counts more than 10,000 times.
+- **Before anybody looks, a body is improbable.** We assume 20 unknown bodies this bright in the whole sky. This is an estimate, and it could be 3 or 100. Together with the measured chance of the search this says how many bodies there are for each false signal.
+- **Then there are four answers.** *Known*: a body of JPL or [SkyBoT](https://ssp.imcce.fr/webservices/skybot/) is on the same path at the beginning, in the middle and at the end of the visit. *No body*: the other images show its light at least 100 times less often for a body than for chance. *Unexplained*: a body is at least 99 times more probable than chance. *Undecided*: everything else, together with what can decide it.
+- **Ordinary reasons are measured, not guessed.** The images that have found the candidate say what else can have made its light. It is measured again without its strongest moment, without each detector, without the images in which a bright star, a known asteroid, a satellite or damaged pixels are near the path. If a good part of the light is gone then, this reason is named.
+
 ## Earlier results
 
 Every search is stored. Ask for the same search again, and the result is there in two seconds, also without internet. `faintpath results` lists all of them, and says what has changed since:
@@ -636,6 +655,8 @@ The brightness scale rests on the [CALSPEC](https://archive.stsci.edu/hlsps/refe
 The table of reflectivities ([reflectivity.csv](src/faintpath/reflectivity.csv)) contains data from two collections with the licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), averaged over small steps of wavelength, together with our own measurements: [Payne et al. (2025)](https://doi.org/10.5281/zenodo.17470005) for Uranus, Neptune, Mercury and Mars, and [Madden & Kaltenegger (2018)](https://doi.org/10.5281/zenodo.3930987) for Pluto, Enceladus, the Moon and Ceres. The sunlight is the CALSPEC spectrum of the Sun. Sizes, temperatures and heat follow [Fortney et al. (2016)](https://arxiv.org/abs/1604.07424), [Linder & Mordasini (2016)](https://arxiv.org/abs/1602.07465), [Zeng et al. (2016)](https://arxiv.org/abs/1512.08827) and [Zeng et al. (2019)](https://arxiv.org/abs/1906.04253).
 
 The names of objects ([names.npz](src/faintpath/names.npz)) come from several sources. Cold dwarfs are from the [UltracoolSheet](https://doi.org/10.5281/zenodo.15802304) (Best et al., version 2.1.0, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), with their places calculated for the year 2000. The fastest stars are from Gaia DR3, and bright stars that Gaia does not list are from [Hipparcos](https://www.cosmos.esa.int/web/hipparcos) (ESA). Names of stars, galaxies and nebulae are from [Wikidata](https://www.wikidata.org) (public domain), and those of asteroids and comets from JPL. Planets of other stars are from the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu), which is operated by the California Institute of Technology under contract with NASA. Some places were corrected with NED. Other names are looked up at Wikidata, in the Exoplanet Archive with its list of candidates of TESS, and in the [NASA/IPAC Extragalactic Database](https://ned.ipac.caltech.edu) (NED), which is funded by NASA and operated by the California Institute of Technology.
+
+`faintpath evidence` uses difference images of the Zwicky Transient Facility. They are based on observations obtained with the Samuel Oschin Telescope 48-inch at the Palomar Observatory. [This page](https://irsa.ipac.caltech.edu/Missions/ztf.html) says how to cite them. Asteroids that pass are looked up with [SkyBoT](https://ssp.imcce.fr/webservices/skybot/) of the IMCCE ([Berthier et al. 2006](https://ui.adsabs.harvard.edu/abs/2006ASPC..351..367B)).
 
 The paths of known worlds come from the [Horizons system](https://ssd.jpl.nasa.gov/horizons/) of the Jet Propulsion Laboratory, and the list of known bodies in a field from its [Small-Body Identification](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) service.
 

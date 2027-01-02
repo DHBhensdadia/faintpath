@@ -109,6 +109,16 @@ def example(**other: Any) -> Outcome:
     return Outcome(**(values | other))
 
 
+@pytest.mark.parametrize(("ra", "dec", "near"), [(274.058, -23.958, True), (266.4, -8.5, False)])
+def test_near_the_centre_of_the_milky_way_the_chance_is_doubted(ra: float, dec: float, near: bool):
+    """A known world needs no warning."""
+    words = "closer than 20° to the centre"
+    place = replace(FIELD, ra=ra, dec=dec)
+    assert (words in example(field=place).text()) == near
+    both = Names({0: "a world", 1: "another"}, asked="2026-12-27 10:00")
+    assert words not in example(field=place, names=both).text()
+
+
 def stored() -> list[Path]:
     return sorted(results.folder().glob("*"))
 
