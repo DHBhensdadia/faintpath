@@ -317,7 +317,8 @@ def _most_likely(reason: Reason | None) -> str:
     share = f"{100 * reason.share:.0f} % of the light"
     if reason.share > MOSTLY:
         return f"Most likely: {name}. It explains {share}."
-    return f"Most likely: {name} with {share}, and noise that adds up by chance with the rest."
+    helper = name[0].upper() + name[1:]
+    return f"Most likely: noise that adds up by chance. {helper} has helped with {share}."
 
 
 def _odds(evidence: Evidence) -> str:

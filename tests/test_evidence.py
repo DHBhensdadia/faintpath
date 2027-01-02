@@ -268,8 +268,9 @@ def test_all_images_of_a_moment_belong_together():
     assert first.brighter > 4
     assert first.counts
     found = evidence(look(1e-4), reasons=(first,))
-    assert "Most likely: one single moment (4 images) with " in text(found)
-    assert "and noise that adds up by chance with the rest." in " ".join(text(found).split())
+    told = " ".join(text(found).split())
+    assert "Most likely: noise that adds up by chance. One single moment (4 images) has" in told
+    assert f"has helped with {100 * first.share:.0f} % of the light." in told
 
 
 def test_one_moment_that_holds_most_of_the_light_is_named():
