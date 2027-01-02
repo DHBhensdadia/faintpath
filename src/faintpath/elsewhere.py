@@ -6,13 +6,14 @@ first. Each of them is studied like a field of the search: everything that does 
 """
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import NDArray
 
 from faintpath.again import Area
 from faintpath.archive import ImageEntry
+from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
 from faintpath.orbit_search import EDGE, Maps, together
@@ -62,14 +63,25 @@ class OtherVisit:
 
 
 @dataclass(frozen=True)
-class Seen:
-    """The maps of some images of one visit."""
+class Remains:
+    """What is left of the images of a visit without everything that does not move."""
 
+    exposures: list[Exposure]
     light: Maps
-    """Light of a point times its weight, without a limit for single images."""
+    """Light of a point times its weight, without a limit for single images: image, north, west."""
     weight: Maps
-    views: Viewpoints
-    detectors: NDArray[np.intp]
+
+    @property
+    def detectors(self) -> NDArray[np.intp]:
+        """The detector of each image."""
+        return np.array([exposure.detector for exposure in self.exposures])
+
+    def area(self, name: str, field: SquareField) -> tuple[Area, NDArray[np.intp]]:
+        """Return the maps for a search, and the detector of each. Images of one moment are added."""
+        light, weight, views, detectors = together(
+            self.light, self.weight, Viewpoints.of(self.exposures), self.detectors
+        )
+        return Area(name, field, views, light, weight, STEP), detectors
 
 
 def other_visits(
@@ -178,20 +190,12 @@ def order(
     )
 
 
-def maps(order: Order) -> Seen:
+def maps(order: Order) -> Remains:
     """Load the images of an order, and remove everything that does not move."""
-    parts = [(*study.sky.for_search(study.searched), study.searched) for study in studies(order)]
-    light, weight = (np.concatenate([part[k] for part in parts]).astype(np.float32) for k in (0, 1))
-    exposures = [exposure for part in parts for exposure in part[2]]
-    detectors = np.array([exposure.detector for exposure in exposures])
-    return Seen(*together(light, weight, Viewpoints.of(exposures), detectors))
-
-
-def area(part: Part, visit: OtherVisit, seen: Seen) -> Area:
-    """Return maps as images that have not found the candidate."""
-    return Area(visit.when, part.field, seen.views, seen.light, seen.weight, STEP)
-
-
-def smaller(visit: OtherVisit, parts: int) -> OtherVisit:
-    """Return a visit with its best fields only."""
-    return replace(visit, parts=visit.parts[:parts])
+    exposures, light, weight = [], [], []
+    for study in studies(order):
+        own = study.sky.for_search(study.searched)
+        light.append(own[0].astype(np.float32))
+        weight.append(own[1].astype(np.float32))
+        exposures += study.searched
+    return Remains(exposures, np.concatenate(light), np.concatenate(weight))

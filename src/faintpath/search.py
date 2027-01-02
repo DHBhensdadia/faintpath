@@ -28,7 +28,7 @@ from faintpath.reach import holds_from
 from faintpath.results import Result
 from faintpath.square import SquareField
 from faintpath.stack import STEP
-from faintpath.study import LARGEST, NoStudyError, Order, Study, plan, studies
+from faintpath.study import LARGEST, NoStudyError, Order, StarLists, Study, Used, plan, studies
 from faintpath.subtraction import candidates
 from faintpath.tracks import Visit
 from faintpath.trial import PLANETS, Trial
@@ -158,6 +158,8 @@ def execute(options: argparse.Namespace) -> int:
     print(result.outcome.text())
     write(result.files(), options)
     print(f"Result {result.code}")
+    for k in result.outcome.unknown[:1]:
+        print(f"Is candidate {k + 1} real? Test it: faintpath evidence {result.code} {k + 1}")
     return 1 if missing else 0
 
 
@@ -185,6 +187,21 @@ def recipe(order: Order, wish: Wish, loaded: FieldImages | None = None) -> Recip
     images = {name: results.role(part[name], number) for name, number in codes.items()}
     return Recipe.now(
         "search", settings, {**dict(zip(results.STARS, order.stars.codes, strict=True)), **images}
+    )
+
+
+def order_of(result: Result) -> Order:
+    """Return what was studied for a stored result, with the same images and stars."""
+    field = result.outcome.field
+    return Order(
+        field=field,
+        when=result.outcome.when,
+        images=tuple(Used(*image) for image in result.images),
+        stars=StarLists.around(field, result.releases),
+        target=result.target,
+        opening=result.opening,
+        shown=result.shown,
+        limits=result.limits,
     )
 
 

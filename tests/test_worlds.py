@@ -244,6 +244,64 @@ def test_a_broken_list_of_small_bodies_is_an_error(archive: Archive, answer: byt
         far_worlds(SquareField(10, 10, 600), 60900)
 
 
+SKYBOT = b"""# Flag: 1
+# Ticket: 188625466871232908
+# Num | Name | RA(h) | DE(deg) | Class | Mv | Err(arcsec) | d(arcsec) | dRA(arcsec/h)
+ 47508 | 2000 AQ58 | 01 45 23.0393 | -00 22 55.288 | MB>Middle | 19.4 | 0.003 | 205.308 | 17.1
+ 136199 | Eris | 01 45 19.6011 | -00 26 21.880 | KBO>Detached | 18.6 | 0.024 | 14.979 | -0.2
+ - | 2025 UX21 | 01 45 14.2537 | -00 22 3.298 | Trojan | 23.1 | 153.000 | 257.407 | 6.7
+"""
+BROKEN = b"""# Flag: -1
+# Ticket: 188625466800690002
+SkyBoT asteroid conesearch: computeEphemeris: Connection closed by 145.238.80.2 port 22
+"""
+
+
+def skybot(monkeypatch: pytest.MonkeyPatch, *answers: tuple[int, bytes]) -> list[dict[str, str]]:
+    """Let SkyBoT give these answers, one after the other. Return the questions."""
+    questions, left = [], iter(answers)
+
+    def answer(_: str, *, fields: dict[str, str], **__: object) -> tuple[int, dict, bytes]:
+        questions.append(fields)
+        status, data = next(left)
+        return status, {}, data
+
+    monkeypatch.setattr(worlds, "ask", answer)
+    return questions
+
+
+def test_every_known_body_near_a_place_the_nearest_one_first(monkeypatch: pytest.MonkeyPatch):
+    skybot(monkeypatch, (200, SKYBOT))
+    found = worlds.bodies_near(26.3288, -0.4364, 61045.5, 600)
+
+    assert [world.name for world in found] == ["136199 Eris", "47508 2000 AQ58", "2025 UX21"]
+    assert found[0].ra == pytest.approx(26.33167125, abs=1e-7)
+    assert found[0].dec == pytest.approx(-0.4394111, abs=1e-6)
+    assert found[0].magnitude == 18.6
+
+
+def test_skybot_is_asked_again_if_it_fails(monkeypatch: pytest.MonkeyPatch):
+    questions = skybot(monkeypatch, (200, BROKEN), (502, b""), (200, SKYBOT))
+    assert len(worlds.bodies_near(26.3288, -0.4364, 61045.5, 600)) == 3
+    assert questions[0] == questions[2]
+    assert questions[0]["-ep"] == "2461046.000000"
+    assert questions[0]["-rd"] == "0.166667"
+
+
+def test_no_known_body_is_not_the_same_as_no_answer(monkeypatch: pytest.MonkeyPatch):
+    skybot(monkeypatch, (204, b""))
+    assert worlds.bodies_near(200, -85, 61036, 5) == []
+    skybot(monkeypatch, *[(200, BROKEN)] * 3)
+    with pytest.raises(ArchiveError, match="does not answer"):
+        worlds.bodies_near(200, -85, 61036, 5)
+
+
+@pytest.mark.network
+def test_skybot_still_answers_in_the_same_way():
+    found = worlds.bodies_near(26.3288, -0.4364, 61045.5, 60)
+    assert [world.name for world in found] == ["136199 Eris"]
+
+
 @pytest.mark.network
 def test_jpl_still_answers_in_the_same_way(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("FAINTPATH_DATA", str(tmp_path))

@@ -23,6 +23,10 @@ from faintpath.square import SquareField
 HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"
 NAMES = "https://ssd.jpl.nasa.gov/api/horizons_lookup.api"
 SMALL_BODIES = "https://ssd-api.jpl.nasa.gov/sb_ident.api"
+SKYBOT = "https://ssp.imcce.fr/webservices/skybot/api/conesearch.php"
+"""Every known body close to a place. JPL needs minutes for this, because it asks all of them."""
+TURNS = 3
+"""Questions to SkyBoT until it has answered. Single ones fail."""
 
 BEFORE, AFTER = 10, 2
 """Days that a path reaches beyond the images. Light from 1000 AU travels for six days."""
@@ -181,6 +185,51 @@ def far_worlds(field: SquareField, mjd: float) -> list[Seen]:
         if max(map(abs, field.offsets(ra, dec)))[0] <= field.size / 2:
             found.append(Seen(world.name, float(ra[0]), float(dec[0]), None))
     return found
+
+
+def bodies_near(ra: float, dec: float, mjd: float, radius: float) -> list[Seen]:
+    """Return all known bodies near a place, also asteroids that are only passing, nearest first.
+
+    Parameters
+    ----------
+    ra, dec
+        The place in degrees.
+    mjd
+        The moment, UTC.
+    radius
+        In arcseconds.
+    """
+    question = {
+        "-ep": f"{mjd + 2400000.5:.6f}",
+        "-ra": f"{ra:.6f}",
+        "-dec": f"{dec:.6f}",
+        "-rd": f"{radius / 3600:.6f}",
+        "-loc": "500",  # the centre of the Earth
+        "-mime": "text",
+        "-output": "basic",
+        "-objFilter": "111",  # asteroids, planets and comets
+        "-filter": "0",  # also those with an uncertain orbit
+    }
+    for _ in range(TURNS):
+        status, _, data = ask(SKYBOT, fields=question, patience=40)
+        text = data.decode(errors="replace")
+        if status == 204 or "# Flag: 0" in text:
+            return []
+        if status == 200 and "# Num" in text:
+            break
+    else:
+        raise ArchiveError("SkyBoT, the list of all known asteroids, does not answer")
+    found = []
+    for line in text.splitlines():
+        if line.startswith("#") or line.count("|") < 7:
+            continue
+        number, name, hours, degrees, _, bright, _, away, *_ = (
+            part.strip() for part in line.split("|")
+        )
+        whole = name if number == "-" else f"{number} {name}"
+        place = 15 * _degrees(hours), _degrees(degrees)
+        found.append((float(away), Seen(whole, *place, float(bright) or None)))
+    return [world for _, world in sorted(found, key=lambda one: one[0])]
 
 
 def _sexagesimal(value: float) -> str:

@@ -1,0 +1,237 @@
+"""What follows from the evidence for a candidate."""
+
+import json
+import math
+import re
+from dataclasses import replace
+from typing import Any
+
+import numpy as np
+import pytest
+
+from faintpath.engine import Candidate
+from faintpath.evidence import Answer, Evidence, Look, Reason, Row, Shown, divisions, reasons
+from faintpath.evidence_command import drawing, text
+
+PICTURE = np.random.default_rng(4).normal(size=(21, 21))
+CANDIDATE = Candidate(
+    signal=7.5,
+    mjd=61000.0,
+    ra=134.0,
+    dec=27.2,
+    distance=66.8,
+    distances=(62.5, 89.4),
+    motion=(8.5, 2.3),
+    light=64.6,
+)
+
+
+def look(times: float, found: float = 2.0, expected: float = 8.0, covered: float = 1.0) -> Look:
+    """Return what one other visit says."""
+    row = Row("SPHEREx, March 2026", found, expected, PICTURE, 60.0, 3.0)
+    return Look("SPHEREx, in other visits", times, covered, (row,))
+
+
+def evidence(*looks: Look, **more: Any) -> Evidence:
+    """Return the evidence for a usual candidate: one in 50 searches has one by chance."""
+    values: dict[str, Any] = {
+        "code": "8984ae82ba1b",
+        "number": 2,
+        "candidate": CANDIDATE,
+        "when": "26 December 2025 to 2 January 2026",
+        "size": 1800.0,
+        "false": 0.02,
+        "looks": looks,
+    }
+    return Evidence(**{**values, **more})
+
+
+def shown(light: float, *, count: int = 60, seed: int = 0, extra: float = 0.0) -> Shown:
+    """Return the light of a steady body in images of two detectors, and of one bright moment."""
+    weight = np.ones(count)
+    found = light + np.random.default_rng(seed).normal(size=count)
+    found[7] += extra
+    return Shown(found * weight, weight, np.arange(count) / 10 - 3, np.arange(count) % 2 + 1)
+
+
+def test_before_other_images_are_asked_a_body_is_improbable():
+    """20 bodies in 41,253 square degrees, and 0.25 square degrees in the field."""
+    assert evidence().before == pytest.approx(20 * 0.25 / 41253 / 0.02, rel=1e-3)
+    assert evidence(false=0.0).before == pytest.approx(20 * 0.25 / 41253 / 0.001, rel=1e-3)
+    assert evidence().times == 1
+    assert evidence().after == evidence().before
+
+
+@pytest.mark.parametrize(
+    ("times", "expected"),
+    [
+        ((), Answer.UNDECIDED),
+        ((0.2,), Answer.UNDECIDED),
+        ((0.2, 0.04), Answer.NOTHING),
+        ((1e-4,), Answer.NOTHING),
+        ((300.0,), Answer.UNDECIDED),
+        ((1e4, 30.0), Answer.THERE),
+        ((1e4, 0.5), Answer.UNDECIDED),
+        ((1e4, 1e-4), Answer.UNDECIDED),
+    ],
+)
+def test_all_images_are_judged_together(times: tuple[float, ...], expected: Answer):
+    assert evidence(*map(look, times)).answer is expected
+
+
+def test_a_known_body_needs_no_other_image():
+    assert evidence(look(1e-4), known="Eris").answer is Answer.KNOWN
+
+
+def test_a_steady_body_is_in_every_part():
+    body = shown(1.0)
+    parts = {name: body.part(own) for name, own in divisions(body)}
+    assert list(parts) == [
+        "detector 1",
+        "detector 2",
+        "first half of the visit",
+        "second half of the visit",
+        "without its strongest moment",
+    ]
+    for found, expected in parts.values():
+        assert abs(found - expected) < 3
+    for first, second in (("detector 1", "detector 2"), ("first half of the visit",) * 2):
+        if first != second:
+            both = math.hypot(parts[first][1], parts[second][1])
+            assert both == pytest.approx(body.signal, rel=1e-6)
+    assert not any(reason.counts for reason in reasons(body, []))
+
+
+def test_halves_have_the_same_weight():
+    body = shown(1.0)
+    uneven = replace(body, weight=np.where(body.days < 0, 4.0, 1.0))
+    parts = {name: uneven.weight[own].sum() for name, own in divisions(uneven)}
+    first, second = parts["first half of the visit"], parts["second half of the visit"]
+    assert first + second == uneven.weight.sum()
+    assert abs(first - second) <= 2 * 4
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_one_bright_moment_is_found(seed: int):
+    """Its detector explains the light as well. But this says less."""
+    flash = shown(0.0, extra=60.0, seed=seed)
+    first, second = reasons(flash, [])
+    assert (first.name, second.name) == ("one single moment", "one single detector")
+    assert first.share > 0.7
+    assert first.counts
+
+
+def test_an_asteroid_in_the_bright_moment_says_more():
+    flash = shown(0.0, extra=60.0)
+    there = np.arange(60) == 7
+    first = reasons(flash, [("a known asteroid that passes", "433 Eros", there)])[0]
+    assert (first.name, first.about) == ("a known asteroid that passes", "433 Eros")
+
+
+def test_one_detector_alone_is_found():
+    body = shown(0.0, count=120, seed=2)
+    light = body.light + 2.0 * (body.detectors == 2)
+    first = reasons(replace(body, light=light), [])[0]
+    assert (first.name, first.about) == ("one single detector", "detector 2")
+    assert first.share > 0.7
+
+
+def test_light_in_the_images_of_a_star_is_found():
+    body = shown(0.0, count=120, seed=3)
+    near = np.arange(120) < 30
+    light = body.light + 4.0 * near
+    found = reasons(
+        replace(body, light=light),
+        [
+            ("the rest of a star beside the path", "magnitude 12", near),
+            ("nothing", "", near & False),
+        ],
+    )
+    assert found[0].name == "the rest of a star beside the path"
+    assert found[0].counts
+    assert "nothing" not in [reason.name for reason in found]
+
+
+def test_without_any_other_image_nothing_is_explained():
+    body = shown(1.0, count=12)
+    share, error = body.without(np.ones(12, bool))
+    assert share == 0
+    assert math.isinf(error)
+    assert body.part(np.zeros(12, bool)) == (0.0, 0.0)
+
+
+def full() -> Evidence:
+    """Return evidence with everything in it."""
+    return evidence(
+        look(1e-4),
+        parts=(Row("detector 1", 4.2, 4.0, PICTURE, 60.0),),
+        reasons=(
+            Reason("one single moment", 0.92, 0.15),
+            Reason("the rest of a star beside the path", 0.2, math.inf, "magnitude 12.1 <&"),
+        ),
+        skipped=("ZTF has no image of these nights",),
+        fields=4,
+        software={"python": "3.14"},
+    )
+
+
+def test_evidence_is_stored_completely():
+    numbers = json.loads(json.dumps(full().numbers(), allow_nan=False))
+    again = Evidence.of(numbers)
+    assert numbers["answer"] == "no body"
+    assert again.numbers() == full().numbers()
+    assert again.reason == full().reason
+    assert again.answer is Answer.NOTHING
+
+
+@pytest.mark.parametrize(
+    ("found", "words"),
+    [
+        (
+            full(),
+            ("ANSWER: no body", "one single moment. It explains 92 %", "over 10,000 times more"),
+        ),
+        (evidence(look(1e-4)), ("ANSWER: no body", "adds up by chance")),
+        (evidence(known="136199 Eris"), ("ANSWER: known. This is 136199 Eris.",)),
+        (evidence(), ("ANSWER: undecided", "1 in 170", "next visit")),
+        (
+            evidence(look(1e4), look(1e4)),
+            ("ANSWER: unexplained", "still a candidate", "now it is 99.9 %"),
+        ),
+        (evidence(look(1.1)), ("as usual for a body as for chance",)),
+        (evidence(look(3.0, covered=0.4)), ("show 40 % of the places", "3 times more often")),
+        (
+            evidence(skipped=("the places need 9 fields, and 4 were loaded",), fields=4),
+            ("--fields 16",),
+        ),
+        (
+            evidence(skipped=("ZTF has no image of these nights that is public yet",)),
+            ("become public",),
+        ),
+    ],
+)
+def test_the_answer_is_written_in_words(found: Evidence, words: tuple[str, ...]):
+    written = text(found)
+    for word in words:
+        assert word in written
+    assert "discover" not in written.lower()
+    assert "nan" not in written
+
+
+def test_the_drawing_shows_every_row():
+    drawn = drawing(full())
+    assert drawn.count("<image") == 2
+    assert drawn.count("<circle") == 2
+    assert "2.0 / 8.0 σ" in drawn
+    assert "No body" in drawn
+    assert "ZTF has no image" in drawn
+    assert "<&" not in drawn
+    height = float(re.findall(r"viewBox='0 0 960 ([\d.]+)'", drawn)[0])
+    places = [float(y) for y in re.findall(r" y='([\d.]+)'", drawn)]
+    assert max(places) < height
+
+
+def test_the_drawing_of_nothing_but_a_name():
+    drawn = drawing(evidence(known="136199 Eris"))
+    assert "Known. This is 136199 Eris." in drawn
+    assert "<image" not in drawn

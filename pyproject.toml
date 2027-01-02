@@ -125,6 +125,7 @@ forbidden_modules = [
 name = "The engine does not know the bench that tests it"
 type = "forbidden"
 source_modules = [
+    "faintpath.again",
     "faintpath.apart",
     "faintpath.archive",
     "faintpath.baseline",
@@ -141,8 +142,12 @@ source_modules = [
     "faintpath.detectors_drawing",
     "faintpath.disturbances",
     "faintpath.drawing",
+    "faintpath.elsewhere",
     "faintpath.engine",
     "faintpath.environment",
+    "faintpath.evidence",
+    "faintpath.evidence_command",
+    "faintpath.evidence_drawing",
     "faintpath.exposure",
     "faintpath.field",
     "faintpath.find_command",
@@ -156,6 +161,7 @@ source_modules = [
     "faintpath.images",
     "faintpath.index_command",
     "faintpath.index_update",
+    "faintpath.inquiry",
     "faintpath.interiors",
     "faintpath.known_stars",
     "faintpath.light",
@@ -179,6 +185,7 @@ source_modules = [
     "faintpath.planet",
     "faintpath.planting",
     "faintpath.positions",
+    "faintpath.possible",
     "faintpath.quality",
     "faintpath.reach",
     "faintpath.reader",
@@ -207,6 +214,7 @@ source_modules = [
     "faintpath.watch_drawing",
     "faintpath.wings",
     "faintpath.worlds",
+    "faintpath.ztf",
 ]
 forbidden_modules = ["faintpath.bench"]
 

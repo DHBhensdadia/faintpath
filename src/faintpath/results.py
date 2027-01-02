@@ -184,6 +184,11 @@ def path_of(code: str) -> Path:
     return folder() / f"faintpath-{code}.zip"
 
 
+def evidence_of(code: str, number: int | str = "*") -> Path:
+    """Return the file with the evidence for a candidate, or a pattern for all of a result."""
+    return folder() / f"evidence-{code}-{number}.json"
+
+
 def keep(result: Result, say: Say) -> None:
     """Store a result. If this is impossible, say so: the search itself is not lost."""
     try:

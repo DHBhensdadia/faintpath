@@ -83,6 +83,11 @@ class Outcome:
     names: Names = Names({})
 
     @property
+    def unknown(self) -> list[int]:
+        """Numbers of the candidates that are no known worlds, counted from 0."""
+        return [k for k in range(len(self.candidates)) if k not in self.names.known]
+
+    @property
     def candidates(self) -> list[Candidate]:
         """The signals that chance hardly explains."""
         return [signal for signal in self.signals if self.chance(signal.signal) < ALARM]
@@ -187,12 +192,12 @@ class Outcome:
             field=SquareField(**numbers["field"]),
             when=str(numbers["when"]),
             distances=_two(numbers["distances"]),
-            stays_from=_float(numbers["stays_from"]),
+            stays_from=number_of(numbers["stays_from"]),
             orbits=int(numbers["orbits"]),
-            signals=tuple(_candidate(signal) for signal in numbers["signals"]),
+            signals=tuple(candidate_of(signal) for signal in numbers["signals"]),
             chance=Chance(
-                *(_float(chance[name]) for name in ("start", "count", "covered")),
-                tops=tuple(map(_float, chance["tops"])),
+                *(number_of(chance[name]) for name in ("start", "count", "covered")),
+                tops=tuple(map(number_of, chance["tops"])),
             ),
             limits=None
             if limits is None
@@ -238,16 +243,18 @@ def plain(value: Any) -> Any:
     return value
 
 
-def _float(value: float | str | None) -> float:
+def number_of(value: float | str | None) -> float:
+    """Return a number that `plain` has stored."""
     return math.nan if value is None else float(value)
 
 
 def _two(values: Iterable[float | str | None]) -> tuple[float, float]:
     first, second = values
-    return _float(first), _float(second)
+    return number_of(first), number_of(second)
 
 
-def _candidate(numbers: Mapping[str, Any]) -> Candidate:
+def candidate_of(numbers: Mapping[str, Any]) -> Candidate:
+    """Return a candidate that `plain` has stored."""
     values: dict[str, Any] = dict(numbers)
     for name in ("distances", "motion"):
         values[name] = None if values[name] is None else _two(values[name])

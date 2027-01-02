@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 
 from faintpath import (
     detectors_command,
+    evidence_command,
     find_command,
     images,
     index_command,
@@ -33,6 +34,7 @@ COMMANDS = {
     "detectors": detectors_command,
     "spectrum": spectrum_command,
     "search": search,
+    "evidence": evidence_command,
     "results": results_command,
     "planet": planet,
     "index": index_command,

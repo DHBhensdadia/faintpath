@@ -37,13 +37,14 @@ LOST = 12.0
 """Most signal² that an orbit may lose in the visit of the candidate."""
 NARROWEST = 0.25
 """Smallest width of the law for chance in σ. A few places can be alike by accident."""
-CHANGES = 0.3
+CHANGES = 0.2
 """A body is this much brighter or fainter in another visit (1 σ), because it rotates, comes nearer
-and is seen in other colours."""
+and is seen in other colours. For 33 known worlds, two visits differ by 0.07 to 0.17 more than their
+noise. But a visit in which a world was too faint to be found is not among these 87 pairs."""
 MUCH_BRIGHTER = 0.05, 3.0
 """In this share of all cases it is any amount brighter, up to this factor."""
 SURE = 1e4
-"""No set of images counts more often than this. Nobody knows their mistakes better."""
+"""No visit and no other telescope counts more often than this. Nobody knows their mistakes better."""
 FACTORS = 60
 
 
@@ -96,6 +97,8 @@ class Again:
     """and how fast it moves away from us in AU per day."""
     paths: tuple[Table, ...]
     """Where this orbit is in each area, in arcseconds north and west."""
+    visits: int = 1
+    """Visits that were looked at. Each of them can count as much as `SURE`."""
 
     @property
     def usual(self) -> float:
@@ -120,7 +123,8 @@ class Again:
         rise = float(np.mean(norm.pdf(self.found - self.expected)))
         # The density of chance, divided by the share of places with less: exp(-away) / width.
         inside = body + rise * width * np.exp(min(away, 50))
-        return float(np.clip(1 - self.covered + self.covered * inside, 1 / SURE, SURE))
+        most = SURE**self.visits
+        return float(np.clip(1 - self.covered + self.covered * inside, 1 / most, most))
 
 
 def look(
@@ -173,6 +177,7 @@ def look(
         body,
         leaving,
         tuple(paths),
+        len({area.name for area in areas}),
     )
 
 
@@ -191,6 +196,53 @@ def steady(signal: float) -> Table:
     above = share > 1 - brighter
     factors[above] = np.linspace(factors[~above].max(), most, np.count_nonzero(above))
     return factors
+
+
+def signal_of(light: Table | float, weight: Table) -> Table:
+    """Return the signal of steady bodies in σ. No image counts more than it does in the search.
+
+    Parameters
+    ----------
+    light
+        Of each body.
+    weight
+        On the path of each body (row) in each image (column).
+    """
+    root = np.sqrt(weight)
+    shown = np.minimum(np.reshape(light, (-1, 1)) * root, MOST)
+    return (shown * root).sum(axis=1) / np.sqrt(np.maximum((root**2).sum(axis=1), 1e-30))
+
+
+def added(area: Area, path: Table, reach: float, images: NDArray[np.bool_] | None = None) -> Table:
+    """Return a small picture with all images added along a path, in σ.
+
+    Parameters
+    ----------
+    area
+        The images.
+    path
+        North and west of the body in each of them, in arcseconds.
+    reach
+        From the body to the border of the picture, in arcseconds.
+    images
+        Those that are used. Without it, all of them.
+    """
+    border = round(reach / area.step)
+    side = area.weight.shape[1]
+    light, weight = np.zeros((2, 2 * border + 1, 2 * border + 1))
+    root = MOST * np.sqrt(area.weight)
+    places = np.rint(np.nan_to_num(path, nan=1e6) / area.step).astype(int) + side // 2
+    for k, (row, column) in enumerate(places.tolist()):
+        if images is not None and not images[k]:
+            continue
+        rows, columns = (np.arange(-border, border + 1) + middle for middle in (row, column))
+        here = (rows >= 0) & (rows < side), (columns >= 0) & (columns < side)
+        if not (here[0].any() and here[1].any()):
+            continue
+        to, there = np.ix_(*here), np.ix_(rows[here[0]], columns[here[1]])
+        light[to] += np.clip(area.light[k][there], -root[k][there], root[k][there])
+        weight[to] += area.weight[k][there]
+    return np.divide(light, np.sqrt(weight), out=np.full_like(light, np.nan), where=weight > 0)
 
 
 class _Hunt:
@@ -232,9 +284,7 @@ class _Hunt:
             area.ground().along(path[orbits])[2]
             for area, path in zip(self.areas, self.paths, strict=True)
         ]
-        root = np.sqrt(np.hstack(weights))
-        shown = np.minimum(self.possible.light * factors[:, None] * root, MOST)
-        return (shown * root).sum(axis=1) / np.sqrt((root**2).sum(axis=1))
+        return signal_of(self.possible.light * factors, np.hstack(weights))
 
     def most(
         self, grounds: Sequence[Ground], shifts: Sequence[Table]
