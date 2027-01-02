@@ -28,6 +28,7 @@ from faintpath.archive import ArchiveError, ask, data_folder
 from faintpath.light import AB_ZERO
 from faintpath.motion import Viewpoints, dynamical_time, earth
 from faintpath.square import SquareField
+from faintpath.storage import clean, used
 
 type Table = NDArray[np.float64]
 
@@ -168,6 +169,8 @@ def area(
     field = _around([place(shot.mjd) for shot in shots])
     with ThreadPoolExecutor(CONNECTIONS) as pool:
         files = list(pool.map(lambda shot: _load(shot, field), shots))
+    used(_folder(field))
+    clean()
     if all(data == b"" for data in files):
         raise ArchiveError("the images of ZTF cannot be loaded now")
     found = [
@@ -212,14 +215,17 @@ def factors(light: float, unit: float, best: float) -> Table:
     return np.append(usual, np.geomspace(USUAL[1], LARGEST, others)) * light / (unit * best)
 
 
+def _folder(field: SquareField) -> Path:
+    """Return the folder for all images of an area."""
+    return data_folder() / "ztf" / f"{field.ra:.5f}_{field.dec:+.5f}_{field.size:.0f}"
+
+
 def _load(shot: Shot, field: SquareField) -> bytes | None:
     """Return a part of a difference image.
 
     It is nothing if the image does not show the place, and empty if the server does not give it.
     """
-    path = (
-        data_folder() / "ztf" / f"{shot.name}_{field.ra:.4f}_{field.dec:+.4f}_{field.size:.0f}.fits"
-    )
+    path = _folder(field) / f"{shot.name}.fits"
     if path.exists():
         return path.read_bytes()
     question = {

@@ -1,6 +1,7 @@
 """Images of another telescope: how they are found, loaded and read."""
 
 import io
+import os
 import re
 from collections.abc import Mapping
 from datetime import date, timedelta
@@ -11,7 +12,7 @@ import urllib3
 from astropy.io import fits
 
 from faintpath import ztf
-from faintpath.archive import ArchiveError
+from faintpath.archive import ArchiveError, data_folder
 from faintpath.ztf import COLOURS, Shot, area, factors, point_light, real, shots
 
 RA, DEC = 134.12, 27.23
@@ -80,6 +81,7 @@ class Server:
 def server(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Server:
     answers = Server()
     monkeypatch.setenv("FAINTPATH_DATA", str(tmp_path_factory.mktemp("ztf")))
+    monkeypatch.setattr("faintpath.storage.data_folder", data_folder)
     monkeypatch.setattr(ztf, "ask", answers)
     return answers
 
@@ -157,6 +159,24 @@ def test_images_are_loaded_once(server: Server):
     asked = len(server.asked)
     area(every, place, 1.0)
     assert len(server.asked) == asked
+
+
+def test_old_images_are_deleted_when_they_need_too_much_room(
+    server: Server, monkeypatch: pytest.MonkeyPatch
+):
+    every = filled(server, 5.0)
+    area(every, place, 1.0)
+    (first,) = (data_folder() / "ztf").iterdir()
+    assert len(list(first.iterdir())) == len(every)
+    os.utime(first, (1, 1))
+    monkeypatch.setattr(
+        "faintpath.storage.LIMIT", 1.5 * sum(f.stat().st_size for f in first.iterdir())
+    )
+
+    area(every, lambda mjd: (place(mjd)[0], place(mjd)[1] + 1 / 3600), 1.0)
+
+    (second,) = (data_folder() / "ztf").iterdir()
+    assert second != first
 
 
 def test_images_that_do_not_show_the_path_are_left_out(server: Server):

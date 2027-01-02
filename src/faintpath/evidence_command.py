@@ -6,6 +6,7 @@ import math
 from collections.abc import Sequence
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from textwrap import wrap
 
 import numpy as np
 
@@ -25,6 +26,8 @@ from faintpath.study import NoStudyError
 MOST_FIELDS = 40
 NAME = 47
 """Letters of the first column."""
+LONGEST = 100
+"""Letters of a line of text."""
 ROUND = 2
 """Digits of a picture in a file."""
 
@@ -226,10 +229,11 @@ def text(evidence: Evidence) -> str:
 
 
 def _notes(evidence: Evidence) -> list[str]:
-    """Return what was not asked, and the reasons that explain nothing."""
+    """Return what was not asked, and the reasons that explain nothing, in short lines."""
     nothing = [reason.name for reason in evidence.reasons if reason.nothing]
     notes = [f"Looked at, but no reason for the light: {', '.join(nothing)}."] if nothing else []
-    return [*(f"Not asked: {reason}." for reason in evidence.skipped), *notes]
+    notes = [*(f"Not asked: {reason}." for reason in evidence.skipped), *notes]
+    return [line for note in notes for line in wrap(note, LONGEST)]
 
 
 def _head(name: str, *columns: str) -> str:
@@ -277,7 +281,12 @@ def _reason(reason: Reason) -> str:
 
 
 def answer(evidence: Evidence) -> Sequence[str]:
-    """Return what follows from the evidence, in plain sentences."""
+    """Return what follows from the evidence, in plain sentences and short lines."""
+    first, *others = _sentences(evidence)
+    return [first, *(line for sentence in others for line in wrap(sentence, LONGEST))]
+
+
+def _sentences(evidence: Evidence) -> Sequence[str]:
     match evidence.answer:
         case Answer.KNOWN:
             return [f"ANSWER: known. This is {evidence.known}."]
@@ -297,7 +306,11 @@ def answer(evidence: Evidence) -> Sequence[str]:
                 _odds(evidence),
                 "This is still a candidate. The next step is a larger telescope.",
             ]
-    return ["ANSWER: undecided. " + _odds(evidence), _what_decides(evidence)]
+    return [
+        "ANSWER: undecided. No other images say clearly enough whether it is a body.",
+        _odds(evidence),
+        _what_decides(evidence),
+    ]
 
 
 def _odds(evidence: Evidence) -> str:

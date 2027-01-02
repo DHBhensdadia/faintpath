@@ -231,6 +231,17 @@ def test_the_drawing_shows_every_row():
     assert max(places) < height
 
 
+def test_long_notes_stay_inside_the_drawing():
+    found = evidence(
+        reasons=tuple(Reason(f"an ordinary reason, number {k}", 0, 0.1) for k in range(9))
+    )
+    drawn = drawing(found)
+    lines = re.findall(r"<text[^>]*>([^<]*)</text>", drawn)
+    assert all(len(line) <= 100 for line in [*lines, *text(found).splitlines()])
+    for k in range(9):
+        assert f"number {k}" in " ".join(lines)
+
+
 def test_the_drawing_of_nothing_but_a_name():
     drawn = drawing(evidence(known="136199 Eris"))
     assert "Known. This is 136199 Eris." in drawn

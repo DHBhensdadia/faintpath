@@ -586,8 +586,8 @@ The same images are loaded and searched again, and the candidates and the limits
 
 | What | Where | How long |
 |---|---|---|
-| Results, about 50 KB each | `~/.local/share/faintpath/results` | until you delete them with `faintpath results delete CODE` |
-| Pieces of images (about 60 MB for a field of 8′) and stars | `~/.cache/faintpath` | the longest unused ones are deleted when they need more than 1 GB, or when the disk has less than 3 GB left |
+| Results, about 50 KB each, and the evidence for their candidates | `~/.local/share/faintpath/results` | until you delete them with `faintpath results delete CODE` |
+| Pieces of images (about 60 MB for a field of 8′, and 10 MB from ZTF for a candidate) and stars | `~/.cache/faintpath` | the longest unused ones are deleted when they need more than 1 GB, or when the disk has less than 3 GB left |
 | Calibration (240 MB), the list of images (14 MB) and the paths of worlds | `~/.cache/faintpath` | they stay |
 
 If the variable `FAINTPATH_DATA` names a folder, everything is there. Because the pieces are kept, another visit or another setting at the same place loads nothing. If the Gaia archive of ESA does not answer, Gaia DR3 from NASA is used, and the command says so.
