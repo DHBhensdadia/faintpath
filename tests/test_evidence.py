@@ -3,15 +3,18 @@
 import json
 import math
 import re
+from base64 import b64decode
 from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import pytest
+from test_pictures import read_png
 
 from faintpath.engine import Candidate
 from faintpath.evidence import Answer, Evidence, Look, Reason, Row, Shown, divisions, reasons
 from faintpath.evidence_command import drawing, text
+from faintpath.evidence_drawing import UNSEEN
 
 PICTURE = np.random.default_rng(4).normal(size=(21, 21))
 CANDIDATE = Candidate(
@@ -246,6 +249,20 @@ def test_long_notes_stay_inside_the_drawing():
     assert all(len(line) <= 100 for line in [*lines, *text(found).splitlines()])
     for k in range(9):
         assert f"number {k}" in " ".join(lines)
+
+
+def test_a_small_picture_has_north_at_the_top_and_a_body_is_white():
+    light = np.zeros((21, 21))
+    light[-1, 0], light[0, 0] = 8, np.nan
+    row = Row("SPHEREx, March 2026", 6.0, 8.0, light, 60.0, 3.0)
+    drawn = drawing(evidence(Look("SPHEREx, in other visits", 30.0, 1.0, (row,))))
+
+    (data,) = re.findall(r"data:image/png;base64,([^']+)'", drawn)
+    shades = read_png(b64decode(data))
+
+    assert shades[0, 0] == 255
+    assert shades[-1, 0] == UNSEEN
+    assert np.all(shades[:, 1:] == round(255 * 2 / 10))
 
 
 def test_the_drawing_of_nothing_but_a_name():

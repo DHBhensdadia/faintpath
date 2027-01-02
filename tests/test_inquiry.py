@@ -24,6 +24,7 @@ from faintpath.archive import ArchiveError
 from faintpath.cli import main
 from faintpath.elsewhere import OtherVisit, Part
 from faintpath.engine import Candidate
+from faintpath.environment import software_versions
 from faintpath.evidence import Answer, Evidence
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
 from faintpath.inquiry import Inquiry, inquire
@@ -307,7 +308,11 @@ def test_a_field_that_cannot_be_studied_is_left_out(searched: Result, remains, m
 
 
 def test_the_command_tells_stores_and_draws(
-    world, searched: Result, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    world,
+    searched: Result,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ):
     world(nights=0.0)
     results.keep(hidden(searched), print)
@@ -327,8 +332,15 @@ def test_the_command_tells_stores_and_draws(
     again = capsys.readouterr()
     assert again.out.split("ANSWER")[1].split("/")[0] == told.out.split("ANSWER")[1].split("/")[0]
     assert "Ask for a new one with --again" in again.err
-    assert main(["evidence", code, "--again"]) == 0
+    other = {**software_versions(), "faintpath": "another version"}
+    with monkeypatch.context() as changed:
+        changed.setattr(evidence_command, "software_versions", lambda: other)
+        assert main(["evidence", code]) == 0
     assert "ANSWER: undecided" in capsys.readouterr().out
+
+    world(nights=0.0)
+    assert main(["evidence", code, "--again"]) == 0
+    assert "ANSWER: no body" in capsys.readouterr().out
 
     assert main(["results", "delete", code]) == 0
     assert not list(results.folder().glob("evidence-*"))

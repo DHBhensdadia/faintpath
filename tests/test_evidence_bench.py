@@ -18,7 +18,7 @@ from test_subtraction import SKY, WORLD, path
 from faintpath import results
 from faintpath.archive import ArchiveError
 from faintpath.bench import evidence_cases, evidence_command
-from faintpath.bench.evidence_cases import CHANCE, KNOWN, PLANTED, Body, Case, cases
+from faintpath.bench.evidence_cases import CHANCE, KNOWN, PLANTED, Body, Case, _own, cases
 from faintpath.bench.evidence_report import page, table
 from faintpath.bench.planets import draw
 from faintpath.chance import Chance
@@ -95,6 +95,11 @@ def test_a_planted_body_is_in_the_images_of_all_visits(stored, monkeypatch: pyte
     away = np.hypot(ra[0] - planted.ra, dec[0] - planted.dec) * 3600
     assert away.min() < 15
 
+    outcome = question["result"].outcome
+    assert _own(outcome, body) == question["number"] - 1
+    others = tuple(replace(one, dec=one.dec + 0.01) for one in outcome.signals)
+    assert _own(replace(outcome, signals=others), body) is None
+
 
 def searched_level(result: Result) -> float:
     """Return the signal from which on something is a candidate."""
@@ -159,7 +164,12 @@ def every() -> list[Case]:
     ztf = replace(look(1e4, 8), name="ZTF, another telescope")
     answers = {
         KNOWN: [evidence(ztf, look(1e4, 8)), evidence(ztf), evidence(look(1e-4))],
-        CHANCE: [evidence(look(1e-4)), evidence(), evidence(look(1e4, 8), look(1e4, 8))],
+        CHANCE: [
+            evidence(look(1e-4)),
+            evidence(look(1e-3)),
+            evidence(),
+            evidence(look(1e4, 8), look(1e4, 8)),
+        ],
         PLANTED: [evidence(look(1e-4, 1.0))],
     }
     return [
@@ -173,15 +183,15 @@ def test_all_mistakes_are_counted_and_named():
     text = page(every())
     assert "| Known bodies, without their names | everything | 3 | 1 | 1 | 1 | 33.3 % |" in text
     assert "| Known bodies, without their names | only ZTF | 2 | 0 | 2 | 0 | 0.0 % |" in text
-    assert "| Signals that chance explains | everything | 2 | 1 | 0 | 1 | 50.0 % |" in text
-    assert "1 of 7 cases have no other image at all" in text
+    assert "| Signals that chance explains | everything | 3 | 1 | 0 | 2 | 33.3 % |" in text
+    assert "1 of 8 cases have no other image at all" in text
     assert "Mistakes: 3" in text
     assert "- Eris (search-2, 7.5 σ): SPHEREx, March 2026 2.0 of 8.0 σ" in text
 
 
 def test_every_number_is_in_the_table():
     rows = list(csv.DictReader(io.StringIO(table(every()))))
-    assert len(rows) == 9
+    assert len(rows) == 10
     assert {row["truth"] for row in rows} == {KNOWN, CHANCE, PLANTED}
     assert rows[0]["images"] == "SPHEREx, March 2026"
     assert [row["images"] for row in rows if row["answer"] == "undecided"] == [
