@@ -345,7 +345,9 @@ def test_the_page_knows_that_a_body_is_very_bright(
     world, searched: Result, monkeypatch: pytest.MonkeyPatch
 ):
     world(nights=0.0)
-    assert ask(searched).dimmed == 1
+    found = ask(searched)
+    assert found.dimmed == 1
+    assert found.again == pytest.approx(found.candidate.signal, abs=0.01)
     monkeypatch.setattr(inquiry, "dimming", lambda *_: 2.0)
     assert ask(searched).dimmed == 2
 
