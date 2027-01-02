@@ -15,6 +15,7 @@ from artificial_sky import moving, offer
 from conftest import VISIT
 from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter
+from test_possible import GROUND, candidate
 from test_search import SEARCH
 from test_subtraction import SKY, path
 
@@ -28,9 +29,9 @@ from faintpath.engine import Candidate
 from faintpath.environment import software_versions
 from faintpath.evidence import Answer, Evidence
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
-from faintpath.inquiry import GoneError, Inquiry, inquire
+from faintpath.inquiry import GoneError, Inquiry, inquire, number_of
 from faintpath.motion import Viewpoints, dynamical_time, earth
-from faintpath.orbit_search import Ground
+from faintpath.orbit_search import Found, Ground
 from faintpath.outcome import Names
 from faintpath.results import Result
 from faintpath.search import order_of as search_order
@@ -241,6 +242,18 @@ def test_the_evidence_follows_the_orbit_that_has_the_signal(world, searched: Res
     assert one.possible.signal.max() == pytest.approx(first.signal, abs=0.1)
     found, usual = (x.path(x.single.views) for x in (one, Inquiry(searched, 1)))
     np.testing.assert_allclose(found, usual, atol=0.1)
+
+
+def test_the_right_signal_is_taken_among_several():
+    bodies = np.array([[40.0 * k, -40.0 * k, 1, 1, 1 / 90] for k in range(4)])
+    fitted = bodies + np.array([20.0, 0, 0, 0, 0])
+    signal = np.array([9.0, 8.0, 7.0, 6.0])
+    found = Found(signal, fitted, bodies, fitted[:, [4, 4]], signal, GROUND.visit, 1)
+    for k in range(4):
+        assert number_of(candidate(GROUND, fitted[k]), found) == k
+        assert number_of(candidate(GROUND, bodies[k]), found) == k
+    with pytest.raises(GoneError):
+        number_of(candidate(GROUND, bodies[0] - np.array([50.0, 0, 0, 0, 0])), found)
 
 
 def test_a_signal_that_is_gone_is_no_question(
