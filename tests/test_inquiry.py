@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from artificial_sky import moving, offer
 from conftest import VISIT
+from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter
 from test_search import SEARCH
 from test_subtraction import SKY, path
@@ -29,6 +30,7 @@ from faintpath.evidence import Answer, Evidence
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
 from faintpath.inquiry import Inquiry, inquire
 from faintpath.motion import Viewpoints, dynamical_time, earth
+from faintpath.orbit_search import Ground
 from faintpath.outcome import Names
 from faintpath.results import Result
 from faintpath.search import order_of as search_order
@@ -249,6 +251,12 @@ def test_a_wrong_stated_noise_changes_nothing(world, searched: Result, remains: 
     assert one.shown.signal == pytest.approx(one.possible.signal.max(), rel=0.1)
 
 
+def signal_along(ground: Ground, paths: NDArray[np.float64]) -> float:
+    """Return how many σ there are along a path."""
+    _, light, weight, _ = ground.along(paths)
+    return float(light.sum() / np.sqrt(weight.sum()))
+
+
 def test_a_very_bright_world_is_there_again(
     world, searched: Result, monkeypatch: pytest.MonkeyPatch
 ):
@@ -259,6 +267,13 @@ def test_a_very_bright_world_is_there_again(
     one = Inquiry(hidden(searched), 1, bright)
     assert one.dimmed > 20
     assert Inquiry(hidden(searched), 1).dimmed == 1
+    path_in_images = one.path(one.single.views)
+    for ground, along in (
+        (one.ground, one.ground.visit.paths(one.possible.bodies[[one.possible.best]])),
+        (one.single.ground(), path_in_images[None]),
+    ):
+        there, beside = (signal_along(ground, along + np.array([0, off])) for off in (0, 3))
+        assert beside < 0.98 * there
 
     for later in (60, 150):
         images = area("later", VISIT + later, 100 * USUAL, one.possible.light / 100, later)
