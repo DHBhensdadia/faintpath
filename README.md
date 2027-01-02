@@ -536,12 +536,12 @@ $ faintpath evidence dbe5f2565d7c 1 --all --picture sedna.svg
 Signal 1 of result dbe5f2565d7c, 2025-08-18 to 2025-09-15
 04:07:06.7 +08:50:13   8.0 σ   54 to 88 AU   35 µJy   chance: below 1 in 1,000 searches
 ZTF, another telescope, in the same nights                 found   a body shows   chance shows
-  ZTF: 14 images (green 8, red 6)                         13.5 σ         14.7 σ          2.1 σ
-  A body shows this 9,900 times more often than chance.
+  ZTF: 14 images (green 8, red 6)                         13.7 σ         14.9 σ          2.2 σ
+  A body shows this 7,600 times more often than chance.
 SPHEREx, in other visits                                   found   a body shows   chance shows
-  SPHEREx, 2026-08-15 to 2026-09-01                        5.5 σ          8.0 σ          4.1 σ
-  SPHEREx, 2026-01-25 to 2026-02-21                        8.0 σ          8.2 σ          4.1 σ
-  A body shows this over 10,000 times more often than chance.
+  SPHEREx, 2026-08-15 to 2026-09-01                        5.6 σ          8.0 σ          4.6 σ
+  SPHEREx, 2026-01-25 to 2026-02-21                        7.9 σ          8.2 σ          4.6 σ
+  A body shows this 2,300 times more often than chance.
 The images that have found it                              found  a steady body
   detector 1                                               4.8 σ          4.4 σ
   detector 2                                               5.1 σ          4.4 σ
