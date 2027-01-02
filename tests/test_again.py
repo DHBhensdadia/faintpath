@@ -100,6 +100,17 @@ def test_places_that_no_image_shows_say_nothing():
     assert look(GROUND, POSSIBLE, DISTANCES, [far], steady(9)) is None
 
 
+def test_images_with_hardly_any_good_place_say_nothing():
+    blind = later(0)
+    corner = np.zeros(blind.weight.shape[1:])
+    corner[:6, :6] = 1
+    blind = replace(blind, weight=blind.weight * corner, light=blind.light * corner)
+    found = look(GROUND, POSSIBLE, DISTANCES, [blind], steady(9))
+    assert found is not None
+    assert found.covered < 0.1
+    assert found.times == pytest.approx(1, abs=0.1)
+
+
 def test_images_of_a_part_of_the_strip_say_less(nothing: Again):
     small = later(0, side=61)
     found = look(GROUND, POSSIBLE, DISTANCES, [small], steady(9))

@@ -266,6 +266,8 @@ def test_new_images_of_ztf_may_come_later(world, searched: Result, monkeypatch: 
 def test_an_asteroid_that_passes_is_named(world, searched: Result):
     world(passing=[Seen("433 Eros", 40, 5, 15.0)], nights=0.0)
     assert "433 Eros" in [reason.about for reason in ask(searched).reasons]
+    world(passing=[Seen("433 Eros", 40, 5, 25.0)], nights=0.0)
+    assert "433 Eros" not in [reason.about for reason in ask(searched).reasons]
 
 
 def test_a_star_beside_the_path_is_named(world, searched: Result):

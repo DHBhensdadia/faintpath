@@ -344,7 +344,10 @@ def _along(ground: Ground, paths: Table) -> tuple[Table, Table]:
     light, weight = np.zeros((2, len(paths)))
     for k in range(0, len(paths), TOGETHER):
         own = slice(k, k + TOGETHER)
-        _, shown, sure, _ = ground.along(np.nan_to_num(paths[own], nan=1e6))
+        with np.errstate(
+            divide="ignore", invalid="ignore"
+        ):  # there is no signal where no image shows anything
+            _, shown, sure, _ = ground.along(np.nan_to_num(paths[own], nan=1e6))
         light[own], weight[own] = shown.sum(axis=1), sure.sum(axis=1)
     return light, weight
 

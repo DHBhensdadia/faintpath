@@ -11,7 +11,7 @@ passed. If that is the reason, little light is left in the other images.
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from enum import StrEnum
 from typing import Any, Self
 
@@ -20,6 +20,7 @@ from numpy.typing import NDArray
 
 from faintpath.chance import LEAST
 from faintpath.engine import Candidate
+from faintpath.motion import moments
 from faintpath.outcome import candidate_of, number_of, plain
 
 type Table = NDArray[np.float64]
@@ -33,10 +34,12 @@ AGAINST = 1 / 100
 """There is no body if the other images show this light so many times less often for a body."""
 ENOUGH = 99.0
 """A body is that many times more probable than chance before we call a candidate unexplained."""
-EXPLAINS = 0.3
-"""An ordinary reason has to explain at least this share of the light,"""
-CERTAIN = 2.0
-"""and the share has to be this many times its uncertainty."""
+EXPLAINS = 0.1
+"""An ordinary reason counts if it holds at least this share of the light,"""
+BRIGHTER = 3.0
+"""and if its images are brighter than all others by this many σ."""
+ALONE = 0.5
+"""One moment should not hold more than this share of all light. Usually there are 10 to 30 moments."""
 NOTHING = 0.05
 """A reason with a smaller share is only named."""
 
@@ -101,11 +104,15 @@ class Reason:
     error: float
     about: str = ""
     """What exactly, for the reader."""
+    brighter: float = 0.0
+    """How much brighter these images are than all others, in σ. Those of a steady body are not."""
+    alone: bool = False
+    """Whether a few minutes hold most of the light. Then nobody can know that something moved."""
 
     @property
     def counts(self) -> bool:
-        """Whether it explains a good part of the light."""
-        return self.share > EXPLAINS and self.share > CERTAIN * self.error
+        """Whether it is real, and explains a part of the light."""
+        return self.share > EXPLAINS and (self.brighter > BRIGHTER or self.alone)
 
     @property
     def nothing(self) -> bool:
@@ -234,19 +241,32 @@ class Shown:
         average = float(self.light.sum() / self.weight.sum())
         return float(self.light[own].sum() / np.sqrt(weight)), average * float(np.sqrt(weight))
 
-    def without(self, touched: NDArray[np.bool_]) -> tuple[float, float]:
-        """Return which share of the light is gone without some images, and its uncertainty.
+    def without(self, touched: NDArray[np.bool_]) -> tuple[float, float, float]:
+        """Return what some images change: three numbers.
 
-        A steady body loses nothing: the others show as much light as before.
+        The share of the light that is gone without them, its uncertainty, and how much brighter
+        they are than the others, in σ. A steady body loses nothing, because the others show as much
+        light as before.
         """
         found, expected = self.part(~touched)
         if expected <= 0:
-            return 0.0, math.inf
-        return float(np.clip(1 - found / expected, 0, 1)), 1 / expected
+            return 0.0, math.inf, 0.0
+        share = float(np.clip(1 - found / expected, 0, 1))
+        here, there = float(self.weight[touched].sum()), float(self.weight[~touched].sum())
+        if here <= 0:
+            return share, 1 / expected, 0.0
+        more = self.light[touched].sum() / here - self.light[~touched].sum() / there
+        return share, 1 / expected, float(more / np.sqrt(1 / here + 1 / there))
 
-    def strongest(self, count: int = 1) -> NDArray[np.intp]:
-        """Return the numbers of the images that give most of the signal."""
-        return np.argsort(-self.light)[:count]
+    def strongest(self, count: int = 1) -> list[NDArray[np.bool_]]:
+        """Return the images of each of the moments that give most of the signal.
+
+        The telescope takes several images of a place in some minutes. Something that passes, and
+        most mistakes of a detector, are in all of them.
+        """
+        number = moments(self.days)
+        light = np.bincount(number, self.light)
+        return [number == one for one in np.argsort(-light)[:count]]
 
 
 def divisions(shown: Shown) -> list[tuple[str, NDArray[np.bool_]]]:
@@ -259,13 +279,11 @@ def divisions(shown: Shown) -> list[tuple[str, NDArray[np.bool_]]]:
     passed = np.cumsum(shown.weight[order])
     first = np.zeros(len(order), bool)
     first[order[passed <= passed[-1] / 2]] = True
-    rest = np.ones(len(order), bool)
-    rest[shown.strongest()] = False
     return [
         *found,
         ("first half of the visit", first),
         ("second half of the visit", ~first),
-        ("without its strongest moment", rest),
+        ("without its strongest moment", ~shown.strongest()[0]),
     ]
 
 
@@ -282,14 +300,21 @@ def reasons(shown: Shown, touched: Sequence[tuple[str, str, NDArray[np.bool_]]])
     touched
         Further reasons: a name, what exactly, and the images that each of them touches.
     """
-    strongest = np.zeros(len(shown.light), bool)
-    strongest[shown.strongest()] = True
-    found = [Reason(name, *shown.without(own), about) for name, about, own in touched if own.any()]
-    found.append(Reason("one single moment", *shown.without(strongest)))
+
+    def reason(name: str, about: str, own: NDArray[np.bool_]) -> Reason:
+        share, error, brighter = shown.without(own)
+        return Reason(name, share, error, about, brighter)
+
+    found = [reason(name, about, own) for name, about, own in touched if own.any()]
+    (strongest,) = shown.strongest()
+    number = np.count_nonzero(strongest)
+    moment = reason("one single moment", f"{number} image{'s' if number > 1 else ''}", strongest)
+    alone = shown.light[strongest].sum() > ALONE * shown.light.sum()
+    found.append(replace(moment, alone=bool(alone)))
     several = np.unique(shown.detectors).tolist()
     if len(several) > 1:
         alone = [
-            Reason("one single detector", *shown.without(shown.detectors == one), f"detector {one}")
+            reason("one single detector", f"detector {one}", shown.detectors == one)
             for one in several
         ]
         found.append(max(alone, key=lambda reason: reason.share - reason.error))

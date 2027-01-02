@@ -49,6 +49,9 @@ WIDE, CLOSE = 30.0, 12.0
 """From the middle to the border of a picture, for SPHEREx and for ZTF, in arcseconds."""
 PASSING = 12.0
 """A known asteroid this close to the path can add light, in arcseconds."""
+LEAST_PASSING = 0.5
+"""if it has this share of the light of the candidate. Asteroids are up to twice as bright in the
+infrared as in visible light."""
 MOMENTS = 3
 """The strongest moments of a candidate, for which passing asteroids are looked up."""
 BESIDE = 10.0
@@ -188,12 +191,18 @@ class Inquiry:
     def passing(self) -> list[tuple[str, NDArray[np.bool_]]]:
         """Return known asteroids that are on the path in its strongest moments."""
         found: dict[str, NDArray[np.bool_]] = {}
-        for k in self.shown.strongest(MOMENTS).tolist():
-            mjd = float(self.times[k])
+        for moment in self.shown.strongest(MOMENTS):
+            mjd = float(self.times[moment].mean())
             for world in bodies_near(*self.place(mjd), mjd, PASSING):
+                if world.magnitude is not None and self._too_faint(world.magnitude):
+                    continue
                 own = found.setdefault(world.name, np.zeros(len(self.times), bool))
-                own |= np.abs(self.times - mjd) < 1 / 24
+                own |= moment
         return list(found.items())
+
+    def _too_faint(self, magnitude: float) -> bool:
+        """Whether an asteroid has much less light than the candidate."""
+        return 10 ** (-0.4 * (magnitude - AB_ZERO)) < LEAST_PASSING * self.light
 
     def same_nights(self) -> Look | str:
         """Look for the candidate in ZTF's images of the same nights. Or return why not."""

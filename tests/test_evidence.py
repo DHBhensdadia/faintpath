@@ -157,9 +157,10 @@ def test_light_in_the_images_of_a_star_is_found():
 
 def test_without_any_other_image_nothing_is_explained():
     body = shown(1.0, count=12)
-    share, error = body.without(np.ones(12, bool))
+    share, error, brighter = body.without(np.ones(12, bool))
     assert share == 0
     assert math.isinf(error)
+    assert brighter == 0
     assert body.part(np.zeros(12, bool)) == (0.0, 0.0)
 
 
@@ -169,7 +170,7 @@ def full() -> Evidence:
         look(1e-4),
         parts=(Row("detector 1", 4.2, 4.0, PICTURE, 60.0),),
         reasons=(
-            Reason("one single moment", 0.92, 0.15),
+            Reason("one single moment", 0.92, 0.15, "4 images", 8.0),
             Reason("the rest of a star beside the path", 0.2, math.inf, "magnitude 12.1 <&"),
         ),
         skipped=("ZTF has no image of these nights",),
@@ -192,7 +193,11 @@ def test_evidence_is_stored_completely():
     [
         (
             full(),
-            ("ANSWER: no body", "one single moment. It explains 92 %", "over 10,000 times more"),
+            (
+                "ANSWER: no body",
+                "one single moment (4 images). It explains 92 %",
+                "over 10,000 times more",
+            ),
         ),
         (evidence(look(1e-4)), ("ANSWER: no body", "adds up by chance")),
         (evidence(known="136199 Eris"), ("ANSWER: known. This is 136199 Eris.",)),
@@ -234,10 +239,52 @@ def test_the_drawing_shows_every_row():
     assert max(places) < height
 
 
-def test_a_reason_has_to_be_larger_than_its_error():
-    assert Reason("one single moment", 0.4, 0.15).counts
-    assert not Reason("one single moment", 0.4, 0.25).counts
-    assert not Reason("one single moment", 0.2, 0.01).counts
+def test_a_reason_has_to_be_real_and_large_enough():
+    assert Reason("one single moment", 0.2, 0.1, brighter=3.5).counts
+    assert not Reason("one single moment", 0.4, 0.1, brighter=2.5).counts
+    assert not Reason("one single moment", 0.05, 0.1, brighter=3.5).counts
+
+
+def four_images(extra: float, seed: int = 0) -> Shown:
+    """Return the light of a weak steady thing. Each moment has four images, one is brighter."""
+    body = shown(0.85, count=64, seed=seed)
+    light = body.light.copy()
+    light[20:24] = np.minimum(light[20:24] + extra, 4)
+    days = np.arange(64) // 4 / 10 + np.arange(64) % 4 / 1000
+    return replace(body, light=light, days=days)
+
+
+def test_all_images_of_a_moment_belong_together():
+    """No image counts more than 4 σ, so an artefact only holds a fifth of the light."""
+    first = reasons(four_images(50), [])[0]
+    assert (first.name, first.about) == ("one single moment", "4 images")
+    assert 0.1 < first.share < 0.35
+    assert first.brighter > 4
+    assert first.counts
+    found = evidence(look(1e-4), reasons=(first,))
+    assert "Most likely: one single moment (4 images) with " in text(found)
+    assert "and noise that adds up by chance with the rest." in " ".join(text(found).split())
+
+
+def test_one_moment_that_holds_most_of_the_light_is_named():
+    """Where few images show a place, nothing is brighter than the rest. Still it is one moment."""
+    days = np.array([0, 0.001, 0.002, 3.0, 7.0])
+    few = Shown(np.array([3.5, 3.4, 3.6, 1.2, 1.3]), np.ones(5), days, np.ones(5, int))
+    (first,) = reasons(few, [])
+    assert first.brighter < 3
+    assert first.alone
+    assert first.counts
+
+
+def test_a_steady_body_needs_no_ordinary_reason():
+    counted = [any(r.counts for r in reasons(four_images(0, seed), [])) for seed in range(60)]
+    assert np.mean(counted) < 0.1
+
+
+def test_reasons_that_explain_nothing_need_no_table():
+    found = evidence(reasons=(Reason("one single moment", 0.01, 0.1),))
+    assert "What ordinary reasons explain" not in text(found)
+    assert "no reason for the light: one single moment." in text(found)
 
 
 def test_long_notes_stay_inside_the_drawing():

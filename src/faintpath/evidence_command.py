@@ -28,6 +28,8 @@ NAME = 47
 """Letters of the first column."""
 LONGEST = 100
 """Letters of a line of text."""
+MOSTLY = 0.5
+"""A reason with this share of the light needs no other one."""
 ROUND = 2
 """Digits of a picture in a file."""
 
@@ -217,12 +219,9 @@ def text(evidence: Evidence) -> str:
             "  They were chosen because they show a signal, so they cannot prove a body.",
             "",
         ]
-    if evidence.reasons:
-        lines += [
-            "What ordinary reasons explain of its light",
-            *(_reason(reason) for reason in evidence.reasons if not reason.nothing),
-            "",
-        ]
+    some = [_reason(reason) for reason in evidence.reasons if not reason.nothing]
+    if some:
+        lines += ["What ordinary reasons explain of its light", *some, ""]
     notes = _notes(evidence)
     lines += [*notes, ""] if notes else []
     return "\n".join([*lines, *answer(evidence)])
@@ -291,15 +290,10 @@ def _sentences(evidence: Evidence) -> Sequence[str]:
         case Answer.KNOWN:
             return [f"ANSWER: known. This is {evidence.known}."]
         case Answer.NOTHING:
-            reason = evidence.reason
-            likely = (
-                f"Most likely: {reason.name}"
-                + (f" ({reason.about})" if reason.about else "")
-                + f". It explains {100 * reason.share:.0f} % of the light."
-                if reason
-                else "Most likely: noise that adds up by chance along one of many thousand orbits."
-            )
-            return ["ANSWER: no body. It is not there in images that had to show it.", likely]
+            return [
+                "ANSWER: no body. It is not there in images that had to show it.",
+                _most_likely(evidence.reason),
+            ]
         case Answer.THERE:
             return [
                 "ANSWER: unexplained. It is there again in images that were not used to find it.",
@@ -311,6 +305,17 @@ def _sentences(evidence: Evidence) -> Sequence[str]:
         _odds(evidence),
         _what_decides(evidence),
     ]
+
+
+def _most_likely(reason: Reason | None) -> str:
+    """Say what has made the light, if it was no body."""
+    if reason is None:
+        return "Most likely: noise that adds up by chance along one of many thousand orbits."
+    name = reason.name + (f" ({reason.about})" if reason.about else "")
+    share = f"{100 * reason.share:.0f} % of the light"
+    if reason.share > MOSTLY:
+        return f"Most likely: {name}. It explains {share}."
+    return f"Most likely: {name} with {share}, and noise that adds up by chance with the rest."
 
 
 def _odds(evidence: Evidence) -> str:
