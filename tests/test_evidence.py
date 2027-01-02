@@ -305,6 +305,12 @@ def test_long_notes_stay_inside_the_drawing():
         assert f"number {k}" in " ".join(lines)
 
 
+def test_a_very_bright_signal_has_a_note():
+    bright = " ".join(text(evidence(dimmed=60.2)).split())
+    assert "every σ of SPHEREx on this page is 60 times smaller than with noise alone" in bright
+    assert "noise alone" not in text(evidence())
+
+
 def test_a_small_picture_has_north_at_the_top_and_a_body_is_white():
     light = np.zeros((21, 21))
     light[-1, 0], light[0, 0] = 8, np.nan

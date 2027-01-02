@@ -143,6 +143,9 @@ class Evidence:
     """Why other images could not be asked."""
     complete: bool = True
     """Whether every archive has answered. If not, asking again later can help."""
+    dimmed: float = 1.0
+    """The images of SPHEREx were used as if they had this many times more noise, because it is very
+    bright."""
     parts: tuple[Row, ...] = ()
     """The images that have found it, divided in different ways."""
     reasons: tuple[Reason, ...] = ()

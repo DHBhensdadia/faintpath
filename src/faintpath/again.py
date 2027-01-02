@@ -49,6 +49,9 @@ SURE = 1e4
 FACTORS = 60
 BORDER = 1.5
 """Places this close to the border of the images are not used for it, in units of `Area.own`."""
+VERY_BRIGHT = 2 * MOST
+"""From this signal in a usual image, the limit for single images makes the signal around a body flat:
+it is the same up to 5 arcseconds away."""
 SAMPLES = 100
 """Orbits on which the noise of an area is measured."""
 
@@ -69,6 +72,8 @@ class Area:
     """Light this close to a body belongs to it, in arcseconds."""
     noise: float = 1.0
     """Width of the noise along orbits, in units of the stated noise. The search measures it, too."""
+    dimmed: float = 1.0
+    """All images are used as if they had this many times more noise, see `dimming`."""
 
     @property
     def most(self) -> Table:
@@ -80,9 +85,9 @@ class Area:
 
         Their signals are in units of the real noise.
         """
-        root = MOST * np.sqrt(self.weight)
-        light = np.clip(self.light, -root, root) / self.noise**2
-        weight = self.weight / self.noise**2
+        root = MOST * self.dimmed * np.sqrt(self.weight)
+        unit = (self.noise * self.dimmed) ** 2
+        light, weight = np.clip(self.light, -root, root) / unit, self.weight / unit
         if hidden:
             side = self.weight.shape[1]
             steps = self.step * (np.arange(side) - side // 2)
@@ -106,7 +111,7 @@ class Area:
             Of some orbits, in arcseconds: orbit, image, and north or west. Only the first ones
             are used.
         """
-        ground = replace(self, noise=1.0).ground()
+        ground = replace(self, noise=1.0, dimmed=1.0).ground()
         side = self.weight.shape[1]
         steps = paths[:SAMPLES] / self.step
         steps = steps - np.nanmedian(steps, axis=1, keepdims=True)
@@ -130,6 +135,31 @@ class Area:
 def _overlap(shift: int, side: int) -> tuple[slice, slice]:
     """Return the part of a map that is still inside after a shift, and where it was before."""
     return slice(max(-shift, 0), side - max(shift, 0)), slice(max(shift, 0), side + min(shift, 0))
+
+
+def dimming(area: Area, path: Table) -> float:
+    """Return how many times more noise the images of a very bright body need, usually 1.
+
+    No image counts more than 4 σ in a search. A body that is much brighter in each image shows the
+    same signal everywhere around it, so its path seems to be uncertain by many arcseconds. Without
+    this limit, its path would seem to be exact to a hundredth of an arcsecond, but the places in the
+    images and the shapes of stars are not known that well. With more noise, both is right.
+
+    Parameters
+    ----------
+    area
+        The images in which the body was found.
+    path
+        Its place in each of them, in arcseconds north and west.
+    """
+    free = 1e4
+    _, light, weight, _ = replace(area, dimmed=free).ground().along(path[None])
+    shown = weight[0] > 0
+    if not shown.any():
+        return 1.0
+    # Some images may be damaged, or show a body in a colour in which it is dark.
+    usual = free * float(np.percentile(light[0][shown] / np.sqrt(weight[0][shown]), 75))
+    return usual / MOST if usual > VERY_BRIGHT else 1.0
 
 
 @dataclass(frozen=True)
@@ -289,7 +319,7 @@ def added(area: Area, path: Table, reach: float, images: NDArray[np.bool_] | Non
     border = round(reach / area.step)
     side = area.weight.shape[1]
     light, weight = np.zeros((2, 2 * border + 1, 2 * border + 1))
-    root = MOST * np.sqrt(area.weight)
+    root = MOST * area.dimmed * np.sqrt(area.weight)
     places = np.rint(np.nan_to_num(path, nan=1e6) / area.step).astype(int) + side // 2
     for k, (row, column) in enumerate(places.tolist()):
         if images is not None and not images[k]:
@@ -301,7 +331,7 @@ def added(area: Area, path: Table, reach: float, images: NDArray[np.bool_] | Non
         to, there = np.ix_(*here), np.ix_(rows[here[0]], columns[here[1]])
         light[to] += np.clip(area.light[k][there], -root[k][there], root[k][there])
         weight[to] += area.weight[k][there]
-    root = np.sqrt(weight) * area.noise
+    root = np.sqrt(weight) * area.noise * area.dimmed
     return np.divide(light, root, out=np.full_like(light, np.nan), where=weight > 0)
 
 

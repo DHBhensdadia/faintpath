@@ -233,6 +233,11 @@ def _notes(evidence: Evidence) -> list[str]:
     """Return what was not asked, and the reasons that explain nothing, in short lines."""
     nothing = [reason.name for reason in evidence.reasons if reason.nothing]
     notes = [f"Looked at, but no reason for the light: {', '.join(nothing)}."] if nothing else []
+    if evidence.dimmed > 1:
+        notes.append(
+            "It is so bright that errors of star shapes and places count more than noise. So every σ "
+            f"of SPHEREx on this page is {evidence.dimmed:.0f} times smaller than with noise alone."
+        )
     notes = [*(f"Not asked: {reason}." for reason in evidence.skipped), *notes]
     return [line for note in notes for line in wrap(note, LONGEST)]
 

@@ -5,6 +5,7 @@ import io
 import json
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -99,6 +100,21 @@ def test_a_planted_body_is_in_the_images_of_all_visits(stored, monkeypatch: pyte
     assert _own(outcome, body) == question["number"] - 1
     others = tuple(replace(one, dec=one.dec + 0.01) for one in outcome.signals)
     assert _own(replace(outcome, signals=others), body) is None
+
+
+def test_planted_bodies_are_measured_in_real_noise(stored, monkeypatch: pytest.MonkeyPatch):
+    """In a crowd the stated noise is too high, and bodies would be planted too bright."""
+    offer(monkeypatch, SKY, SKY.images())
+    lights = []
+    for noise in (1.0, 1.25):
+        monkeypatch.setattr(
+            evidence_cases, "as_searched", lambda *_, noise=noise: SimpleNamespace(noise=noise)
+        )
+        *_, last = cases(stored[0], 2, LISTED, print)
+        assert last.planted
+        lights.append((last.planted["light"], last.planted["distance"]))
+    assert lights[0][1] == lights[1][1]  # the same body
+    assert lights[1][0] == pytest.approx(1.25 * lights[0][0])
 
 
 def searched_level(result: Result) -> float:

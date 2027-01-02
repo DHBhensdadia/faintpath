@@ -15,6 +15,7 @@ from faintpath.again import (
     Again,
     Area,
     _beside,
+    added,
     look,
     signal_of,
     steady,
@@ -123,6 +124,15 @@ def test_a_wrong_stated_noise_does_not_change_the_answer(there: Again):
     assert found.found == pytest.approx(there.found, rel=0.03)
     assert found.usual == pytest.approx(there.usual, rel=0.03)
     assert found.elsewhere.mean() == pytest.approx(there.elsewhere.mean(), rel=0.05)
+
+
+@pytest.mark.parametrize("real", [0.7, 1.0])
+def test_the_small_picture_has_the_signal_of_the_path_in_its_middle(real: float):
+    area = replace(later(0), noise=real)
+    path = np.tile([STEP * 4, -STEP * 7], (IMAGES, 1))
+    picture = added(area, path, 30.0)
+    _, light, weight, _ = area.ground().along(path[None])
+    assert picture[10, 10] == pytest.approx(light.sum() / np.sqrt(weight.sum()), abs=0.01)
 
 
 @pytest.mark.parametrize("real", [0.7, 1.0])

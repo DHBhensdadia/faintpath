@@ -6,13 +6,14 @@ then another telescope, then the other visits of SPHEREx, which take some minute
 
 import time
 from collections.abc import Callable, Collection
+from dataclasses import replace
 from functools import cached_property, partial
 
 import numpy as np
 from numpy.typing import NDArray
 
 from faintpath import ztf
-from faintpath.again import SAMPLES, Again, Area, added, look, signal_of, steady
+from faintpath.again import SAMPLES, Again, Area, added, dimming, look, signal_of, steady
 from faintpath.archive import ArchiveError
 from faintpath.disturbances import CAUSES, STRANGE, TOUCHED, disturbances
 from faintpath.elsewhere import Change, OtherVisit, Remains, maps, order, other_visits
@@ -31,7 +32,7 @@ from faintpath.image_index import ImageList
 from faintpath.light import AB_ZERO
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
 from faintpath.orbit_search import STEP_OF_ORBITS
-from faintpath.possible import SEED, Possible, followed
+from faintpath.possible import SEED, Possible, followed, numbers
 from faintpath.results import Result, now
 from faintpath.search import SAME, order_of
 from faintpath.square import SquareField
@@ -105,7 +106,10 @@ class Inquiry:
         self.order = order_of(result)
         self.remains = remains or maps(self.order)
         searched = as_searched(self.remains, self.field, self.distances)
-        self.noise, self.ground = searched.noise, searched.ground()
+        visit = searched.ground().visit
+        self.dimmed = dimming(searched, visit.paths(numbers(visit, self.candidate))[0])
+        """How many times more noise all images of SPHEREx get, because it is so bright."""
+        self.noise, self.ground = searched.noise, replace(searched, dimmed=self.dimmed).ground()
         self.possible = Possible.of(self.ground, self.candidate, self.distances)
         self.light = self.candidate.light or 0.0
         """In µJy."""
@@ -132,7 +136,14 @@ class Inquiry:
         remains = self.remains
         views = Viewpoints.of(remains.exposures)
         return Area(
-            "search", self.field, views, remains.light, remains.weight, STEP, noise=self.noise
+            "search",
+            self.field,
+            views,
+            remains.light,
+            remains.weight,
+            STEP,
+            noise=self.noise,
+            dimmed=self.dimmed,
         )
 
     @cached_property
@@ -269,6 +280,7 @@ class Inquiry:
     def look_again(self, areas: list[Area]) -> Look | None:
         """Look for the candidate in all fields of other visits together."""
         factors = steady(self.candidate.signal)
+        areas = [replace(area, dimmed=self.dimmed) for area in areas]
         again = look(self.ground, self.possible, self.distances, areas, factors)
         if again is None:
             return None
@@ -375,6 +387,7 @@ def inquire(
             looks=tuple(looks),
             skipped=tuple(skipped),
             complete=complete,
+            dimmed=inquiry.dimmed,
             parts=parts,
             reasons=why,
             fields=fields,
