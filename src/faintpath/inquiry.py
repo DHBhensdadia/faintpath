@@ -4,7 +4,7 @@ What costs least comes first: the list of known bodies, then the images that hav
 then another telescope, then the other visits of SPHEREx, which take some minutes each.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from functools import cached_property
 
 import numpy as np
@@ -14,7 +14,7 @@ from faintpath import ztf
 from faintpath.again import Again, Area, added, look, signal_of, steady
 from faintpath.archive import ArchiveError
 from faintpath.disturbances import CAUSES, STRANGE, TOUCHED, disturbances
-from faintpath.elsewhere import OtherVisit, Remains, maps, order, other_visits
+from faintpath.elsewhere import Change, OtherVisit, Remains, maps, order, other_visits
 from faintpath.environment import software_versions
 from faintpath.evidence import (
     Answer,
@@ -42,6 +42,8 @@ type Say = Callable[[str], None]
 
 FIELDS = 4
 """Fields of other visits that are loaded at most. Each one takes two to three minutes."""
+NAMES, NIGHTS = "names", "nights"
+"""The list of known bodies, and the images of ZTF. Tests can hide each of them."""
 WIDE, CLOSE = 30.0, 12.0
 """From the middle to the border of a picture, for SPHEREx and for ZTF, in arcseconds."""
 PASSING = 12.0
@@ -59,7 +61,13 @@ WAIT = 200.0
 class Inquiry:
     """One candidate of a stored search, with the images that have found it."""
 
-    def __init__(self, result: Result, number: int, remains: Remains | None = None) -> None:
+    def __init__(
+        self,
+        result: Result,
+        number: int,
+        remains: Remains | None = None,
+        change: Change | None = None,
+    ) -> None:
         """Load the images that have found a candidate.
 
         Parameters
@@ -70,8 +78,10 @@ class Inquiry:
             Of the candidate, counted from 1.
         remains
             What is left of its images, if this is already known.
+        change
+            Changes the images of other visits, for tests.
         """
-        self.result, self.number = result, number
+        self.result, self.number, self.change = result, number, change
         outcome = result.outcome
         self.candidate = outcome.signals[number - 1]
         self.field, self.distances = outcome.field, outcome.distances
@@ -225,7 +235,7 @@ class Inquiry:
         middle = float(civil_time(self.possible.visit.mjd))
         try:
             wanted = order(part, visit, middle, listed, detectors)
-            return maps(wanted).area(visit.when, part.field)[0] if wanted else None
+            return maps(wanted, self.change).area(visit.when, part.field)[0] if wanted else None
         except NoStudyError:
             return None
 
@@ -268,8 +278,9 @@ def inquire(
     *,
     fields: int = FIELDS,
     every: bool = False,
-    names: bool = True,
+    hidden: Collection[str] = (),
     remains: Remains | None = None,
+    change: Change | None = None,
 ) -> Evidence:
     """Collect the evidence for a candidate.
 
@@ -287,15 +298,15 @@ def inquire(
         How many fields of other visits are loaded at most.
     every
         Whether to look everywhere, also if the answer is already clear.
-    names
-        Whether to ask for known bodies. Tests hide them.
-    remains
-        What is left of the images of the search, if this is already known.
+    hidden
+        What is not asked, for tests: `NAMES` or `NIGHTS`.
+    remains, change
+        As for `Inquiry`.
     """
-    inquiry = Inquiry(result, number, remains)
+    inquiry = Inquiry(result, number, remains, change)
     outcome, signal = result.outcome, inquiry.candidate.signal
     skipped, known, passing = [], "", []
-    if names:
+    if NAMES not in hidden:
         try:
             known = inquiry.known()
             passing = [] if known else inquiry.passing()
@@ -328,11 +339,14 @@ def inquire(
     looks: list[Look] = []
     if clear(looks):
         return so_far(looks)
-    say("Looking at images of ZTF from the same nights")
-    try:
-        nights = inquiry.same_nights()
-    except ArchiveError as problem:
-        nights = f"ZTF could not be asked: {problem}"
+    if NIGHTS in hidden:
+        nights: Look | str = "ZTF"
+    else:
+        say("Looking at images of ZTF from the same nights")
+        try:
+            nights = inquiry.same_nights()
+        except ArchiveError as problem:
+            nights = f"ZTF could not be asked: {problem}"
     if isinstance(nights, Look):
         looks.append(nights)
     else:

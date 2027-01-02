@@ -109,7 +109,7 @@ def world(
     """Return a function that decides what the other images show."""
     monkeypatch.setenv("FAINTPATH_DATA", str(tmp_path))
     known(monkeypatch)
-    monkeypatch.setattr(inquiry, "maps", lambda _: remains)
+    monkeypatch.setattr(inquiry, "maps", lambda *_: remains)
     unit = Inquiry(searched, 1).possible.light
 
     def decide(
@@ -249,8 +249,9 @@ def test_services_that_do_not_answer_are_named(world, searched: Result):
         "ZTF could not be asked: no answer",
         "SPHEREx has not seen this place in another visit yet",
     )
-    found = inquire(hidden(searched), 1, None, print, names=False)
-    assert found.skipped[-1].startswith("the other visits of SPHEREx are not known")
+    found = inquire(hidden(searched), 1, None, print, hidden={inquiry.NAMES, inquiry.NIGHTS})
+    assert found.skipped[0] == "ZTF"
+    assert found.skipped[1].startswith("the other visits of SPHEREx are not known")
 
 
 def test_new_images_of_ztf_may_come_later(world, searched: Result, monkeypatch: pytest.MonkeyPatch):
@@ -297,7 +298,7 @@ def test_a_field_that_cannot_be_studied_is_left_out(searched: Result, remains, m
     monkeypatch.setattr(inquiry, "order", lambda *_: None)
     assert one.load(visit, 0, LISTED) is None
     monkeypatch.setattr(inquiry, "order", lambda *_: "an order")
-    monkeypatch.setattr(inquiry, "maps", lambda _: remains)
+    monkeypatch.setattr(inquiry, "maps", lambda *_: remains)
     loaded = one.load(visit, 0, LISTED)
     assert loaded
     assert loaded.name == "later"

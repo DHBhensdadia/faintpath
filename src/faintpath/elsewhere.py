@@ -5,7 +5,7 @@ is longest for near bodies. It is covered with square fields, those with the mos
 first. Each of them is studied like a field of the search: everything that does not move is removed.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -24,6 +24,7 @@ from faintpath.study import Order, StarLists, Used, spread, studies
 from faintpath.visits import days, visits
 
 type Table = NDArray[np.float64]
+type Change = Callable[[list[Exposure]], list[Exposure]]
 
 FEWEST = 8
 """Images that a visit needs."""
@@ -190,11 +191,14 @@ def order(
     )
 
 
-def maps(order: Order) -> Remains:
-    """Load the images of an order, and remove everything that does not move."""
+def maps(order: Order, change: Change | None = None) -> Remains:
+    """Load the images of an order, and remove everything that does not move.
+
+    `change` returns other images with the same names. Tests put a body into them.
+    """
     exposures, light, weight = [], [], []
     for study in studies(order):
-        own = study.sky.for_search(study.searched)
+        own = study.sky.for_search(change(study.searched) if change else study.searched)
         light.append(own[0].astype(np.float32))
         weight.append(own[1].astype(np.float32))
         exposures += study.searched

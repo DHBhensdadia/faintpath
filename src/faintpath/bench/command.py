@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from faintpath.bench import world_command
+from faintpath.bench import evidence_command, world_command
 from faintpath.bench.fields import FieldPlan, fetch_field, field_names
 from faintpath.bench.run import FULL, QUICK, examine
 from faintpath.bench.scores import comparison_table, load, save, score_table
@@ -53,6 +53,7 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
     compare.add_argument("new", type=Path)
 
     world_command.add_to(actions)
+    evidence_command.add_to(actions)
 
 
 def execute(options: argparse.Namespace, engines: Mapping[str, Callable[[], Engine]]) -> int:
@@ -71,6 +72,8 @@ def execute(options: argparse.Namespace, engines: Mapping[str, Callable[[], Engi
             print(comparison_table(load(options.old), load(options.new)))
         case "worlds":
             return world_command.execute(options)
+        case "evidence":
+            return evidence_command.execute(options)
     return 0
 
 
