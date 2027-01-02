@@ -143,6 +143,8 @@ class Evidence:
     """Why other images could not be asked."""
     complete: bool = True
     """Whether every archive has answered. If not, asking again later can help."""
+    again: float = 0.0
+    """Its signal if the same images are searched again with this software, in σ."""
     dimmed: float = 1.0
     """The images of SPHEREx were used as if they had this many times more noise, because it is very
     bright."""

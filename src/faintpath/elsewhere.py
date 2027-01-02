@@ -16,7 +16,7 @@ from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
-from faintpath.orbit_search import EDGE, Maps, together
+from faintpath.orbit_search import EDGE, Maps, by_moment, middle_of
 from faintpath.possible import SEED, Possible
 from faintpath.square import SquareField
 from faintpath.stack import STEP
@@ -80,11 +80,13 @@ class Remains:
         return np.array([exposure.detector for exposure in self.exposures])
 
     def area(self, name: str, field: SquareField) -> tuple[Area, NDArray[np.intp]]:
-        """Return the maps for a search, and the detector of each. Images of one moment are added."""
-        light, weight, views, detectors = together(
-            self.light, self.weight, Viewpoints.of(self.exposures), self.detectors
-        )
-        return Area(name, field, views, light, weight, STEP), detectors
+        """Return the maps for a search, and the detector of each moment."""
+        views = Viewpoints.of(self.exposures)
+        order, first = by_moment(views, self.detectors)
+        light, weight = self.light[order], self.weight[order]
+        moments = middle_of(views, order, first)
+        area = Area(name, field, moments, light, weight, STEP, first=first)
+        return area, self.detectors[order][first]
 
 
 def other_visits(

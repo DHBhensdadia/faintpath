@@ -311,6 +311,13 @@ def test_a_very_bright_signal_has_a_note():
     assert "noise alone" not in text(evidence())
 
 
+def test_another_signal_than_in_the_search_has_a_note():
+    signal = CANDIDATE.signal
+    other = " ".join(text(evidence(again=signal - 1.3)).split())
+    assert f"searched again with this version, show {signal - 1.3:.1f} σ." in other
+    assert "searched again" not in text(evidence(again=signal + 0.3))
+
+
 def test_a_small_picture_has_north_at_the_top_and_a_body_is_white():
     light = np.zeros((21, 21))
     light[-1, 0], light[0, 0] = 8, np.nan

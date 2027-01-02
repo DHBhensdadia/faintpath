@@ -144,6 +144,7 @@ def test_a_body_with_strong_colours_gets_a_better_orbit(monkeypatch: pytest.Monk
         np.testing.assert_array_equal(new.signal, old.signal)
         weak = old.signal <= 5.5
         np.testing.assert_array_equal(new.bodies[weak], old.bodies[weak])
+        np.testing.assert_array_equal(new.first, old.bodies)  # these have the signals
     off = [
         [away(found, bodies[k])[0] for k, found in enumerate(each)] for each in (once_more, before)
     ]

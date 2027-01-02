@@ -28,7 +28,7 @@ from faintpath.engine import Candidate
 from faintpath.evidence import Evidence
 from faintpath.exposure import Exposure
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
-from faintpath.inquiry import NAMES, NIGHTS
+from faintpath.inquiry import NAMES, NIGHTS, GoneError
 from faintpath.light import TO_MICROJANSKY
 from faintpath.motion import Orbits, Viewpoints, dynamical_time
 from faintpath.outcome import Names
@@ -102,13 +102,28 @@ def test_a_planted_body_is_in_the_images_of_all_visits(stored, monkeypatch: pyte
     assert _own(replace(outcome, signals=others), body) is None
 
 
+def test_a_signal_that_is_gone_is_no_case(
+    stored, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    before = evidence_cases.inquire
+
+    def answer(result: Result, number: int, listed: ImageList, *_: object, **__: Any) -> Evidence:
+        if number == 1:
+            raise GoneError
+        return before(result, number, listed, print)
+
+    monkeypatch.setattr(evidence_cases, "inquire", answer)
+    assert [case.kind for case in cases(stored[0], 1, LISTED, print)] == [CHANCE]
+    assert "does not find signal 1 any more" in capsys.readouterr().out
+
+
 def test_planted_bodies_are_measured_in_real_noise(stored, monkeypatch: pytest.MonkeyPatch):
     """In a crowd the stated noise is too high, and bodies would be planted too bright."""
     offer(monkeypatch, SKY, SKY.images())
     lights = []
     for noise in (1.0, 1.25):
         monkeypatch.setattr(
-            evidence_cases, "as_searched", lambda *_, noise=noise: SimpleNamespace(noise=noise)
+            evidence_cases, "searched_again", lambda *_, noise=noise: SimpleNamespace(noise=noise)
         )
         *_, last = cases(stored[0], 2, LISTED, print)
         assert last.planted

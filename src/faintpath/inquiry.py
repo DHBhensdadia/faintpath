@@ -4,6 +4,7 @@ What costs least comes first: the list of known bodies, then the images that hav
 then another telescope, then the other visits of SPHEREx, which take some minutes each.
 """
 
+import os
 import time
 from collections.abc import Callable, Collection
 from dataclasses import replace
@@ -13,10 +14,11 @@ import numpy as np
 from numpy.typing import NDArray
 
 from faintpath import ztf
-from faintpath.again import SAMPLES, Again, Area, added, dimming, look, signal_of, steady
+from faintpath.again import Again, Area, added, dimming, look, signal_of, steady
 from faintpath.archive import ArchiveError
 from faintpath.disturbances import CAUSES, STRANGE, TOUCHED, disturbances
 from faintpath.elsewhere import Change, OtherVisit, Remains, maps, order, other_visits
+from faintpath.engine import Candidate
 from faintpath.environment import software_versions
 from faintpath.evidence import (
     Answer,
@@ -31,10 +33,10 @@ from faintpath.evidence import (
 from faintpath.image_index import ImageList
 from faintpath.light import AB_ZERO
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
-from faintpath.orbit_search import STEP_OF_ORBITS
-from faintpath.possible import SEED, Possible, followed, numbers
+from faintpath.orbit_search import Found, OrbitSearch
+from faintpath.possible import Possible, followed, numbers
 from faintpath.results import Result, now
-from faintpath.search import SAME, order_of
+from faintpath.search import PROCESSES, SAME, order_of
 from faintpath.square import SquareField
 from faintpath.stack import STEP
 from faintpath.study import NoStudyError
@@ -67,13 +69,34 @@ WAIT = 200.0
 """After so many days, images of ZTF are public for sure."""
 
 
-def as_searched(remains: Remains, field: SquareField, distances: tuple[float, float]) -> Area:
-    """Return the images of a search with the noise along its orbits, as the search measures it."""
-    area, _ = remains.area("search", field)
-    visit = area.ground().visit
-    orbits = visit.orbits(STEP_OF_ORBITS, *distances)
-    some = np.random.default_rng(SEED).permutation(len(orbits))[:SAMPLES]
-    return area.measured(visit.paths(orbits[some]))
+class GoneError(ValueError):
+    """The images do not show the candidate any more, if they are searched again."""
+
+
+def searched_again(remains: Remains, field: SquareField, distances: tuple[float, float]) -> Found:
+    """Search the images once more. Everything is prepared, so it takes only some seconds.
+
+    A stored search knows the orbit of a candidate only after it was fitted once more. The orbit that
+    has the signal can be another one, and the noise along all orbits is not stored.
+    """
+    processes = min(PROCESSES, os.process_cpu_count() or 1)
+    views = Viewpoints.of(remains.exposures)
+    search = OrbitSearch(field, STEP, *distances, processes)
+    return search(remains.light, remains.weight, views, remains.detectors)
+
+
+def number_of(candidate: Candidate, found: Found) -> int:
+    """Return which signal of a search is a candidate of an earlier one."""
+    visit = found.visit
+    path = visit.paths(numbers(visit, candidate))
+    away = [
+        np.linalg.norm(visit.paths(bodies) - path, axis=-1).mean(axis=1)
+        for bodies in (found.first, found.bodies)
+    ]
+    nearest = np.min(away, axis=0)
+    if nearest.min(initial=np.inf) > SAME:
+        raise GoneError
+    return int(np.argmin(nearest))
 
 
 class Inquiry:
@@ -105,12 +128,15 @@ class Inquiry:
         self.field, self.distances = outcome.field, outcome.distances
         self.order = order_of(result)
         self.remains = remains or maps(self.order)
-        searched = as_searched(self.remains, self.field, self.distances)
-        visit = searched.ground().visit
-        self.dimmed = dimming(searched, visit.paths(numbers(visit, self.candidate))[0])
+        found = searched_again(self.remains, self.field, self.distances)
+        own = number_of(self.candidate, found)
+        self.signal, self.noise = float(found.signal[own]), found.noise
+        """Of the candidate if its images are searched again in σ, and the noise along all orbits."""
+        area = replace(self.remains.area("search", self.field)[0], noise=self.noise)
+        self.dimmed = dimming(area, found.visit.paths(found.first[[own]])[0])
         """How many times more noise all images of SPHEREx get, because it is so bright."""
-        self.noise, self.ground = searched.noise, replace(searched, dimmed=self.dimmed).ground()
-        self.possible = Possible.of(self.ground, self.candidate, self.distances)
+        self.ground = replace(area, dimmed=self.dimmed).ground()
+        self.possible = Possible.of(self.ground, found.first[own], self.distances)
         self.light = self.candidate.light or 0.0
         """In µJy."""
 
@@ -279,7 +305,7 @@ class Inquiry:
 
     def look_again(self, areas: list[Area]) -> Look | None:
         """Look for the candidate in all fields of other visits together."""
-        factors = steady(self.candidate.signal)
+        factors = steady(self.signal)
         areas = [replace(area, dimmed=self.dimmed) for area in areas]
         again = look(self.ground, self.possible, self.distances, areas, factors)
         if again is None:
@@ -387,6 +413,7 @@ def inquire(
             looks=tuple(looks),
             skipped=tuple(skipped),
             complete=complete,
+            again=inquiry.signal,
             dimmed=inquiry.dimmed,
             parts=parts,
             reasons=why,

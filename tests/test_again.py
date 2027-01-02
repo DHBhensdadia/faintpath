@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from test_orbit_search import BODY, IMAGES, WIDTH, add, noise
-from test_possible import GROUND, LATER, POSSIBLE, candidate, prepared
+from test_possible import GROUND, LATER, POSSIBLE, prepared
 
 from faintpath.again import (
     BESIDE,
@@ -16,10 +16,12 @@ from faintpath.again import (
     Area,
     _beside,
     added,
+    dimming,
     look,
     signal_of,
     steady,
 )
+from faintpath.orbit_search import MOST
 from faintpath.possible import Possible, Table, followed, measured
 from faintpath.square import SquareField
 
@@ -96,7 +98,7 @@ def test_a_body_is_found_again_if_noise_has_moved_its_orbit(
     signal, truth = (float(ground.measure(body)[0][0]) for body in (top, BODY[None]))
     assert signal**2 - truth**2 > 9
 
-    possible = Possible.of(ground, candidate(ground, top[0], signal), DISTANCES)
+    possible = Possible.of(ground, top[0], DISTANCES)
     area = later(strength, seed=trial + 50)
     found = look(ground, possible, DISTANCES, [area], steady(signal))
 
@@ -212,6 +214,41 @@ def test_one_orbit_has_to_fit_all_areas(there: Again):
     assert len(both.paths) == 2
     assert both.found == pytest.approx(there.found / np.sqrt(2), abs=1.2)
     assert both.times < there.times
+
+
+def test_each_image_of_a_moment_has_its_own_limit():
+    """As in a search: no image counts more than 4 σ, and then those of one moment are added."""
+    single = later(3.0)
+    light, weight = np.repeat(single.light, 2, axis=0), np.repeat(single.weight, 2, axis=0)
+    light[1::2] *= 40
+    both = replace(single, light=light, weight=weight, first=2 * np.arange(IMAGES))
+    root = MOST * np.sqrt(weight)
+    limited = np.clip(light, -root, root)
+
+    ground = both.ground()
+    for found, apart in ((ground.light, limited), (ground.weight, weight)):
+        np.testing.assert_allclose(found, apart[::2] + apart[1::2], rtol=1e-6)
+    assert both.counts.tolist() == [2] * IMAGES
+
+    path = followed(GROUND.visit, BODY[None], LEAVING, FIELD, LATER)[0]
+    _, added_up, seen, _ = ground.along(path[None])
+    signal = added_up.sum() / np.sqrt(seen.sum())
+    assert added(both, path, 30.0)[10, 10] == pytest.approx(signal, rel=0.05)
+    some = np.arange(IMAGES) < IMAGES // 2
+    half = added_up[0][some].sum() / np.sqrt(seen[0][some].sum())
+    assert added(both, path, 30.0, some)[10, 10] == pytest.approx(half, rel=0.05)
+
+
+@pytest.mark.parametrize(("strength", "times"), [(6, 1), (12, 3)])
+def test_a_body_is_very_bright_if_it_is_in_single_images(strength: float, times: float):
+    single = later(strength)
+    light, weight = np.repeat(single.light, 4, axis=0), np.repeat(single.weight, 4, axis=0)
+    four = replace(single, light=light, weight=weight, first=4 * np.arange(IMAGES))
+    path = followed(GROUND.visit, BODY[None], LEAVING, FIELD, LATER)[0]
+    assert dimming(four, path) == pytest.approx(times, rel=0.1)
+    assert dimming(single, path) == pytest.approx(times, rel=0.1)
+    expected = signal_of(1e6, np.full((1, IMAGES), 1.0), four.most)
+    assert expected == pytest.approx(MOST * np.sqrt(4 * IMAGES))
 
 
 def test_a_very_bright_body_is_expected_with_the_same_limit_for_each_image():

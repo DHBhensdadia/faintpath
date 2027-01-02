@@ -17,7 +17,7 @@ from numpy.typing import NDArray
 from scipy.stats import norm
 
 from faintpath.motion import Viewpoints
-from faintpath.orbit_search import ENOUGH, FEWEST, MOST, OWN, Ground, Maps
+from faintpath.orbit_search import ENOUGH, FEWEST, MOST, OWN, Ground, Maps, limit
 from faintpath.possible import SEED, TOGETHER, Possible, bound, followed, measured
 from faintpath.square import SquareField
 from faintpath.tracks import Visit
@@ -64,6 +64,7 @@ class Area:
     name: str
     field: SquareField
     views: Viewpoints
+    """Images of one moment count as one."""
     light: Maps
     """Light of a point times its weight, in the unit of the candidate: image, north, west."""
     weight: Maps
@@ -75,20 +76,37 @@ class Area:
     """Width of the noise along orbits, in units of the stated noise. The search measures it, too."""
     dimmed: float = 1.0
     """All images are used as if they had this many times more noise, see `dimming`."""
+    first: NDArray[np.intp] | None = None
+    """The number of the first image of each moment. Without it, each image has its own moment."""
+
+    @property
+    def counts(self) -> NDArray[np.intp]:
+        """How many images each moment has."""
+        every = len(self.light)
+        return np.diff(np.arange(every) if self.first is None else self.first, append=every)
 
     @property
     def most(self) -> Table:
-        """Most signal of each image in σ. The limit of the search is in units of the stated noise."""
-        return np.full(len(self.light), MOST / self.noise)
+        """Most signal of each moment in σ.
+
+        The limit of the search is for single images, and in units of the stated noise.
+        """
+        return MOST * np.sqrt(self.counts) / self.noise
+
+    def limited(self) -> Maps:
+        """Return the light, without what is too much in single images, as in the search."""
+        return limit(self.light, self.weight, MOST * self.dimmed)
 
     def ground(self, *hidden: Table) -> Ground:
         """Return the maps for a search. The light along the `hidden` paths is taken away.
 
         Their signals are in units of the real noise.
         """
-        root = MOST * self.dimmed * np.sqrt(self.weight)
         unit = (self.noise * self.dimmed) ** 2
-        light, weight = np.clip(self.light, -root, root) / unit, self.weight / unit
+        light, weight = self.limited() / unit, self.weight / unit
+        if self.first is not None:
+            light, weight = (np.add.reduceat(one, self.first) for one in (light, weight))
+        visit = Visit(self.field, self.views, weight.sum(axis=(1, 2)))
         if hidden:
             side = self.weight.shape[1]
             steps = self.step * (np.arange(side) - side // 2)
@@ -96,7 +114,6 @@ class Area:
                 north, west = np.moveaxis(path, -1, 0)[..., None] - steps
                 weight[north[:, :, None] ** 2 + west[:, None] ** 2 < self.own**2] = 0
             light = np.where(weight > 0, light, 0)
-        visit = Visit(self.field, self.views, self.weight.sum(axis=(1, 2)))
         return Ground(light, weight, visit, self.step)
 
     def measured(self, paths: Table) -> Self:
@@ -159,7 +176,8 @@ def dimming(area: Area, path: Table) -> float:
     if not shown.any():
         return 1.0
     # Some images may be damaged, or show a body in a colour in which it is dark.
-    usual = free * float(np.percentile(light[0][shown] / np.sqrt(weight[0][shown]), 75))
+    each = light[0][shown] / np.sqrt((weight[0] * area.counts)[shown])
+    usual = free * float(np.percentile(each, 75))
     return usual / MOST if usual > VERY_BRIGHT else 1.0
 
 
@@ -311,26 +329,26 @@ def added(area: Area, path: Table, reach: float, images: NDArray[np.bool_] | Non
     area
         The images.
     path
-        North and west of the body in each of them, in arcseconds.
+        North and west of the body at each moment, in arcseconds.
     reach
         From the body to the border of the picture, in arcseconds.
     images
-        Those that are used. Without it, all of them.
+        The moments that are used. Without it, all of them.
     """
     border = round(reach / area.step)
     side = area.weight.shape[1]
     light, weight = np.zeros((2, 2 * border + 1, 2 * border + 1))
-    root = MOST * area.dimmed * np.sqrt(area.weight)
+    own, moment = area.limited(), np.repeat(np.arange(len(path)), area.counts)
     places = np.rint(np.nan_to_num(path, nan=1e6) / area.step).astype(int) + side // 2
-    for k, (row, column) in enumerate(places.tolist()):
-        if images is not None and not images[k]:
+    for k, (row, column) in enumerate(places[moment].tolist()):
+        if images is not None and not images[moment[k]]:
             continue
         rows, columns = (np.arange(-border, border + 1) + middle for middle in (row, column))
         here = (rows >= 0) & (rows < side), (columns >= 0) & (columns < side)
         if not (here[0].any() and here[1].any()):
             continue
         to, there = np.ix_(*here), np.ix_(rows[here[0]], columns[here[1]])
-        light[to] += np.clip(area.light[k][there], -root[k][there], root[k][there])
+        light[to] += own[k][there]
         weight[to] += area.weight[k][there]
     root = np.sqrt(weight) * area.noise * area.dimmed
     return np.divide(light, root, out=np.full_like(light, np.nan), where=weight > 0)
