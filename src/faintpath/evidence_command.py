@@ -42,7 +42,7 @@ def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> N
         description="Look for a candidate of a stored search in images that were not used to find "
         "it: in those of another telescope (ZTF) from the same nights, and in the other visits of "
         "SPHEREx, along every orbit that fits. Say how much of its light ordinary reasons explain, "
-        "and what follows from all of it. This takes one to fifteen minutes.",
+        "and what follows from all of it. This takes one to twenty minutes, in a crowd longer.",
     )
     command.add_argument("result", help="code of the search, or a file")
     command.add_argument(
