@@ -139,7 +139,9 @@ def _enough(evidence: Evidence, options: argparse.Namespace) -> bool:
     """Return whether a stored answer is the one that is asked for."""
     if evidence.software != software_versions():
         return False
-    if options.all and not evidence.every:
+    if options.all and not (evidence.every and evidence.complete):
+        return False
+    if evidence.answer is Answer.UNDECIDED and not evidence.complete:
         return False
     return evidence.fields >= options.fields or evidence.answer is not Answer.UNDECIDED
 
@@ -334,6 +336,8 @@ def _odds(evidence: Evidence) -> str:
 
 
 def _what_decides(evidence: Evidence) -> str:
+    if not evidence.complete:
+        return "Not every archive has answered. Ask again later, what is missing can decide it."
     if any("fields" in reason for reason in evidence.skipped):
         return (
             f"More fields can decide it: --fields {min(4 * max(evidence.fields, 1), MOST_FIELDS)}"

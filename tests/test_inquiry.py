@@ -111,12 +111,13 @@ def world(
     monkeypatch.setenv("FAINTPATH_DATA", str(tmp_path))
     known(monkeypatch)
     monkeypatch.setattr(inquiry, "maps", lambda *_: remains)
+    monkeypatch.setattr(inquiry, "PAUSES", ())
     unit = Inquiry(searched, 1).possible.light
 
     def decide(
         *,
         nights: float | str | Exception | None = None,
-        months: tuple[float | None, ...] = (),
+        months: tuple[float | Exception | None, ...] = (),
         passing: list[Seen] | Exception | None = None,
     ) -> None:
         """Say how bright the world is in ZTF and in each other visit, in σ for each image.
@@ -145,6 +146,8 @@ def world(
 
         def load(_: Inquiry, visit: OtherVisit, number: int, __: ImageList) -> Area | None:
             light = months[int(visit.when[-1]) - 1]
+            if isinstance(light, Exception):
+                raise light
             if light is None or number:
                 return None
             return area(visit.when, VISIT + visit.after, light, unit, int(visit.after))
@@ -250,9 +253,87 @@ def test_services_that_do_not_answer_are_named(world, searched: Result):
         "ZTF could not be asked: no answer",
         "SPHEREx has not seen this place in another visit yet",
     )
+    assert not found.complete
     found = inquire(hidden(searched), 1, None, print, hidden={inquiry.NAMES, inquiry.NIGHTS})
     assert found.skipped[0] == "ZTF"
     assert found.skipped[1].startswith("the other visits of SPHEREx are not known")
+    assert not found.complete
+    world()
+    assert ask(searched).complete
+
+
+def test_a_visit_without_a_connection_does_not_end_the_work(world, searched: Result):
+    world(months=(ArchiveError("no connection"), 0.0))
+    found = ask(searched, every=True)
+    assert [row.name for one in found.looks for row in one.rows] == ["SPHEREx, visit 2"]
+    assert found.skipped[1] == "no connection, so the visit of visit 1 is not complete"
+    assert len(found.skipped) == 2
+    assert not found.complete
+
+
+def test_an_archive_that_does_not_answer_is_asked_again(monkeypatch: pytest.MonkeyPatch):
+    answers: list[Any] = [ArchiveError("busy"), "first", ArchiveError("busy"), "second"]
+    waited, told = [], []
+    monkeypatch.setattr(inquiry.time, "sleep", waited.append)
+
+    def ask_it() -> str:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(inquiry, "PAUSES", (30.0, 120.0))
+    patient = inquiry.Patience(told.append)
+    assert [patient(ask_it), patient(ask_it)] == ["first", "second"]
+    assert waited == [30, 120]
+    assert told == [f"No answer. The same question again in {pause} s" for pause in (30, 120)]
+    answers.append(ArchiveError("still busy"))
+    with pytest.raises(ArchiveError, match="still busy"):
+        patient(ask_it)
+
+
+def test_an_answer_with_gaps_is_asked_for_again(
+    world, searched: Result, capsys: pytest.CaptureFixture[str]
+):
+    results.keep(hidden(searched), print)
+    code = hidden(searched).code
+    world(nights=ArchiveError("no answer"))
+    assert main(["evidence", code]) == 0
+    assert "Not every archive has answered. Ask again later" in capsys.readouterr().out
+
+    world(nights=0.0)
+    assert main(["evidence", code]) == 0
+    assert "ANSWER: no body" in capsys.readouterr().out
+
+    world(nights=0.0, months=(ArchiveError("no answer"),))
+    assert main(["evidence", code, "--all"]) == 0
+    assert "the visit of visit 1 is not complete" in capsys.readouterr().out
+    assert main(["evidence", code]) == 0
+    assert "This is the answer from" in capsys.readouterr().err
+    world(nights=0.0, months=(0.0,))
+    assert main(["evidence", code, "--all"]) == 0
+    assert "SPHEREx, visit 1" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("world")
+@pytest.mark.parametrize("cause", [ArchiveError("no connection"), ValueError("too few")])
+def test_only_a_missing_connection_is_worth_another_question(
+    searched: Result, cause: Exception, monkeypatch: pytest.MonkeyPatch
+):
+    """A visit that did not arrive must not look like one that shows nothing."""
+
+    def broken(*_: object) -> elsewhere.Remains:
+        raise NoStudyError(1) from cause
+
+    one = Inquiry(hidden(searched), 1)
+    monkeypatch.setattr(inquiry, "maps", broken)
+    monkeypatch.setattr(inquiry, "order", lambda *_: "an order")
+    visit = OtherVisit(20.0, "visit 1", 10.0, (Part(one.field, 1.0),))
+    if isinstance(cause, ArchiveError):
+        with pytest.raises(ArchiveError, match="no connection"):
+            one.load(visit, 0, LISTED)
+    else:
+        assert one.load(visit, 0, LISTED) is None
 
 
 def test_new_images_of_ztf_may_come_later(world, searched: Result, monkeypatch: pytest.MonkeyPatch):

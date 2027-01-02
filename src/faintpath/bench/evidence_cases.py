@@ -21,7 +21,7 @@ from faintpath.elsewhere import Remains
 from faintpath.evidence import Evidence
 from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
-from faintpath.inquiry import NAMES, NIGHTS, SILENT, inquire
+from faintpath.inquiry import NAMES, NIGHTS, inquire
 from faintpath.limits import light_of_a_unit
 from faintpath.motion import Orbits, Viewpoints, dynamical_time, earth
 from faintpath.orbit_search import EDGE, SAME, OrbitSearch
@@ -155,8 +155,10 @@ def cases(path: Path, number: int, listed: ImageList, say: Say) -> Iterator[Case
         evidence = inquire(
             secret, k + 1, listed, say, fields=FIELDS, every=True, hidden={NAMES}, remains=remains
         )
-        if any(reason.startswith(SILENT) for reason in evidence.skipped):
-            raise ArchiveError("without ZTF, the page would look weaker than it is")
+        if not evidence.complete:
+            raise ArchiveError(
+                "an archive did not answer, so the page would look weaker than it is"
+            )
         yield Case(kind, path.stem, names.known.get(k, ""), evidence)
     found = _planted(result, number, here, remains) if wanted else None
     if found is None:

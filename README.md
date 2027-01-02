@@ -558,7 +558,7 @@ ANSWER: known. This is 90377 Sedna (2003 VB12).
 
 *The drawing of `--picture`. At the yellow line, the images show as much light as a body has. The grey bars are what chance shows. Each small picture is the sum of all images of its row along the path.*
 
-The answer is stored beside the result, and is shown again at once. A known body ends the questions early, unless `--all` is given. A candidate that nobody knows takes one to twenty minutes, and up to an hour in the crowded middle of the Milky Way.
+The answer is stored beside the result, and is shown again at once. A known body ends the questions early, unless `--all` is given. A candidate that nobody knows takes one to twenty minutes, and up to an hour in the crowded middle of the Milky Way. If an archive does not answer, it is asked again after 30 seconds and after two minutes. What is still missing then is named in the answer, and asked for again the next time.
 
 How it works:
 

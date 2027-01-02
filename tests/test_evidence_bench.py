@@ -27,7 +27,7 @@ from faintpath.engine import Candidate
 from faintpath.evidence import Evidence
 from faintpath.exposure import Exposure
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
-from faintpath.inquiry import NAMES, NIGHTS, SILENT
+from faintpath.inquiry import NAMES, NIGHTS
 from faintpath.light import TO_MICROJANSKY
 from faintpath.motion import Orbits, Viewpoints, dynamical_time
 from faintpath.outcome import Names
@@ -142,12 +142,9 @@ def test_without_names_known_bodies_would_count_as_chance(stored, monkeypatch):
         list(cases(stored[0], 1, LISTED, print))
 
 
-def test_without_ztf_the_search_is_tested_again_later(stored, monkeypatch):
-    def silent(*_: object, **__: object) -> Evidence:
-        return evidence(skipped=(f"{SILENT}: no answer",))
-
-    monkeypatch.setattr(evidence_cases, "inquire", silent)
-    with pytest.raises(ArchiveError, match="without ZTF"):
+def test_without_every_answer_the_search_is_tested_again_later(stored, monkeypatch):
+    monkeypatch.setattr(evidence_cases, "inquire", lambda *_, **__: evidence(complete=False))
+    with pytest.raises(ArchiveError, match="an archive did not answer"):
         list(cases(stored[0], 1, LISTED, print))
 
 

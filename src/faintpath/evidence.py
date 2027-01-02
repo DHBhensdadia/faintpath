@@ -141,6 +141,8 @@ class Evidence:
     """Images that have not been used to find it."""
     skipped: tuple[str, ...] = ()
     """Why other images could not be asked."""
+    complete: bool = True
+    """Whether every archive has answered. If not, asking again later can help."""
     parts: tuple[Row, ...] = ()
     """The images that have found it, divided in different ways."""
     reasons: tuple[Reason, ...] = ()

@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from faintpath.again import Area
-from faintpath.archive import ImageEntry
+from faintpath.archive import ArchiveError, ImageEntry
 from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
@@ -36,6 +36,8 @@ ENOUGH = 0.95
 """When the fields of a visit hold this share of the places, no more are added."""
 TRIED = 300
 """Places that are tried as the middle of a field."""
+LOST = 0.1
+"""If more than this share of the images cannot be loaded, the visit has to be asked again."""
 ORBITS = 4000
 """Orbits that tell where the places are."""
 
@@ -198,6 +200,9 @@ def maps(order: Order, change: Change | None = None) -> Remains:
     """
     exposures, light, weight = [], [], []
     for study in studies(order):
+        lost = len(study.loaded.failed)
+        if lost > LOST * len(order.images):
+            raise ArchiveError(f"{lost} of {len(order.images)} images could not be loaded")
         own = study.sky.for_search(change(study.searched) if change else study.searched)
         light.append(own[0].astype(np.float32))
         weight.append(own[1].astype(np.float32))

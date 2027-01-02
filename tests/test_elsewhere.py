@@ -8,6 +8,7 @@ from artificial_sky import FIELD, SEARCHED, TIMES, moving, name_of, offer
 from test_possible import GROUND, POSSIBLE
 from test_subtraction import SKY, path
 
+from faintpath.archive import ArchiveError
 from faintpath.elsewhere import AROUND, ENOUGH, LARGEST, SMALLEST, maps, order, other_visits
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
@@ -144,6 +145,22 @@ def test_what_does_not_move_is_removed(monkeypatch: pytest.MonkeyPatch):
     assert 0.6 < signal.std() < 1.5
     assert np.mean(np.abs(signal) > MOST) < 0.02
     assert area.step == STEP
+
+
+@pytest.mark.parametrize(("share", "told"), [(0.2, "of 48 images could"), (1, "no image could")])
+def test_images_that_do_not_arrive_are_no_empty_visit(
+    share: float, told: str, monkeypatch: pytest.MonkeyPatch
+):
+    """Otherwise a broken connection would look like a place where nothing is."""
+    lost = {name_of(mjd): "no answer" for mjd in TIMES[: round(share * len(TIMES))]}
+    offer(monkeypatch, SKY, SKY.images(), failed=lost)
+    images = tuple(Used(name_of(mjd), int(name_of(mjd) in SEARCHED), None) for mjd in TIMES)
+    wanted = Order(field=FIELD, when="", images=images, stars=StarLists(SKY.stars(), SKY.stars()))
+    with pytest.raises((ArchiveError, NoStudyError)) as problem:
+        maps(wanted)
+    found = problem.value.__cause__ or problem.value
+    assert isinstance(found, ArchiveError)
+    assert told.replace("48", str(len(TIMES))) in str(found)
 
 
 def test_a_visit_without_images_is_no_study():

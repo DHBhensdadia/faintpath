@@ -4,8 +4,9 @@ What costs least comes first: the list of known bodies, then the images that hav
 then another telescope, then the other visits of SPHEREx, which take some minutes each.
 """
 
+import time
 from collections.abc import Callable, Collection
-from functools import cached_property
+from functools import cached_property, partial
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,7 +43,8 @@ type Say = Callable[[str], None]
 
 FIELDS = 4
 """Fields of other visits that are loaded at most. Each one takes two to three minutes."""
-SILENT = "ZTF could not be asked"
+PAUSES = 30.0, 120.0
+"""If an archive does not answer, it is asked again after so many seconds. Together for all."""
 NAMES, NIGHTS = "names", "nights"
 """The list of known bodies, and the images of ZTF. Tests can hide each of them."""
 WIDE, CLOSE = 30.0, 12.0
@@ -246,7 +248,9 @@ class Inquiry:
         try:
             wanted = order(part, visit, middle, listed, detectors)
             return maps(wanted, self.change).area(visit.when, part.field)[0] if wanted else None
-        except NoStudyError:
+        except NoStudyError as reason:
+            if isinstance(reason.__cause__, ArchiveError):
+                raise reason.__cause__ from reason
             return None
 
     def look_again(self, areas: list[Area]) -> Look | None:
@@ -278,6 +282,26 @@ class Inquiry:
         expected = float(signal_of(self.possible.light, np.hstack(sure))[0])
         found = light / np.sqrt(weight)
         return Row(f"SPHEREx, {name}", found, expected, picture, 2 * WIDE, again.chance[0])
+
+
+class Patience:
+    """Asks an archive again after a pause. A short fault must not end an hour of work."""
+
+    def __init__(self, say: Say) -> None:
+        """Begin with all pauses. `say` tells the user that one begins."""
+        self._say, self._pauses = say, iter(PAUSES)
+
+    def __call__[Result_](self, ask: Callable[[], Result_]) -> Result_:
+        """Return the answer, or raise the last ArchiveError if no pause is left."""
+        while True:
+            try:
+                return ask()
+            except ArchiveError:
+                pause = next(self._pauses, None)
+                if pause is None:
+                    raise
+                self._say(f"No answer. The same question again in {pause:.0f} s")
+                time.sleep(pause)
 
 
 def inquire(
@@ -316,11 +340,13 @@ def inquire(
     inquiry = Inquiry(result, number, remains, change)
     outcome, signal = result.outcome, inquiry.candidate.signal
     skipped, known, passing = [], "", []
+    patient, complete = Patience(say), True
     if NAMES not in hidden:
         try:
-            known = inquiry.known()
-            passing = [] if known else inquiry.passing()
+            known = patient(inquiry.known)
+            passing = [] if known else patient(inquiry.passing)
         except ArchiveError as problem:
+            complete = False
             skipped.append(f"{problem}, so passing asteroids are not known")
     parts, why = inquiry.parts(), inquiry.reasons(passing)
 
@@ -335,6 +361,7 @@ def inquire(
             known=known,
             looks=tuple(looks),
             skipped=tuple(skipped),
+            complete=complete,
             parts=parts,
             reasons=why,
             fields=fields,
@@ -354,9 +381,9 @@ def inquire(
     else:
         say("Looking at images of ZTF from the same nights. Its archive can need some minutes")
         try:
-            nights = inquiry.same_nights()
+            nights = patient(inquiry.same_nights)
         except ArchiveError as problem:
-            nights = f"{SILENT}: {problem}"
+            complete, nights = False, f"ZTF could not be asked: {problem}"
     if isinstance(nights, Look):
         looks.append(nights)
     else:
@@ -364,6 +391,7 @@ def inquire(
     if clear(looks):
         return so_far(looks)
     if listed is None:
+        complete = False
         skipped.append("the other visits of SPHEREx are not known without the list of all images")
         return so_far(looks)
 
@@ -375,7 +403,13 @@ def inquire(
     for visit in visits:
         for k in range(min(len(visit.parts), left)):
             say(f"Looking at the visit of {visit.when}, field {k + 1} of {len(visit.parts)}")
-            area = inquiry.load(visit, k, listed)
+            try:
+                area = patient(partial(inquiry.load, visit, k, listed))
+            except ArchiveError:
+                missed = f"no connection, so the visit of {visit.when} is not complete"
+                skipped += [missed] if complete or missed not in skipped else []
+                complete = False
+                continue
             left -= 1
             if area is not None:
                 areas.append(area)
@@ -386,6 +420,6 @@ def inquire(
     needed = sum(len(visit.parts) for visit in visits)
     if needed > fields and not clear(looks):
         skipped.append(
-            f"the places in all other visits need {needed} fields, and {fields} were loaded"
+            f"the places in all other visits need {needed} fields, and {fields - left} were loaded"
         )
     return so_far(looks)
