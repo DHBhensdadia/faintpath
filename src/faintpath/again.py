@@ -34,8 +34,9 @@ KEPT, CHILDREN, CLIMBS = 50, 16, 6
 """The best orbits of each step of a climb, how many new ones each of them gets, and the steps."""
 SMALLER = 0.55
 """The new orbits are this much closer after each step."""
-LOST = 12.0
-"""Most signal² that an orbit may lose in the visit of the candidate."""
+LOST = 25.0
+"""Most signal² that an orbit may lose in the visit of the candidate. It is a little more than for the
+orbits at the beginning, so that the search can climb from there."""
 NARROWEST = 0.25
 """Smallest width of the law for chance in σ. A few places can be alike by accident."""
 CHANGES = 0.2
