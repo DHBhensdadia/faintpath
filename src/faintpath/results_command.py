@@ -16,9 +16,8 @@ from faintpath.limits import HALF, MOST
 from faintpath.options import QuestionError, say
 from faintpath.outcome import Compared, place
 from faintpath.results import Result, ResultError
-from faintpath.search import Wish, add_files, calculate, recipe, write
-from faintpath.square import SquareField
-from faintpath.study import NoStudyError, Order, StarLists, Used
+from faintpath.search import Wish, add_files, calculate, order_of, recipe, write
+from faintpath.study import NoStudyError
 
 SOURCE = "git+https://github.com/DHBhensdadia/faintpath"
 """Where every state of the software can be installed from."""
@@ -144,27 +143,16 @@ def _repeat(path: Path) -> int:
     """Do a search again, and tell how far its numbers differ."""
     old = results.read(path)
     settings = old.recipe.settings
-    field = SquareField(settings["ra"], settings["dec"], settings["size"])
     wish = Wish((settings["distances"][0], settings["distances"][1]), settings["planets"])
     print(f"Doing result {old.code} from {old.made} UTC again: {old.target}, {old.outcome.when}")
     try:
-        stars = StarLists.around(field, old.releases)
-        if stars.releases != old.releases:
+        order = order_of(old)
+        if order.stars.releases != old.releases:
             say(
                 "The archive with the same release of Gaia does not answer, so the same search is "
                 "not possible now. Try it again later."
             )
             return 1
-        order = Order(
-            field=field,
-            when=old.outcome.when,
-            images=tuple(Used(*image) for image in old.images),
-            stars=stars,
-            target=old.target,
-            opening=old.opening,
-            shown=old.shown,
-            limits=old.limits,
-        )
         for change in results.changes(old.recipe, recipe(order, wish)):
             say(f"Not the same as before: {change}")
         new = calculate(order, wish)
@@ -262,4 +250,9 @@ def _delete(codes: Sequence[str]) -> int:
     for path in dict.fromkeys(paths):
         path.unlink()
         print(f"{path} is deleted.")
+        code = path.stem.removeprefix("faintpath-")
+        for evidence in path.parent.glob(results.evidence_of(code).name):
+            evidence.unlink()
+            evidence.with_suffix(".svg").unlink(missing_ok=True)
+            print(f"{evidence} is deleted.")
     return 0

@@ -11,8 +11,8 @@ LIMIT = 1_000_000_000
 """Bytes for pieces of images and stars. A field of 8 arcminutes with 230 images has about 60 million."""
 FREE = 3_000_000_000
 """Bytes of the disk that stay free. If there is less, stored things are deleted earlier."""
-KINDS = "pieces/*", "gaia/*/*/*.npz"
-"""What is deleted together: all pieces of one field, or the stars of one cell of the sky."""
+KINDS = "pieces/*", "ztf/*", "gaia/*/*/*.npz"
+"""What is deleted together: all images of one field, or the stars of one cell of the sky."""
 
 
 def used(path: Path) -> None:

@@ -17,6 +17,7 @@ from faintpath.chance import ALARM, LEAST, Chance
 from faintpath.engine import Candidate
 from faintpath.limit_drawing import draw_limits
 from faintpath.limits import HALF, MOST, Limits
+from faintpath.motion import directions
 from faintpath.orbit_search import EDGE
 from faintpath.square import SquareField
 from faintpath.worlds import Seen
@@ -41,6 +42,10 @@ COLUMNS = (
 
 UNUSUAL_PLACE = """This place is unusual: false signals are much stronger than in other places, most often because
 of a very bright star. Every chance stated here comes from this place alone, and is less certain."""
+CENTRE, CROWDED = (266.405, -28.936), 20.0
+"""The centre of the Milky Way, and how far from it false candidates are more frequent, in degrees."""
+NEAR_THE_CENTRE = """This place is closer than 20° to the centre of the Milky Way. Searches there had three times more
+false candidates than stated here (4 in 24 searches, 1.2 expected). So test it before you believe it."""
 LEGEND = """signal: how far the light stands out, in units of the noise
 place:  in the middle of the visit, seen from the centre of the Earth
 68 %:   the true distance is in this range in at least 68 % of all cases, also for bodies with a
@@ -83,9 +88,19 @@ class Outcome:
     names: Names = Names({})
 
     @property
+    def unknown(self) -> list[int]:
+        """Numbers of the candidates that are no known worlds, counted from 0."""
+        return [k for k in range(len(self.candidates)) if k not in self.names.known]
+
+    @property
     def candidates(self) -> list[Candidate]:
         """The signals that chance hardly explains."""
         return [signal for signal in self.signals if self.chance(signal.signal) < ALARM]
+
+    def _near_the_centre(self) -> bool:
+        """Whether the field is so close to the centre of the Milky Way that the chance is too small."""
+        here, there = directions(*np.transpose([(self.field.ra, self.field.dec), CENTRE]))
+        return float(here @ there) > np.cos(np.radians(CROWDED))
 
     @property
     def measured(self) -> Limits | None:
@@ -114,6 +129,8 @@ class Outcome:
         )
         if chance.unusual():
             lines.append(UNUSUAL_PLACE)
+        if self.unknown and self._near_the_centre():
+            lines.append(NEAR_THE_CENTRE)
         if strong:
             lines.append(LEGEND)
         if self.measured:
@@ -187,12 +204,12 @@ class Outcome:
             field=SquareField(**numbers["field"]),
             when=str(numbers["when"]),
             distances=_two(numbers["distances"]),
-            stays_from=_float(numbers["stays_from"]),
+            stays_from=number_of(numbers["stays_from"]),
             orbits=int(numbers["orbits"]),
-            signals=tuple(_candidate(signal) for signal in numbers["signals"]),
+            signals=tuple(candidate_of(signal) for signal in numbers["signals"]),
             chance=Chance(
-                *(_float(chance[name]) for name in ("start", "count", "covered")),
-                tops=tuple(map(_float, chance["tops"])),
+                *(number_of(chance[name]) for name in ("start", "count", "covered")),
+                tops=tuple(map(number_of, chance["tops"])),
             ),
             limits=None
             if limits is None
@@ -238,16 +255,18 @@ def plain(value: Any) -> Any:
     return value
 
 
-def _float(value: float | str | None) -> float:
+def number_of(value: float | str | None) -> float:
+    """Return a number that `plain` has stored."""
     return math.nan if value is None else float(value)
 
 
 def _two(values: Iterable[float | str | None]) -> tuple[float, float]:
     first, second = values
-    return _float(first), _float(second)
+    return number_of(first), number_of(second)
 
 
-def _candidate(numbers: Mapping[str, Any]) -> Candidate:
+def candidate_of(numbers: Mapping[str, Any]) -> Candidate:
+    """Return a candidate that `plain` has stored."""
     values: dict[str, Any] = dict(numbers)
     for name in ("distances", "motion"):
         values[name] = None if values[name] is None else _two(values[name])

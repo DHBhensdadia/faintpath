@@ -1,0 +1,90 @@
+name: Evidence
+
+# Tests how often "faintpath evidence" is wrong. It takes the stored searches of the release
+# "known-worlds", and asks for the evidence of every known body without telling its name, of every
+# signal that chance explains, and of bodies that are planted into the images of all visits.
+# Start it by hand before a release, or after a change of the evidence. It takes some hours.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/evidence.yml
+
+permissions: {}
+
+concurrency:
+  group: evidence-${{ github.event_name == 'pull_request' && github.ref || 'all' }}
+
+env:
+  UV_LOCKED: "1"
+  UV_PYTHON: "3.14"
+  COUNT: ${{ github.event_name == 'pull_request' && '200' || '80' }}
+
+jobs:
+  test:
+    name: Test, part ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      max-parallel: 18 # the other checks need computers, too
+      matrix:
+        # A pull request tests two searches only, to see that everything works.
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '[3]' || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Fetch the searches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download known-worlds --pattern known-worlds.zip --repo "$GITHUB_REPOSITORY"
+          unzip -q known-worlds.zip -d searches
+      - name: Ask for the evidence
+        env:
+          PART: ${{ matrix.part }}
+        # An archive can be busy for a while. The second time only what has failed is asked for.
+        run: |
+          ulimit -v 15000000
+          uv run faintpath bench evidence run searches answers --part "$PART/$COUNT" ||
+            uv run faintpath bench evidence run searches answers --part "$PART/$COUNT"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answers-${{ matrix.part }}
+          path: answers/*.json
+          retention-days: 14
+
+  count:
+    name: Count the mistakes
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # to put the table into the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: answers-*
+          path: answers
+          merge-multiple: true
+      - name: Count
+        run: |
+          uv run faintpath bench evidence show answers --out table
+          cat table/evidence.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish every number
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload known-worlds table/evidence.csv --clobber --repo "$GITHUB_REPOSITORY"

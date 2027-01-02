@@ -47,7 +47,7 @@ def add_to(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
         )
     run.add_argument(
         "--part",
-        type=_part,
+        type=part_of,
         metavar="NUMBER/OF",
         help="only this part of the searches in the plan of the folder, like 2/10. So several "
         "computers can share them",
@@ -60,7 +60,7 @@ def add_to(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     )
 
 
-def _part(text: str) -> tuple[int, int]:
+def part_of(text: str) -> tuple[int, int]:
     """Read something like 2/10."""
     known = re.fullmatch(r"(\d+)/(\d+)", text)
     if not known or not 1 <= int(known[1]) <= int(known[2]):

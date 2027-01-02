@@ -162,7 +162,7 @@ def test_the_light_of_each_detector_counts_alone():
 
     signal, average = ground.measure(BODY[None])
 
-    _, one, weight, _ = grey._along(VISIT.paths(BODY[None]))
+    _, one, weight, _ = grey.along(VISIT.paths(BODY[None]))
     each = [
         one[0, n == DETECTORS].sum() / np.sqrt(weight[0, n == DETECTORS].sum()) for n in (1, 2, 3)
     ]
@@ -265,7 +265,7 @@ def test_the_climb_ends_at_the_top_beside_a_hidden_star(own_light: bool):
     beside = BODY + np.array([2, 1, 0.1, 0, 0])
 
     paths, ways = VISIT.paths_and_ways(beside[None])
-    _, _, own, change = ground._along(paths)
+    _, _, own, change = ground.along(paths)
     slope = np.einsum("bma,bmai->i", change, ways) / np.sqrt(own.sum())
     up, down = (ground.measure(beside + way * np.diag(steps))[0] for way in (1, -1))
     np.testing.assert_allclose(slope, (up - down) / (2 * steps), rtol=0.01)

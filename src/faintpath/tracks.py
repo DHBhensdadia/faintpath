@@ -101,6 +101,24 @@ class Visit:
         numbers = [(place - self._middle) @ across, speed @ across]
         return np.column_stack([ARCSECONDS * close[:, None] * np.hstack(numbers), close])
 
+    def real(self, bodies: Table, leaving: Table) -> Orbits:
+        """Return the orbits of bodies in space. The reverse of `of`.
+
+        Parameters
+        ----------
+        bodies
+            Their five numbers.
+        leaving
+            How fast each one moves away from us, in AU per day. During one visit nobody sees it.
+        """
+        far = 1 / bodies[:, 4:]
+        across = np.stack([self._north, self._west]) / ARCSECONDS
+        away = far * (self._towards + bodies[:, :2] @ across)
+        speed = far * (bodies[:, 2:4] @ across) + leaving[:, None] * self._towards
+        # Everything above is for the moment when the light left the body.
+        late = np.linalg.norm(away, axis=1, keepdims=True) / LIGHT
+        return Orbits(self.mjd, self._middle + away + late * speed, speed)
+
     def apart(self, bodies: Table, body: Table) -> Table:
         """Return the usual distance of the paths of bodies from the path of another one.
 

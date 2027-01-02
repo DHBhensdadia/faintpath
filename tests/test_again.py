@@ -1,0 +1,164 @@
+"""A body is there again in other images. Chance is not."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from test_orbit_search import BODY, IMAGES, WIDTH, noise
+from test_possible import GROUND, LATER, POSSIBLE
+
+from faintpath.again import BESIDE, CHANGES, LOST, SURE, Again, Area, _beside, look, steady
+from faintpath.possible import Table, followed, measured
+from faintpath.square import SquareField
+
+STEP = 3.0
+SIDE = 241
+LEAVING = np.array([2e-4])
+"""How fast the body moves away from us. Nobody knows it."""
+DISTANCES = 80.0, 500.0
+BRIGHT = 1.8
+"""Signal of the body in each image."""
+
+
+def centre() -> SquareField:
+    """Return a field around the place where the body is half a year later."""
+    wide = SquareField(GROUND.visit.field.ra, GROUND.visit.field.dec, SIDE * STEP)
+    middle = followed(GROUND.visit, BODY[None], LEAVING, wide, LATER)[0].mean(axis=0)
+    ra, dec = wide.places(middle[:1] + 60, middle[1:] - 80)
+    return replace(wide, ra=float(ra[0]), dec=float(dec[0]))
+
+
+FIELD = centre()
+
+
+def later(strength: float, seed: int = 5, side: int = SIDE, body: Table = BODY) -> Area:
+    """Return the images of another visit, with a body if it has any strength."""
+    random = np.random.default_rng(seed)
+    images = np.concatenate([noise(seed * 100 + k)[:, :side, :] for k in range(3)], axis=1)
+    images = np.concatenate([images, images[:, ::-1]], axis=2)[:, :side, :side]
+    steps = STEP * (np.arange(side) - side // 2)
+    north, west = np.moveaxis(followed(GROUND.visit, body[None], LEAVING, FIELD, LATER)[0], -1, 0)
+    away = (north[:, None, None] - steps[:, None]) ** 2 + (west[:, None, None] - steps) ** 2
+    images = images + strength * np.exp(-away / (4 * WIDTH**2))
+    weight = random.uniform(0.5, 2, IMAGES)[:, None, None] * np.ones((side, side))
+    return Area("later", FIELD, LATER, images * np.sqrt(weight), weight, STEP)
+
+
+@pytest.fixture(scope="module")
+def there() -> Again:
+    found = look(GROUND, POSSIBLE, DISTANCES, [later(BRIGHT, seed=7)], steady(9))
+    assert found is not None
+    return found
+
+
+@pytest.fixture(scope="module")
+def nothing() -> Again:
+    found = look(GROUND, POSSIBLE, DISTANCES, [later(0)], steady(9))
+    assert found is not None
+    return found
+
+
+def test_a_body_is_found_again_half_a_year_later(there: Again):
+    true = followed(GROUND.visit, BODY[None], LEAVING, FIELD, LATER)[0]
+    light = later(BRIGHT, seed=7).ground().along(true[None])[0][0]
+    assert light - 0.1 < there.found < light + 0.5
+    assert there.usual == pytest.approx(BRIGHT * np.sqrt(IMAGES), rel=0.1)
+    assert there.elsewhere.max() < there.found - 3
+    assert there.covered > 0.9
+    assert there.times > 1000
+    assert np.sqrt(((there.paths[0] - true) ** 2).sum(axis=1).mean()) < 4
+
+
+def test_chance_is_not_there_again(nothing: Again):
+    assert nothing.found < 5.5
+    assert nothing.found < nothing.elsewhere.max() + 1
+    assert nothing.times < 0.1
+
+
+def test_a_bright_thing_beside_the_strip_is_no_body():
+    """An orbit that loses its light in the visit of the candidate explains nothing."""
+    spread = POSSIBLE.bodies.std(axis=0)
+    other = BODY + 2 * spread * np.array([0, 0, 1, 1, 0])
+    best = float(POSSIBLE.signal.max())
+    assert measured(GROUND, other[None])[0] ** 2 < best**2 - 1.5 * LOST
+
+    found = look(GROUND, POSSIBLE, DISTANCES, [later(4, body=other)], steady(9))
+
+    assert found is not None
+    assert measured(GROUND, found.body[None])[0] ** 2 > best**2 - LOST
+
+
+def test_chance_is_measured_at_other_places():
+    random = np.random.default_rng(1)
+    steps = np.abs([_beside(random, 10.0) for _ in range(300)]).max(axis=1)
+    assert steps.min() > 10 * BESIDE[0]
+    assert steps.max() < 10 * BESIDE[1]
+
+
+def test_places_that_no_image_shows_say_nothing():
+    far = replace(later(0), field=replace(FIELD, dec=FIELD.dec + 5))
+    assert look(GROUND, POSSIBLE, DISTANCES, [far], steady(9)) is None
+
+
+def test_images_with_hardly_any_good_place_say_nothing():
+    blind = later(0)
+    corner = np.zeros(blind.weight.shape[1:])
+    corner[:6, :6] = 1
+    blind = replace(blind, weight=blind.weight * corner, light=blind.light * corner)
+    found = look(GROUND, POSSIBLE, DISTANCES, [blind], steady(9))
+    assert found is not None
+    assert found.covered < 0.1
+    assert found.times == pytest.approx(1, abs=0.1)
+
+
+def test_images_of_a_part_of_the_strip_say_less(nothing: Again):
+    small = later(0, side=61)
+    found = look(GROUND, POSSIBLE, DISTANCES, [small], steady(9))
+    assert found is not None
+    assert 0.05 < found.covered < 0.9
+    assert nothing.times < found.times
+    assert found.times > 1 - found.covered
+
+
+def test_one_orbit_has_to_fit_all_areas(there: Again):
+    """A second area with nothing in it takes away half of the signal."""
+    both = look(GROUND, POSSIBLE, DISTANCES, [later(BRIGHT, seed=7), later(0, seed=6)], steady(9))
+    assert both is not None
+    assert len(both.paths) == 2
+    assert both.found == pytest.approx(there.found / np.sqrt(2), abs=1.2)
+    assert both.times < there.times
+
+
+def test_a_very_bright_body_is_expected_with_the_same_limit_for_each_image():
+    found = look(GROUND, POSSIBLE, DISTANCES, [later(40)], steady(9) * 20)
+    assert found is not None
+    assert found.found == pytest.approx(4 * np.sqrt(IMAGES), rel=0.05)
+    assert found.usual == pytest.approx(4 * np.sqrt(IMAGES), rel=0.1)
+
+
+def test_how_often_says_what_it_should():
+    example = Again(
+        found=3.0,
+        expected=np.full(10, 10.0),
+        elsewhere=np.array([2.5, 3.0, 3.5, 2.8, 3.2]),
+        covered=1.0,
+        body=BODY,
+        leaving=0.0,
+        paths=(),
+    )
+    assert example.times == 1 / SURE
+    assert replace(example, covered=0.5).times == pytest.approx(0.5, abs=1e-3)
+    assert replace(example, found=10.0).times == SURE
+    assert replace(example, expected=np.full(10, 3.0)).times == pytest.approx(0.9, abs=0.5)
+    # In the middle of what chance gives, and below what a body usually shows.
+    unsure = replace(example, found=5.0, expected=np.linspace(2, 12, 11))
+    assert 1 < unsure.times < SURE
+
+
+def test_a_body_can_be_brighter_or_fainter_in_another_visit():
+    factors = steady(8)
+    assert np.median(factors) == pytest.approx(1, abs=0.1)
+    low, high = np.quantile(factors, [0.16, 0.84])
+    assert (high - low) / 2 == pytest.approx(np.hypot(CHANGES, 1 / 8), rel=0.15)
+    assert factors.min() >= 0.1
+    assert factors.max() == pytest.approx(3)

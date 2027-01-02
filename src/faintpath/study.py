@@ -271,6 +271,8 @@ def studies(order: Order) -> Iterator[Study]:
         images = load_pieces([(image.name, image.code) for image in order.images], order.wide, say)
         for name, reason in images.failed.items():
             say(f"not loaded: {name}: {reason}")
+        if images.failed and not images.pieces:
+            raise ArchiveError("no image could be loaded")
         started = time.monotonic()
         exposures = without_copies([p.exposure for p in images.pieces], order.stars.bright)
         marked = [

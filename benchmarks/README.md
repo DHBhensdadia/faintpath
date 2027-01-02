@@ -31,6 +31,21 @@ faintpath bench worlds run worlds                   # hours, or use --part 1/10
 faintpath bench worlds show worlds --out table
 ```
 
+## Evidence for candidates
+
+`faintpath evidence` says whether a candidate is real. `faintpath bench evidence` measures how often it is wrong, with three kinds of signals from the stored searches for known worlds:
+
+1. **Known bodies.** The command is not told their names, and has to find them again in the images of ZTF and in other visits.
+2. **Signals that chance explains.** All signals that are no known body, and that fewer than half of all empty searches show. They should be called "no body".
+3. **Planted bodies.** They have random orbits between 80 and 500 AU and signals of 6.5 to 11 σ, and are put into the pixels of every visit. In each other visit they are a little brighter or fainter (14 %), like real bodies that rotate. No other telescope can see them, so ZTF is not asked.
+
+A [job on GitHub](../.github/workflows/evidence.yml) does this for all searches. It is started by hand, because it needs about 80 hours of computing.
+
+```bash
+faintpath bench evidence run searches answers --part 1/40     # files of searches, from the release
+faintpath bench evidence show answers --out table
+```
+
 ## Run it
 
 ```bash

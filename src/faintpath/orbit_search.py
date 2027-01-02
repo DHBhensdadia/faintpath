@@ -219,10 +219,10 @@ class Ground:
 
     def measure(self, bodies: Table) -> tuple[Table, Table]:
         """Return the signal along the exact paths of bodies in σ, and their average light."""
-        signal, light, weight, _ = self._along(self.visit.paths(bodies))
+        signal, light, weight, _ = self.along(self.visit.paths(bodies))
         return signal, light.sum(1) / np.maximum(weight.sum(1), self.least)
 
-    def _along(self, paths: Table) -> tuple[Table, Table, Table, Table]:
+    def along(self, paths: Table) -> tuple[Table, Table, Table, Table]:
         """Return signal, light, weight, and what each image adds to the slope along paths.
 
         The slope is the change of the signal per arcsecond, times the root of the whole weight.
@@ -277,7 +277,7 @@ class Ground:
         change: Table,
         growth: Table,
     ) -> tuple[Table, Table, Table, Table]:
-        """Return the numbers of `_along` for bodies whose brightness each detector tells alone.
+        """Return the numbers of `along` for bodies whose brightness each detector tells alone.
 
         The images of a detector then count for the orbit by the light that it has seen. The sum of
         the weights stays the same.
@@ -300,7 +300,7 @@ class Ground:
     def unsure(self, bodies: Table, signal: Table) -> Table:
         """Return the uncertainty of 1 / distance of bodies with a certain signal in σ."""
         paths, ways = self.visit.paths_and_ways(bodies)
-        _, _, weight, _ = self._along(paths)
+        _, _, weight, _ = self.along(paths)
         beside = np.hypot(np.sqrt(2) * WIDTH / signal, PLACES)
         return beside * np.sqrt(inverse_metric(weight, ways)[:, 4, 4])
 
@@ -324,7 +324,7 @@ class Ground:
         steps, size = np.zeros_like(bodies), np.ones(len(bodies))
         for _ in range(ROUNDS):
             paths, ways = self.visit.paths_and_ways(bodies)
-            signal, _, weight, change = self._along(paths)
+            signal, _, weight, change = self.along(paths)
             higher = signal > top
             best[higher], top[higher] = bodies[higher], signal[higher]
             slope = np.einsum("bma,bmai->bi", change[higher], ways[higher])
@@ -347,7 +347,7 @@ class Ground:
         noise along the orbits, which is lower than stated where the model is careful.
         """
         paths = self.visit.paths(bodies)
-        _, _, own, _ = self._along(paths)
+        _, _, own, _ = self.along(paths)
         needed = self._left(signal, paths, own, np.ones(len(detectors), bool)) >= MOVES * noise
         several = np.unique(detectors)
         for detector in several if len(several) > 1 else []:
@@ -393,7 +393,7 @@ class Ground:
 
     def explained(self, paths: Table, detectors: NDArray[np.intp], changes: float) -> Table:
         """Return how well a body on each path explains its light, see `explained`."""
-        _, light, weight, _ = self._along(paths)
+        _, light, weight, _ = self.along(paths)
         return explained(light, weight, detectors, changes)
 
     def changes(self, path: Table, detectors: NDArray[np.intp], *, passing: bool) -> float:
@@ -402,7 +402,7 @@ class Ground:
         A body that moves far often passes a star or a cosmic ray. With `passing`, the images at one
         place of the path are left out: those that make the light as steady as possible.
         """
-        _, light, weight, _ = self._along(path[None])
+        _, light, weight, _ = self.along(path[None])
         shown = np.ones((1, len(path)), bool)
         if passing:
             elsewhere = np.linalg.norm(path[:, None] - path, axis=-1) > 2 * WIDTH
@@ -435,7 +435,7 @@ class Ground:
             Strongest first. Each one takes away the light around its path from all that follow.
         """
         paths = self.visit.paths(bodies)
-        _, light, weight, _ = self._along(paths)
+        _, light, weight, _ = self.along(paths)
         own = np.zeros(len(bodies))
         for k in range(len(bodies)):
             own[k] = light[k].sum() / np.sqrt(max(weight[k].sum(), self.least))
@@ -616,7 +616,7 @@ class OrbitSearch:
         path = paths[np.argmax(fits)]
         if place is None or not steady(path):
             return steady(path)
-        light = maps._along(path[None])[1][0].clip(0)
+        light = maps.along(path[None])[1][0].clip(0)
         middle = light @ path / max(light.sum(), 1e-30)
         star = max(maps.explained_by_star(start, detectors) for start in (place, middle))
         # `needs_motion` has asked for enough signal. But the places in the images can be wrong, and
