@@ -28,7 +28,7 @@ from faintpath.engine import Candidate
 from faintpath.environment import software_versions
 from faintpath.evidence import Answer, Evidence
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
-from faintpath.inquiry import Inquiry, inquire
+from faintpath.inquiry import GoneError, Inquiry, inquire
 from faintpath.motion import Viewpoints, dynamical_time, earth
 from faintpath.orbit_search import Ground
 from faintpath.outcome import Names
@@ -228,6 +228,35 @@ def test_the_evidence_measures_signals_as_the_search_does(searched: Result):
     assert one.noise == pytest.approx(1, abs=0.1)
     assert one.possible.signal.max() == pytest.approx(one.candidate.signal, rel=0.05)
     assert one.shown.signal == pytest.approx(one.candidate.signal, rel=0.1)
+
+
+def test_the_evidence_follows_the_orbit_that_has_the_signal(world, searched: Result):
+    """The stored orbit was fitted once more. For a false candidate, it can be far away."""
+    world()
+    first = searched.outcome.signals[0]
+    other = replace(hidden(searched).outcome, signals=(replace(first, dec=first.dec + 12 / 3600),))
+    one = Inquiry(replace(searched, outcome=other), 1)
+
+    assert one.signal == pytest.approx(first.signal, abs=0.01)
+    assert one.possible.signal.max() == pytest.approx(first.signal, abs=0.1)
+    found, usual = (x.path(x.single.views) for x in (one, Inquiry(searched, 1)))
+    np.testing.assert_allclose(found, usual, atol=0.1)
+
+
+def test_a_signal_that_is_gone_is_no_question(
+    world, searched: Result, capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    world()
+    first = searched.outcome.signals[0]
+    other = replace(hidden(searched).outcome, signals=(replace(first, dec=first.dec + 60 / 3600),))
+    gone = replace(searched, outcome=other)
+    with pytest.raises(GoneError):
+        Inquiry(gone, 1)
+
+    file = tmp_path / "gone.zip"
+    results.write(file, gone.files())
+    assert main(["evidence", str(file), "1"]) == 1
+    assert "does not find candidate 1 in its images any more" in capsys.readouterr().err
 
 
 def test_a_wrong_stated_noise_changes_nothing(world, searched: Result, remains: elsewhere.Remains):

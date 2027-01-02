@@ -9,10 +9,19 @@ from test_possible import GROUND, POSSIBLE
 from test_subtraction import SKY, path
 
 from faintpath.archive import ArchiveError
-from faintpath.elsewhere import AROUND, ENOUGH, LARGEST, SMALLEST, maps, order, other_visits
+from faintpath.elsewhere import (
+    AROUND,
+    ENOUGH,
+    LARGEST,
+    SMALLEST,
+    Remains,
+    maps,
+    order,
+    other_visits,
+)
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
-from faintpath.orbit_search import MOST
+from faintpath.orbit_search import MOST, limit, together
 from faintpath.possible import Possible
 from faintpath.stack import STEP
 from faintpath.study import NoStudyError, Order, StarLists, Used
@@ -145,6 +154,23 @@ def test_what_does_not_move_is_removed(monkeypatch: pytest.MonkeyPatch):
     assert 0.6 < signal.std() < 1.5
     assert np.mean(np.abs(signal) > MOST) < 0.02
     assert area.step == STEP
+
+    pairs = Remains(
+        [image for image in left.exposures for _ in range(2)],
+        np.repeat(left.light, 2, axis=0) * np.tile([1, 30], len(left.exposures))[:, None, None],
+        np.repeat(left.weight, 2, axis=0),
+    )
+    area, detectors = pairs.area("own", FIELD)
+    shown, whole, moments, kinds = together(
+        limit(pairs.light, pairs.weight, MOST),
+        pairs.weight,
+        Viewpoints.of(pairs.exposures),
+        pairs.detectors,
+    )
+    assert detectors.tolist() == kinds.tolist()
+    np.testing.assert_allclose(area.views.mjd, moments.mjd)
+    np.testing.assert_allclose(area.ground().light, shown, atol=1e-4 * np.abs(shown).max())
+    np.testing.assert_allclose(area.ground().weight, whole, rtol=1e-5)
 
 
 @pytest.mark.parametrize(("share", "told"), [(0.2, "of 48 images could"), (1, "no image could")])

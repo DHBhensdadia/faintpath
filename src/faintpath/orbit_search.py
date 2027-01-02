@@ -453,6 +453,9 @@ class Found:
     """In σ of the noise along the orbits of this search."""
     bodies: Table
     """North, west, motion to the north and to the west, and 1 / distance, as in `tracks`."""
+    first: Table
+    """The same before the orbits were fitted once more. Along these orbits, the images have the
+    signals. For something that is no steady body, both can be far apart."""
     close: Table
     """Smallest and largest 1 / distance, with a certainty of 68 %. The smallest one is below 0 if the
     images do not show any swing."""
@@ -525,9 +528,10 @@ class OrbitSearch:
         signal, bodies = signal[order] / noise, bodies[order]
         unsure = usual.unsure(bodies, signal)
         close = np.stack([bodies[:, 4] - unsure, bodies[:, 4] + unsure], axis=1)
+        first = bodies.copy()
         for number in np.flatnonzero(signal > WORTH):
             bodies[number], close[number] = self._fit_again(ground, bodies[number], orbits, noise)
-        return Found(signal, bodies, close, average[order], usual.visit, len(orbits), noise)
+        return Found(signal, bodies, first, close, average[order], usual.visit, len(orbits), noise)
 
     def _fit_again(
         self,
@@ -833,17 +837,32 @@ def together(
     light: Maps, weight: Maps, views: Viewpoints, detectors: NDArray[np.intp]
 ) -> tuple[Maps, Maps, Viewpoints, NDArray[np.intp]]:
     """Add images of the same detector that were taken at the same moment."""
-    moment = moments(views.mjd)
-    order = np.lexsort((detectors, moment))
-    changes = (np.diff(one[order], prepend=-1) != 0 for one in (moment, detectors))
-    first = np.flatnonzero(np.logical_or(*changes))
+    order, first = by_moment(views, detectors)
     light, weight = (
         np.add.reduceat(one[order].astype(np.float32), first) for one in (light, weight)
     )
+    return light, weight, middle_of(views, order, first), detectors[order][first]
+
+
+def by_moment(
+    views: Viewpoints, detectors: NDArray[np.intp]
+) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Return an order of images in which those of one moment and detector are neighbours.
+
+    The second value is the number of the first image of each moment, in this order.
+    """
+    moment = moments(views.mjd)
+    order = np.lexsort((detectors, moment))
+    changes = (np.diff(one[order], prepend=-1) != 0 for one in (moment, detectors))
+    return order, np.flatnonzero(np.logical_or(*changes))
+
+
+def middle_of(views: Viewpoints, order: NDArray[np.intp], first: NDArray[np.intp]) -> Viewpoints:
+    """Return the average time and place of the images of each moment, see `by_moment`."""
     counts = np.diff(np.append(first, len(order)))
     mjd = np.add.reduceat(views.mjd[order], first) / counts
     place = np.add.reduceat(views.place[order], first) / counts[:, None]
-    return light, weight, Viewpoints(mjd, place), detectors[order][first]
+    return Viewpoints(mjd, place)
 
 
 def inverse_metric(weight: Table, ways: Table) -> Table:

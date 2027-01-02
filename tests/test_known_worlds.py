@@ -297,7 +297,7 @@ def test_a_candidate_is_followed_on_its_own_orbit():
     visit = Visit(field, views, rng.uniform(0.5, 1, 40))
     bodies = np.array([[60, -40, 3, -2, 1 / 40], [-90, 20, 0, 0, 1 / 74], [0, 0, -1, 1, 1 / 400]])
     nothing = np.zeros(3)
-    found = Found(nothing + 9, bodies.astype(float), bodies[:, [4, 4]], nothing, visit, 1)
+    found = Found(nothing + 9, bodies, bodies, bodies[:, [4, 4]], nothing, visit, 1)
 
     told = candidates(found, [SKY.images()[0].exposure])
 

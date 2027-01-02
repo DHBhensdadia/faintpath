@@ -21,7 +21,7 @@ from faintpath.elsewhere import Remains
 from faintpath.evidence import Evidence
 from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
-from faintpath.inquiry import NAMES, NIGHTS, as_searched, inquire
+from faintpath.inquiry import NAMES, NIGHTS, GoneError, inquire, searched_again
 from faintpath.limits import light_of_a_unit
 from faintpath.motion import Orbits, Viewpoints, dynamical_time, earth
 from faintpath.orbit_search import EDGE, SAME, OrbitSearch
@@ -154,9 +154,20 @@ def cases(path: Path, number: int, listed: ImageList, say: Say) -> Iterator[Case
     for k in range(len(tested)):
         kind = KNOWN if k in names.known else CHANCE
         say(f"{path.stem}: {kind} signal {k + 1}")
-        evidence = inquire(
-            secret, k + 1, listed, say, fields=FIELDS, every=True, hidden={NAMES}, remains=remains
-        )
+        try:
+            evidence = inquire(
+                secret,
+                k + 1,
+                listed,
+                say,
+                fields=FIELDS,
+                every=True,
+                hidden={NAMES},
+                remains=remains,
+            )
+        except GoneError:
+            say(f"{path.stem}: this version does not find signal {k + 1} any more")
+            continue
         if not evidence.complete:
             raise ArchiveError(
                 "an archive did not answer, so the page would look weaker than it is"
@@ -212,7 +223,7 @@ def _planted(
         distances=AWAY,
         together=1,
     )
-    noise = as_searched(remains, field, outcome.distances).noise
+    noise = searched_again(remains, field, outcome.distances).noise
     strength = noise * np.random.default_rng(number).uniform(*STRENGTH, TRIES)
     search = OrbitSearch(field, STEP, *outcome.distances, os.process_cpu_count() or 1)
     moment = float(dynamical_time(middle))

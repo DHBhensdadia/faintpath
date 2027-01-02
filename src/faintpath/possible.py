@@ -53,7 +53,7 @@ class Possible:
     def of(
         cls,
         ground: Ground,
-        candidate: Candidate,
+        body: Table,
         distances: tuple[float, float],
         count: int = COUNT,
     ) -> Self:
@@ -63,8 +63,8 @@ class Possible:
         ----------
         ground
             The maps of the visit.
-        candidate
-            From the search of this visit.
+        body
+            The orbit with which the search has found it, as five numbers.
         distances
             Nearest and farthest distance of the search in AU.
         count
@@ -72,7 +72,7 @@ class Possible:
         """
         random = np.random.default_rng(SEED)
         visit, limits = ground.visit, (1 / distances[1], 1 / distances[0])
-        top = ground.climb(numbers(visit, candidate), limits)
+        top = ground.climb(body[None], limits)
         best = float(ground.measure(top)[0][0])
         paths, ways = visit.paths_and_ways(top)
         width = np.hypot(np.sqrt(2) * WIDTH / max(best, 1), PLACES)

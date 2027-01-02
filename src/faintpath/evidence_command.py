@@ -16,7 +16,7 @@ from faintpath.environment import software_versions
 from faintpath.evidence import UNKNOWN, Answer, Evidence, Look, Reason, Row
 from faintpath.evidence_drawing import draw
 from faintpath.index_update import current
-from faintpath.inquiry import FIELDS, inquire
+from faintpath.inquiry import FIELDS, GoneError, inquire
 from faintpath.options import QuestionError, say
 from faintpath.outcome import place, share
 from faintpath.results import Result, ResultError
@@ -32,6 +32,8 @@ MOSTLY = 0.5
 """A reason with this share of the light needs no other one."""
 ROUND = 2
 """Digits of a picture in a file."""
+OTHER = 0.5
+"""If the signal is so many σ stronger or weaker with this version, the page says so."""
 
 
 def add_to(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -105,6 +107,12 @@ def execute(options: argparse.Namespace) -> int:
             )
         except NoStudyError as reason:
             return reason.code
+        except GoneError:
+            say(
+                f"This version does not find candidate {number} in its images any more. To compare "
+                f"all candidates, search again: faintpath results repeat {result.code}"
+            )
+            return 1
         except ArchiveError as problem:
             say(str(problem))
             return 1
@@ -233,6 +241,10 @@ def _notes(evidence: Evidence) -> list[str]:
     """Return what was not asked, and the reasons that explain nothing, in short lines."""
     nothing = [reason.name for reason in evidence.reasons if reason.nothing]
     notes = [f"Looked at, but no reason for the light: {', '.join(nothing)}."] if nothing else []
+    if evidence.again and abs(evidence.again - evidence.candidate.signal) > OTHER:
+        notes.append(
+            f"The same images, searched again with this version, show {evidence.again:.1f} σ."
+        )
     if evidence.dimmed > 1:
         notes.append(
             "It is so bright that errors of star shapes and places count more than noise. So every σ "

@@ -30,7 +30,7 @@ def candidate(ground: Ground, body: np.ndarray, signal: float = 9) -> Candidate:
 
 
 GROUND = prepared(add(EMPTY, BODY, 1.8))
-POSSIBLE = Possible.of(GROUND, candidate(GROUND, BODY), (80, 500), 4000)
+POSSIBLE = Possible.of(GROUND, BODY, (80, 500), 4000)
 
 
 def test_an_orbit_is_the_reverse_of_its_five_numbers():
@@ -98,5 +98,5 @@ def test_all_orbits_are_held_by_the_sun():
 
 
 def test_the_same_candidate_gives_the_same_orbits():
-    again = Possible.of(GROUND, candidate(GROUND, BODY), (80, 500), 4000)
+    again = Possible.of(GROUND, BODY, (80, 500), 4000)
     np.testing.assert_array_equal(again.bodies, POSSIBLE.bodies)
