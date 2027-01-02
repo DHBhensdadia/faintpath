@@ -366,7 +366,7 @@ A calm picture must not hide a real change, so this was tested with changes that
 | Steady stars from visit to visit, in their brightest place | half of them change by less than 0.5 to 1.0 %, nine of ten by less than 1.5 to 2.4 % |
 | Stars that we made 1.03 to 3 times brighter in one visit | shown with the right light within 0.7 %. If several bright stars change at once in a field with few stars, within 1.9 % |
 | Points that nobody has listed | steady ones are shown with the right light within 0.6 %, new and moving ones within 2 % |
-| Empty places in the difference of two visits | 68 % within 0.96 to 0.98 σ, 0.2 to 0.5 % beyond 3 σ. Pure chance gives 68 % and 0.3 % |
+| Empty places in the difference of two visits | 68 % within 0.95 to 0.97 σ, 0.2 to 0.4 % beyond 3 σ. Pure chance gives 68 % and 0.3 % |
 | The list of changes, for nine pairs of visits | five entries. One is Eris, which nobody had told the program. The other four are probably errors, two of them at the same star |
 
 A change is only listed if a second detector shows it too. Three things to know:
