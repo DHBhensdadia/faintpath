@@ -313,11 +313,11 @@ def reasons(shown: Shown, touched: Sequence[tuple[str, str, NDArray[np.bool_]]])
     found.append(replace(moment, alone=bool(alone)))
     several = np.unique(shown.detectors).tolist()
     if len(several) > 1:
-        alone = [
+        each = [
             reason("one single detector", f"detector {one}", shown.detectors == one)
             for one in several
         ]
-        found.append(max(alone, key=lambda reason: reason.share - reason.error))
+        found.append(max(each, key=lambda reason: reason.share - reason.error))
     most = max((reason.share for reason in found if reason.counts), default=0.0)
 
     def place(number: int) -> tuple[bool, bool, float]:

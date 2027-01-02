@@ -114,6 +114,12 @@ def test_halves_have_the_same_weight():
     assert abs(first - second) <= 2 * 4
 
 
+def test_the_strongest_moment_is_left_out():
+    flash = four_images(50)
+    (_, rest) = divisions(flash)[-1]
+    assert np.flatnonzero(~rest).tolist() == [20, 21, 22, 23]
+
+
 @pytest.mark.parametrize("seed", range(6))
 def test_one_bright_moment_is_found(seed: int):
     """Its detector explains the light as well. But this says less."""

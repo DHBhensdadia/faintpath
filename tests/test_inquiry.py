@@ -270,6 +270,25 @@ def test_an_asteroid_that_passes_is_named(world, searched: Result):
     assert "433 Eros" not in [reason.about for reason in ask(searched).reasons]
 
 
+def test_asteroids_are_looked_up_at_the_place_and_time_of_the_bright_moments(
+    world, searched: Result, monkeypatch: pytest.MonkeyPatch
+):
+    world()
+    asked = []
+
+    def near(ra: float, dec: float, mjd: float, _: float) -> list[Seen]:
+        asked.append(mjd)
+        away = np.hypot(ra - path(mjd)[0], dec - path(mjd)[1]) * 3600
+        return [Seen(f"at {mjd}", ra, dec, 15.0)] if away < inquiry.PASSING else []
+
+    monkeypatch.setattr(inquiry, "bodies_near", near)
+    one = Inquiry(hidden(searched), 1)
+    found = one.passing()
+    moments = one.shown.strongest(inquiry.MOMENTS)
+    assert asked == [pytest.approx(one.times[own].mean()) for own in moments]
+    assert [own.tolist() for _, own in found] == [own.tolist() for own in moments]
+
+
 def test_a_star_beside_the_path_is_named(world, searched: Result):
     """The stars of the artificial sky have no brightness in Gaia, so they get one here."""
     world(nights=0.0)
