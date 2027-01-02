@@ -81,18 +81,24 @@ def test_a_body_is_found_again_half_a_year_later(there: Again):
     assert np.sqrt(((there.paths[0] - true) ** 2).sum(axis=1).mean()) < 4
 
 
-def test_a_body_is_found_again_if_noise_has_moved_its_orbit(monkeypatch: pytest.MonkeyPatch):
-    """In 1 of 9 cases, the best orbit has over 9 σ² more than the true one, as here."""
+@pytest.mark.parametrize("trial", [29, 142])
+def test_a_body_is_found_again_if_noise_has_moved_its_orbit(
+    trial: int, monkeypatch: pytest.MonkeyPatch
+):
+    """In 1 of 9 cases, the best orbit has over 9 σ² more than the true one, as here.
+
+    The second body is also missed if only 16,000 orbits are followed.
+    """
     monkeypatch.setattr("faintpath.again.PLACES", 2)  # chance does not matter here
     strength = 8 / np.sqrt(IMAGES)
-    images = add(noise(9029), BODY, strength)
-    ground = prepared(images)
+    ground = prepared(add(noise(9000 + trial), BODY, strength))
     top = ground.climb(BODY[None], (1 / DISTANCES[1], 1 / DISTANCES[0]))
     signal, truth = (float(ground.measure(body)[0][0]) for body in (top, BODY[None]))
     assert signal**2 - truth**2 > 9
 
     possible = Possible.of(ground, candidate(ground, top[0], signal), DISTANCES)
-    found = look(ground, possible, DISTANCES, [later(strength, seed=79)], steady(signal))
+    area = later(strength, seed=trial + 50)
+    found = look(ground, possible, DISTANCES, [area], steady(signal))
 
     assert found is not None
     true = followed(GROUND.visit, BODY[None], LEAVING, FIELD, LATER)[0]

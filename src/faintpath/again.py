@@ -24,13 +24,13 @@ from faintpath.tracks import Visit
 
 type Table = NDArray[np.float64]
 
-ORBITS = 16_000
-"""Most orbits that are followed. More of them find nothing else, because the search climbs."""
+ORBITS = 60_000
+"""Most orbits that are followed. With 16,000, none of them was close enough to some bodies."""
 PLACES = 24
 """Other places of the same images where the orbits are tried."""
 BESIDE = 2.7, 6.7
 """How far these places are away, in units of the distance inside which light belongs to a body."""
-KEPT, CHILDREN, CLIMBS = 50, 16, 6
+KEPT, CHILDREN, CLIMBS = 200, 16, 6
 """The best orbits of each step of a climb, how many new ones each of them gets, and the steps."""
 SMALLER = 0.55
 """The new orbits are this much closer after each step."""
