@@ -21,7 +21,7 @@ from faintpath.elsewhere import Remains
 from faintpath.evidence import Evidence
 from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
-from faintpath.inquiry import NAMES, NIGHTS, inquire
+from faintpath.inquiry import NAMES, NIGHTS, as_searched, inquire
 from faintpath.limits import light_of_a_unit
 from faintpath.motion import Orbits, Viewpoints, dynamical_time, earth
 from faintpath.orbit_search import EDGE, SAME, OrbitSearch
@@ -211,7 +211,8 @@ def _planted(
         distances=AWAY,
         together=1,
     )
-    strength = np.random.default_rng(number).uniform(*STRENGTH, TRIES)
+    noise = as_searched(remains, field, outcome.distances).noise
+    strength = noise * np.random.default_rng(number).uniform(*STRENGTH, TRIES)
     search = OrbitSearch(field, STEP, *outcome.distances, os.process_cpu_count() or 1)
     moment = float(dynamical_time(middle))
     for k in range(TRIES):

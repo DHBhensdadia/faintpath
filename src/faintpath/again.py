@@ -9,14 +9,15 @@ The answer is one number: how many times more often a body would show this light
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.stats import norm
 
 from faintpath.motion import Viewpoints
-from faintpath.orbit_search import ENOUGH, MOST, OWN, Ground, Maps
+from faintpath.orbit_search import ENOUGH, FEWEST, MOST, OWN, Ground, Maps
 from faintpath.possible import SEED, TOGETHER, Possible, bound, followed, measured
 from faintpath.square import SquareField
 from faintpath.tracks import Visit
@@ -46,6 +47,10 @@ MUCH_BRIGHTER = 0.05, 3.0
 SURE = 1e4
 """No visit and no other telescope counts more often than this. Nobody knows their mistakes better."""
 FACTORS = 60
+BORDER = 1.5
+"""Places this close to the border of the images are not used for it, in units of `Area.own`."""
+SAMPLES = 100
+"""Orbits on which the noise of an area is measured."""
 
 
 @dataclass(frozen=True)
@@ -62,21 +67,69 @@ class Area:
     """Distance between two places of the raster in arcseconds."""
     own: float = OWN
     """Light this close to a body belongs to it, in arcseconds."""
+    noise: float = 1.0
+    """Width of the noise along orbits, in units of the stated noise. The search measures it, too."""
+
+    @property
+    def most(self) -> Table:
+        """Most signal of each image in σ. The limit of the search is in units of the stated noise."""
+        return np.full(len(self.light), MOST / self.noise)
 
     def ground(self, *hidden: Table) -> Ground:
-        """Return the maps for a search. The light along the `hidden` paths is taken away."""
+        """Return the maps for a search. The light along the `hidden` paths is taken away.
+
+        Their signals are in units of the real noise.
+        """
         root = MOST * np.sqrt(self.weight)
-        light, weight = np.clip(self.light, -root, root), self.weight
+        light = np.clip(self.light, -root, root) / self.noise**2
+        weight = self.weight / self.noise**2
         if hidden:
             side = self.weight.shape[1]
             steps = self.step * (np.arange(side) - side // 2)
-            weight = weight.copy()
             for path in hidden:
                 north, west = np.moveaxis(path, -1, 0)[..., None] - steps
                 weight[north[:, :, None] ** 2 + west[:, None] ** 2 < self.own**2] = 0
             light = np.where(weight > 0, light, 0)
         visit = Visit(self.field, self.views, self.weight.sum(axis=(1, 2)))
         return Ground(light, weight, visit, self.step)
+
+    def measured(self, paths: Table) -> Self:
+        """Return the same images with the real noise, measured along paths.
+
+        The same paths are laid over all places of the images. Nearly all of these places are empty,
+        so what they show is noise. In a crowd it is less than stated, because there the model of
+        the fixed sky explains a part of it and is careful with the rest.
+
+        Parameters
+        ----------
+        paths
+            Of some orbits, in arcseconds: orbit, image, and north or west. Only the first ones
+            are used.
+        """
+        ground = replace(self, noise=1.0).ground()
+        side = self.weight.shape[1]
+        steps = paths[:SAMPLES] / self.step
+        steps = steps - np.nanmedian(steps, axis=1, keepdims=True)
+        # An image that cannot show the body, or is a whole field away, adds nothing.
+        steps = np.clip(np.nan_to_num(steps, nan=side), -side, side)
+        widths, edge = [], round(BORDER * self.own / self.step)
+        for path in np.rint(steps).astype(int).tolist():
+            light, weight = np.zeros((2, side, side), np.float32)
+            for k, (north, west) in enumerate(path):
+                rows, columns = _overlap(north, side), _overlap(west, side)
+                light[rows[0], columns[0]] += ground.light[k][rows[1], columns[1]]
+                weight[rows[0], columns[0]] += ground.weight[k][rows[1], columns[1]]
+            shown = weight > ground.least
+            shown[:edge] = shown[-edge:] = shown[:, :edge] = shown[:, -edge:] = False
+            if np.count_nonzero(shown) > FEWEST:
+                middle = np.median(np.abs(light[shown]) / np.sqrt(weight[shown]))
+                widths.append(1.4826 * float(middle))
+        return replace(self, noise=float(np.median(widths)) if widths else 1.0)
+
+
+def _overlap(shift: int, side: int) -> tuple[slice, slice]:
+    """Return the part of a map that is still inside after a shift, and where it was before."""
+    return slice(max(-shift, 0), side - max(shift, 0)), slice(max(shift, 0), side + min(shift, 0))
 
 
 @dataclass(frozen=True)
@@ -99,6 +152,8 @@ class Again:
     """Where this orbit is in each area, in arcseconds north and west."""
     visits: int = 1
     """Visits that were looked at. Each of them can count as much as `SURE`."""
+    areas: tuple[Area, ...] = ()
+    """The images, with their real noise."""
 
     @property
     def usual(self) -> float:
@@ -157,6 +212,7 @@ def look(
     hunt = _Hunt(own, possible, distances, areas)
     if not hunt.covered:
         return None
+    areas = hunt.areas
     random = np.random.default_rng(SEED)
     found, body, leaving = hunt.most(
         [area.ground() for area in areas], [np.zeros(2) for _ in areas]
@@ -178,6 +234,7 @@ def look(
         leaving,
         tuple(paths),
         len({area.name for area in areas}),
+        tuple(areas),
     )
 
 
@@ -198,7 +255,7 @@ def steady(signal: float) -> Table:
     return factors
 
 
-def signal_of(light: Table | float, weight: Table) -> Table:
+def signal_of(light: Table | float, weight: Table, most: Table | float = MOST) -> Table:
     """Return the signal of steady bodies in σ. No image counts more than it does in the search.
 
     Parameters
@@ -207,9 +264,11 @@ def signal_of(light: Table | float, weight: Table) -> Table:
         Of each body.
     weight
         On the path of each body (row) in each image (column).
+    most
+        Most signal of an image, one value or one for each of them.
     """
     root = np.sqrt(weight)
-    shown = np.minimum(np.reshape(light, (-1, 1)) * root, MOST)
+    shown = np.minimum(np.reshape(light, (-1, 1)) * root, most)
     return (shown * root).sum(axis=1) / np.sqrt(np.maximum((root**2).sum(axis=1), 1e-30))
 
 
@@ -242,7 +301,8 @@ def added(area: Area, path: Table, reach: float, images: NDArray[np.bool_] | Non
         to, there = np.ix_(*here), np.ix_(rows[here[0]], columns[here[1]])
         light[to] += np.clip(area.light[k][there], -root[k][there], root[k][there])
         weight[to] += area.weight[k][there]
-    return np.divide(light, np.sqrt(weight), out=np.full_like(light, np.nan), where=weight > 0)
+    root = np.sqrt(weight) * area.noise
+    return np.divide(light, root, out=np.full_like(light, np.nan), where=weight > 0)
 
 
 class _Hunt:
@@ -255,7 +315,7 @@ class _Hunt:
         distances: tuple[float, float],
         areas: Sequence[Area],
     ) -> None:
-        self.own, self.possible, self.areas = own, possible, areas
+        self.own, self.possible = own, possible
         self.limits = 1 / distances[1], 1 / distances[0]
         random = np.random.default_rng(SEED)
         count = min(len(possible), ORBITS)
@@ -263,7 +323,9 @@ class _Hunt:
         self.bodies, self.leaving = possible.bodies[some], possible.leaving[some]
         self.signal, self.share = possible.signal[some], possible.share[some]
         self.paths = [possible_places(possible, some, area) for area in areas]
-        grounds = [area.ground() for area in areas]
+        self.areas = [area.measured(path) for area, path in zip(areas, self.paths, strict=True)]
+        """With their real noise."""
+        grounds = [area.ground() for area in self.areas]
         reached = np.sum(
             [_along(ground, path)[1] for ground, path in zip(grounds, self.paths, strict=True)],
             axis=0,
@@ -284,7 +346,8 @@ class _Hunt:
             area.ground().along(path[orbits])[2]
             for area, path in zip(self.areas, self.paths, strict=True)
         ]
-        return signal_of(self.possible.light * factors, np.hstack(weights))
+        most = np.concatenate([area.most for area in self.areas])
+        return signal_of(self.possible.light * factors, np.hstack(weights), most)
 
     def most(
         self, grounds: Sequence[Ground], shifts: Sequence[Table]

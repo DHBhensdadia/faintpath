@@ -7,7 +7,18 @@ import pytest
 from test_orbit_search import BODY, IMAGES, WIDTH, noise
 from test_possible import GROUND, LATER, POSSIBLE
 
-from faintpath.again import BESIDE, CHANGES, LOST, SURE, Again, Area, _beside, look, steady
+from faintpath.again import (
+    BESIDE,
+    CHANGES,
+    LOST,
+    SURE,
+    Again,
+    Area,
+    _beside,
+    look,
+    signal_of,
+    steady,
+)
 from faintpath.possible import Table, followed, measured
 from faintpath.square import SquareField
 
@@ -86,6 +97,46 @@ def test_a_bright_thing_beside_the_strip_is_no_body():
 
     assert found is not None
     assert measured(GROUND, found.body[None])[0] ** 2 > best**2 - LOST
+
+
+@pytest.mark.parametrize("real", [0.6, 1.0, 1.4])
+def test_the_real_noise_is_measured(real: float):
+    """The model of the fixed sky is careful in a crowd. Then the stated noise is too high."""
+    paths = followed(GROUND.visit, POSSIBLE.bodies[:40], np.zeros(40), FIELD, LATER)
+    images = later(BRIGHT)
+    found = replace(images, light=images.light * real).measured(paths)
+    assert found.noise == pytest.approx(real, rel=0.06)
+    signal = found.ground().measure(np.zeros((1, 5)))[0]
+    assert signal == pytest.approx(images.ground().measure(np.zeros((1, 5)))[0], rel=0.1)
+    assert found.measured(paths + 1e5).noise == pytest.approx(real, rel=0.06)
+    paths[:, :5] += np.reshape([1e5, -1e5, 800, -800, np.nan], (5, 1))
+    assert found.measured(paths).noise == pytest.approx(real, rel=0.06)
+
+
+def test_a_wrong_stated_noise_does_not_change_the_answer(there: Again):
+    """The images state twice the variance that they have."""
+    images = later(BRIGHT, seed=7)
+    careful = replace(images, light=images.light / 2, weight=images.weight / 2)
+    found = look(GROUND, POSSIBLE, DISTANCES, [careful], steady(9))
+    assert found is not None
+    assert found.areas[0].noise == pytest.approx(0.5**0.5 * there.areas[0].noise, rel=0.01)
+    assert found.found == pytest.approx(there.found, rel=0.03)
+    assert found.usual == pytest.approx(there.usual, rel=0.03)
+    assert found.elsewhere.mean() == pytest.approx(there.elsewhere.mean(), rel=0.05)
+
+
+@pytest.mark.parametrize("real", [0.7, 1.0])
+def test_no_image_shows_more_than_its_limit(real: float):
+    """What a bright body is expected to show has the same limit as what it can show."""
+    bright = replace(later(0), light=np.full((IMAGES, SIDE, SIDE), 1e6, np.float32), noise=real)
+    ground = bright.ground()
+    shown = ground.light / np.sqrt(ground.weight)
+    assert shown.max(axis=(1, 2)) == pytest.approx(bright.most)
+    assert shown.min(axis=(1, 2)) == pytest.approx(bright.most)
+    sure = ground.weight[:, 0, 0][None].astype(float)
+    assert signal_of(1e6, sure, bright.most)[0] == pytest.approx(
+        ground.light[:, 0, 0].sum() / np.sqrt(sure.sum())
+    )
 
 
 def test_chance_is_measured_at_other_places():

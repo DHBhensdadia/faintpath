@@ -72,8 +72,9 @@ def area(name: str, first: float, strength: float, unit: float, seed: int = 1) -
 
 
 @pytest.fixture(scope="module")
-def searched(tmp_path_factory: pytest.TempPathFactory) -> Result:
-    """Return the stored search in which the world was found."""
+def searched(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Result:
+    """Return the stored search in which the world was found, in the artificial sky."""
+    request.getfixturevalue("artificial")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("FAINTPATH_DATA", str(tmp_path_factory.mktemp("searched")))
         known(patch)
@@ -208,6 +209,14 @@ def test_a_real_world_is_there_again(world, searched: Result):
     assert found.candidate == searched.outcome.signals[0]
     assert {row.name for row in found.parts} >= {"first half of the visit"}
     assert found.size == searched.outcome.field.size
+
+
+@pytest.mark.usefixtures("world")
+def test_the_evidence_measures_signals_as_the_search_does(searched: Result):
+    one = Inquiry(hidden(searched), 1)
+    assert one.noise == pytest.approx(1, abs=0.1)
+    assert one.possible.signal.max() == pytest.approx(one.candidate.signal, rel=0.05)
+    assert one.shown.signal == pytest.approx(one.candidate.signal, rel=0.1)
 
 
 def test_what_is_not_there_again_is_no_body(world, searched: Result):

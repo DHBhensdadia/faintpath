@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from faintpath import ztf
-from faintpath.again import Again, Area, added, look, signal_of, steady
+from faintpath.again import SAMPLES, Again, Area, added, look, signal_of, steady
 from faintpath.archive import ArchiveError
 from faintpath.disturbances import CAUSES, STRANGE, TOUCHED, disturbances
 from faintpath.elsewhere import Change, OtherVisit, Remains, maps, order, other_visits
@@ -30,9 +30,11 @@ from faintpath.evidence import (
 from faintpath.image_index import ImageList
 from faintpath.light import AB_ZERO
 from faintpath.motion import Viewpoints, civil_time, dynamical_time, earth
-from faintpath.possible import Possible, followed
+from faintpath.orbit_search import STEP_OF_ORBITS
+from faintpath.possible import SEED, Possible, followed
 from faintpath.results import Result, now
 from faintpath.search import SAME, order_of
+from faintpath.square import SquareField
 from faintpath.stack import STEP
 from faintpath.study import NoStudyError
 from faintpath.target import today
@@ -64,6 +66,15 @@ WAIT = 200.0
 """After so many days, images of ZTF are public for sure."""
 
 
+def as_searched(remains: Remains, field: SquareField, distances: tuple[float, float]) -> Area:
+    """Return the images of a search with the noise along its orbits, as the search measures it."""
+    area, _ = remains.area("search", field)
+    visit = area.ground().visit
+    orbits = visit.orbits(STEP_OF_ORBITS, *distances)
+    some = np.random.default_rng(SEED).permutation(len(orbits))[:SAMPLES]
+    return area.measured(visit.paths(orbits[some]))
+
+
 class Inquiry:
     """One candidate of a stored search, with the images that have found it."""
 
@@ -93,8 +104,8 @@ class Inquiry:
         self.field, self.distances = outcome.field, outcome.distances
         self.order = order_of(result)
         self.remains = remains or maps(self.order)
-        searched, _ = self.remains.area("search", self.field)
-        self.ground = searched.ground()
+        searched = as_searched(self.remains, self.field, self.distances)
+        self.noise, self.ground = searched.noise, searched.ground()
         self.possible = Possible.of(self.ground, self.candidate, self.distances)
         self.light = self.candidate.light or 0.0
         """In µJy."""
@@ -120,7 +131,9 @@ class Inquiry:
         """All images apart, also those of the same moment."""
         remains = self.remains
         views = Viewpoints.of(remains.exposures)
-        return Area("search", self.field, views, remains.light, remains.weight, STEP)
+        return Area(
+            "search", self.field, views, remains.light, remains.weight, STEP, noise=self.noise
+        )
 
     @cached_property
     def shown(self) -> Shown:
@@ -228,7 +241,7 @@ class Inquiry:
             if any(shot.band == band for shot in shown)
         )
         name = f"ZTF: {len(shown)} images ({bands})"
-        picture = added(area, again.paths[0], CLOSE)
+        picture = added(again.areas[0], again.paths[0], CLOSE)
         row = Row(name, again.found, again.usual, picture, 2 * CLOSE, again.chance[0])
         return Look(
             "ZTF, another telescope, in the same nights", again.times, again.covered, (row,)
@@ -260,26 +273,26 @@ class Inquiry:
         if again is None:
             return None
         names = list(dict.fromkeys(area.name for area in areas))
-        rows = tuple(
-            row for name in names if (row := self._visit_row(name, areas, again)) is not None
-        )
+        rows = tuple(row for name in names if (row := self._visit_row(name, again)) is not None)
         return Look("SPHEREx, in other visits", again.times, again.covered, rows)
 
-    def _visit_row(self, name: str, areas: list[Area], again: Again) -> Row | None:
+    def _visit_row(self, name: str, again: Again) -> Row | None:
         """Return the light in one visit, along the orbit that fits all of them best."""
         light = weight = 0.0
-        sure, picture = [], None
-        for area, path in zip(areas, again.paths, strict=True):
+        sure, most, picture = [], [], None
+        for area, path in zip(again.areas, again.paths, strict=True):
             if area.name != name:
                 continue
             _, own, seen, _ = area.ground().along(np.nan_to_num(path, nan=1e6)[None])
             light, weight = light + float(own.sum()), weight + float(seen.sum())
             sure.append(seen)
+            most.append(area.most)
             if picture is None or seen.sum() >= weight / 2:
                 picture = added(area, path, WIDE)
         if weight <= 0 or picture is None:
             return None
-        expected = float(signal_of(self.possible.light, np.hstack(sure))[0])
+        light_of_body = self.possible.light
+        expected = float(signal_of(light_of_body, np.hstack(sure), np.concatenate(most))[0])
         found = light / np.sqrt(weight)
         return Row(f"SPHEREx, {name}", found, expected, picture, 2 * WIDE, again.chance[0])
 
