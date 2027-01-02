@@ -548,7 +548,7 @@ The images that have found it                              found  a steady body
   detector 3                                               3.7 σ          4.7 σ
   first half of the visit                                  6.2 σ          5.3 σ
   second half of the visit                                 4.4 σ          5.3 σ
-  without its strongest moment                             7.1 σ          7.4 σ
+  without its strongest moment                             6.6 σ          7.2 σ
   They were chosen because they show a signal, so they cannot prove a body.
 …
 ANSWER: known. This is 90377 Sedna (2003 VB12).

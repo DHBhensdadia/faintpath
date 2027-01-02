@@ -1,6 +1,6 @@
-<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 916' font-family='system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 938' font-family='system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
 <title>Signal 1 of result dbe5f2565d7c, 2025-08-18 to 2025-09-15</title>
-<rect width='960' height='916' fill='#ffffff'/>
+<rect width='960' height='938' fill='#ffffff'/>
 <text x='30.0' y='30.0' font-size='12' fill='#5b6272' >Signal 1 of result dbe5f2565d7c, 2025-08-18 to 2025-09-15</text>
 <text x='30.0' y='47.0' font-size='12' fill='#5b6272' >04:07:06.7 +08:50:13 · 8.0 σ · 54 to 88 AU · 35 µJy · chance: below 1 in 1,000 searches</text>
 <text x='30.0' y='76.0' font-size='18' fill='#1f2430' font-weight='600'>Known. This is 90377 Sedna (2003 VB12).</text>
@@ -56,16 +56,20 @@
 <text x='108.0' y='663.0' font-size='13' fill='#1f2430' >second half of the visit</text>
 <path d='M622.3 659.0H683.1' stroke='#1f5fae' stroke-width='2'/><circle cx='652.7' cy='659.0' r='5' fill='#1f5fae'/>
 <text x='930.0' y='663.0' font-size='13' fill='#1f2430' text-anchor='end'>4.4 / 5.3 σ</text>
-<image x='30' y='696' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAABvElEQVR42hXIy3LSUBgA4F9th9BQascmpGlCmgsNhMkJhABJ4OSccAltCa2a0ikQxhkXOs4448KOCxcufAKfwKUrl+5c+gA+ie+gfssPmu74adDg4EGJ332kxyO6uM7WwMuWa5v78B9jz+9W6xkOoSif1GKfY5l/q46ulnlOWhrIYUiusfD4kCsyFhm0R89CswL+ap1MfO7ACsxTS1cF53ail2GUX3ZDr1RokvHEl4Vj+2bRPgaa2sYAV+DQDGYEuS0nSeMINEy9aNzjxDa+iCd55trDJIP9zvPxIMK983ef7vPbVy8CxY6GUBTJjIbB9O2P398/37/OuhXVNoB9Qrdb4uH8559fXz6saJ03XRu84PLleprE4ftvXz9u5o6ou10b0qTlWHS1DPHmzXa1NMsnpiaCbzKMGNxtKMJ4kC09SW/oFrSrDw960bDfMJAu9Yd1FLsKhaB52r4gculIsQyL2HsScQ58WNDB/GbKAxx5Q3JeBbbe0TTI0nGSYgH20GKKNICCpEkskH4djVyujK5SR+B2dsSasFsApMpWZLJFg3b0aqOJHINnFVD1M6WmloCvK0aXdpEjsczZX518WJSDBwcrAAAAAElFTkSuQmCC'><title>60 arcseconds wide, north is up</title></image>
+<image x='30' y='696' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAABuElEQVR42hWQy3LSYBhAv7EzDoW2DLfQliYNMfwkkYTc+UPyJ6G5AQVqU2pLq9JxtJuuHGesa1/AR3DdGVc+ggvfxPcQz/LMnM0B2RwthmIVoERtAeuH0fJmfQ8VWjZktA3/2RLT/PbDRRbDs6N21zWrzwsbSwfj+fU6G8pAYY9kDlXeZ6vF3shAJI8sBObqTUTMWkWP+ryKqLK2Gr88hGQ91SytVNRPRml4vFvVLqdyC+K8x2DSgDKnpamMBCXKHA86cax5sV7YQ9YkGeUzRcTkFVSGq4zEkRF+/Pp4l7+7xW0FY6ij9DQ6iacPT39+fvv0PseMILPQ4rK3164Z3Pz6+/v7lyuC9iVLgWhyef/aDzz8+enH42raa76wCYZl7vt2uJjZ5O5hOV/262xP6IAqVJvCcHpORCf0zq5GCAk0Av5o+4B4tiUy3Z6VhNogMQ4w2BIazH2mdsj2NTJR9vjErA1gMcST86gJQAVZNGagrLoiBxeZG6ZuA0DIzwxuM1/W2R0InE6XmFSJT2YOv0nYgVDcAYVr8Z7aqAlEFzoiL9k6W5eAa7O0JNULLUSjQWgr6vFuWfsHe/hadgfGSfgAAAAASUVORK5CYII='><title>60 arcseconds wide, north is up</title></image>
 <path d='M23 723.0h5M86 723.0h5' stroke='#ffb000' stroke-width='3'/>
 <text x='108.0' y='727.0' font-size='13' fill='#1f2430' >without its strongest moment</text>
-<path d='M652.2 723.0H695.6' stroke='#1f5fae' stroke-width='2'/><circle cx='673.9' cy='723.0' r='5' fill='#1f5fae'/>
-<text x='930.0' y='727.0' font-size='13' fill='#1f2430' text-anchor='end'>7.1 / 7.4 σ</text>
+<path d='M643.8 723.0H688.4' stroke='#1f5fae' stroke-width='2'/><circle cx='666.1' cy='723.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='727.0' font-size='13' fill='#1f2430' text-anchor='end'>6.6 / 7.2 σ</text>
 <text x='30.0' y='816.0' font-size='13' fill='#1f2430' font-weight='600'>How much of its light an ordinary reason explains</text>
-<text x='30.0' y='840.0' font-size='12' fill='#5b6272' >one single detector (detector 2)</text>
+<text x='30.0' y='840.0' font-size='12' fill='#5b6272' >one single moment (4 images)</text>
 <rect x='440' y='830' width='360' height='12' fill='#e3e6ec'/>
-<rect x='440' y='830' width='25.8' height='12' fill='#5b6272'/>
-<text x='930.0' y='840.0' font-size='12' fill='#5b6272' text-anchor='end'>7 ± 16 %</text>
-<text x='30.0' y='868.0' font-size='12' fill='#5b6272' >Looked at, but no reason for the light: one single moment, electronic copy of a bright star, the</text>
-<text x='30.0' y='886.0' font-size='12' fill='#5b6272' >edge of the image, a particle hit the camera, afterglow of an earlier star, pixels that do not work.</text>
+<rect x='440' y='830' width='31.4' height='12' fill='#5b6272'/>
+<text x='930.0' y='840.0' font-size='12' fill='#5b6272' text-anchor='end'>9 ± 14 %</text>
+<text x='30.0' y='862.0' font-size='12' fill='#5b6272' >one single detector (detector 2)</text>
+<rect x='440' y='852' width='360' height='12' fill='#e3e6ec'/>
+<rect x='440' y='852' width='25.8' height='12' fill='#5b6272'/>
+<text x='930.0' y='862.0' font-size='12' fill='#5b6272' text-anchor='end'>7 ± 16 %</text>
+<text x='30.0' y='890.0' font-size='12' fill='#5b6272' >Looked at, but no reason for the light: electronic copy of a bright star, the edge of the image, a</text>
+<text x='30.0' y='908.0' font-size='12' fill='#5b6272' >particle hit the camera, afterglow of an earlier star, pixels that do not work.</text>
 </svg>
