@@ -423,6 +423,13 @@ def inquire(
                 skipped += [missed] if complete or missed not in skipped else []
                 complete = False
                 continue
+            except MemoryError:  # Millions of stars. Another question would not change it.
+                crowded = (
+                    f"a field of the visit of {visit.when} has too many stars for this computer's "
+                    "memory"
+                )
+                skipped += [crowded] if crowded not in skipped else []
+                area = None
             left -= 1
             if area is not None:
                 areas.append(area)

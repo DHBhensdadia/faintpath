@@ -324,6 +324,19 @@ def test_an_answer_with_gaps_is_asked_for_again(
     assert "SPHEREx, visit 1" in capsys.readouterr().out
 
 
+def test_a_field_with_too_many_stars_does_not_end_the_inquiry(
+    world, searched: Result, capsys: pytest.CaptureFixture[str]
+):
+    results.keep(hidden(searched), print)
+    code = hidden(searched).code
+    world(nights=0.0, months=(MemoryError(),))
+    assert main(["evidence", code, "--all"]) == 0
+    told = capsys.readouterr().out
+    assert "ANSWER: no body" in told
+    assert "a field of the visit of visit 1 has too many stars for this computer's memory" in told
+    assert "Ask again later" not in told
+
+
 @pytest.mark.usefixtures("world")
 @pytest.mark.parametrize("cause", [ArchiveError("no connection"), ValueError("too few")])
 def test_only_a_missing_connection_is_worth_another_question(

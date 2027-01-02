@@ -148,6 +148,8 @@ def cases(path: Path, number: int, listed: ImageList, say: Say) -> Iterator[Case
         return
     here = list(studies(order_of(result)))
     remains = _joined(here, [study.sky.for_search(study.searched) for study in here])
+    found = _planted(result, number, here, remains) if wanted else None
+    del here  # The models of the fixed sky need gigabytes, and the other visits need them, too.
     secret = replace(result, outcome=replace(outcome, names=Names({})))
     for k in range(len(tested)):
         kind = KNOWN if k in names.known else CHANCE
@@ -160,7 +162,6 @@ def cases(path: Path, number: int, listed: ImageList, say: Say) -> Iterator[Case
                 "an archive did not answer, so the page would look weaker than it is"
             )
         yield Case(kind, path.stem, names.known.get(k, ""), evidence)
-    found = _planted(result, number, here, remains) if wanted else None
     if found is None:
         return
     body, planted, left, k = found
