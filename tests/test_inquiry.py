@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from artificial_sky import moving, offer
 from conftest import VISIT
+from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter
 from test_search import SEARCH
 from test_subtraction import SKY, path
@@ -29,6 +30,7 @@ from faintpath.evidence import Answer, Evidence
 from faintpath.image_index import EXPOSURE, STRANGE, ImageList
 from faintpath.inquiry import Inquiry, inquire
 from faintpath.motion import Viewpoints, dynamical_time, earth
+from faintpath.orbit_search import Ground
 from faintpath.outcome import Names
 from faintpath.results import Result
 from faintpath.search import order_of as search_order
@@ -72,8 +74,9 @@ def area(name: str, first: float, strength: float, unit: float, seed: int = 1) -
 
 
 @pytest.fixture(scope="module")
-def searched(tmp_path_factory: pytest.TempPathFactory) -> Result:
-    """Return the stored search in which the world was found."""
+def searched(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Result:
+    """Return the stored search in which the world was found, in the artificial sky."""
+    request.getfixturevalue("artificial")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("FAINTPATH_DATA", str(tmp_path_factory.mktemp("searched")))
         known(patch)
@@ -119,11 +122,16 @@ def world(
         nights: float | str | Exception | None = None,
         months: tuple[float | Exception | None, ...] = (),
         passing: list[Seen] | Exception | None = None,
+        careful: float = 1.0,
     ) -> None:
         """Say how bright the world is in ZTF and in each other visit, in σ for each image.
 
-        A text or nothing stands for images that are not there.
+        A text or nothing stands for images that are not there. Careful images state this much more
+        variance than they have.
         """
+
+        def stated(images: Area) -> Area:
+            return replace(images, light=images.light / careful, weight=images.weight / careful)
 
         def near(_: float, __: float, ___: float, radius: float) -> list[Seen]:
             if isinstance(passing, Exception):
@@ -136,7 +144,8 @@ def world(
             return [] if nights is None else [SimpleNamespace(band="zr")] * 16
 
         def images(shown: list, *_: object) -> tuple[Area, list] | None:
-            return (area("ztf", VISIT - 5, float(str(nights)), unit, 3), shown) if shown else None
+            found = stated(area("ztf", VISIT - 5, float(str(nights)), unit, 3)) if shown else None
+            return (found, shown) if found else None
 
         def visits(one: Inquiry, _: ImageList) -> list[OtherVisit]:
             return [
@@ -150,7 +159,7 @@ def world(
                 raise light
             if light is None or number:
                 return None
-            return area(visit.when, VISIT + visit.after, light, unit, int(visit.after))
+            return stated(area(visit.when, VISIT + visit.after, light, unit, int(visit.after)))
 
         monkeypatch.setattr(inquiry, "bodies_near", near)
         monkeypatch.setattr(inquiry.ztf, "shots", shots)
@@ -208,6 +217,73 @@ def test_a_real_world_is_there_again(world, searched: Result):
     assert found.candidate == searched.outcome.signals[0]
     assert {row.name for row in found.parts} >= {"first half of the visit"}
     assert found.size == searched.outcome.field.size
+
+
+@pytest.mark.usefixtures("world")
+def test_the_evidence_measures_signals_as_the_search_does(searched: Result):
+    one = Inquiry(hidden(searched), 1)
+    assert one.noise == pytest.approx(1, abs=0.1)
+    assert one.possible.signal.max() == pytest.approx(one.candidate.signal, rel=0.05)
+    assert one.shown.signal == pytest.approx(one.candidate.signal, rel=0.1)
+
+
+def test_a_wrong_stated_noise_changes_nothing(world, searched: Result, remains: elsewhere.Remains):
+    """In a crowd all images state too much noise. The page has to measure it.
+
+    Without that, all signals would be 41 % too high or too low. Some differ by up to 20 %, because
+    the limit for a single image is in units of the stated noise, as in a search.
+    """
+    world(nights=USUAL, months=(USUAL,))
+    right = ask(searched, every=True)
+    world(nights=USUAL, months=(USUAL,), careful=2.0)
+    wrong = replace(remains, light=remains.light / 2, weight=remains.weight / 2)
+    found = ask(searched, every=True, remains=wrong)
+
+    assert found.answer is right.answer
+    for one, other in zip(found.looks, right.looks, strict=True):
+        for row, same in zip(one.rows, other.rows, strict=True):
+            assert row.found == pytest.approx(same.found, rel=0.2)
+            assert row.expected == pytest.approx(same.expected, rel=0.2)
+            middle = len(row.picture) // 2
+            assert row.picture[middle, middle] == pytest.approx(row.found, rel=0.1)
+    one, usual = (Inquiry(hidden(searched), 1, images) for images in (wrong, remains))
+    assert one.noise == pytest.approx(usual.noise / np.sqrt(2), rel=0.02)
+    assert one.shown.signal == pytest.approx(one.possible.signal.max(), rel=0.1)
+
+
+def signal_along(ground: Ground, paths: NDArray[np.float64]) -> float:
+    """Return how many σ there are along a path."""
+    _, light, weight, _ = ground.along(paths)
+    return float(light.sum() / np.sqrt(weight.sum()))
+
+
+def test_a_very_bright_world_is_there_again(
+    world, searched: Result, monkeypatch: pytest.MonkeyPatch
+):
+    """No image counts more than 4 σ, so close to a very bright body the signal is flat."""
+    world()
+    offer(monkeypatch, SKY, moving(SKY.images(), path, 30.0))
+    bright = elsewhere.maps(search_order(searched))
+    one = Inquiry(hidden(searched), 1, bright)
+    assert one.dimmed > 20
+    assert Inquiry(hidden(searched), 1).dimmed == 1
+    path_in_images = one.path(one.single.views)
+    for ground, along in (
+        (one.ground, one.ground.visit.paths(one.possible.bodies[[one.possible.best]])),
+        (one.single.ground(), path_in_images[None]),
+    ):
+        there, beside = (signal_along(ground, along + np.array([0, off])) for off in (0, 3))
+        assert beside < 0.98 * there
+
+    for later in (60, 150):
+        images = area("later", VISIT + later, 100 * USUAL, one.possible.light / 100, later)
+        found = one.look_again([images])
+        assert found
+        assert found.times > 1000
+        assert found.rows[0].found == pytest.approx(found.rows[0].expected, rel=0.3)
+        assert found.rows[0].picture[5:-5, 5:-5].max() == pytest.approx(
+            found.rows[0].found, rel=0.2
+        )
 
 
 def test_what_is_not_there_again_is_no_body(world, searched: Result):
@@ -313,6 +389,19 @@ def test_an_answer_with_gaps_is_asked_for_again(
     world(nights=0.0, months=(0.0,))
     assert main(["evidence", code, "--all"]) == 0
     assert "SPHEREx, visit 1" in capsys.readouterr().out
+
+
+def test_a_field_with_too_many_stars_does_not_end_the_inquiry(
+    world, searched: Result, capsys: pytest.CaptureFixture[str]
+):
+    results.keep(hidden(searched), print)
+    code = hidden(searched).code
+    world(nights=0.0, months=(MemoryError(),))
+    assert main(["evidence", code, "--all"]) == 0
+    told = capsys.readouterr().out
+    assert "ANSWER: no body" in told
+    assert "a field of the visit of visit 1 has too many stars for this computer's memory" in told
+    assert "Ask again later" not in told
 
 
 @pytest.mark.usefixtures("world")

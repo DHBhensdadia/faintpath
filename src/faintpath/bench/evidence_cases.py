@@ -21,7 +21,7 @@ from faintpath.elsewhere import Remains
 from faintpath.evidence import Evidence
 from faintpath.exposure import Exposure
 from faintpath.image_index import ImageList
-from faintpath.inquiry import NAMES, NIGHTS, inquire
+from faintpath.inquiry import NAMES, NIGHTS, as_searched, inquire
 from faintpath.limits import light_of_a_unit
 from faintpath.motion import Orbits, Viewpoints, dynamical_time, earth
 from faintpath.orbit_search import EDGE, SAME, OrbitSearch
@@ -148,6 +148,8 @@ def cases(path: Path, number: int, listed: ImageList, say: Say) -> Iterator[Case
         return
     here = list(studies(order_of(result)))
     remains = _joined(here, [study.sky.for_search(study.searched) for study in here])
+    found = _planted(result, number, here, remains) if wanted else None
+    del here  # The models of the fixed sky need gigabytes, and the other visits need them, too.
     secret = replace(result, outcome=replace(outcome, names=Names({})))
     for k in range(len(tested)):
         kind = KNOWN if k in names.known else CHANCE
@@ -160,7 +162,6 @@ def cases(path: Path, number: int, listed: ImageList, say: Say) -> Iterator[Case
                 "an archive did not answer, so the page would look weaker than it is"
             )
         yield Case(kind, path.stem, names.known.get(k, ""), evidence)
-    found = _planted(result, number, here, remains) if wanted else None
     if found is None:
         return
     body, planted, left, k = found
@@ -211,7 +212,8 @@ def _planted(
         distances=AWAY,
         together=1,
     )
-    strength = np.random.default_rng(number).uniform(*STRENGTH, TRIES)
+    noise = as_searched(remains, field, outcome.distances).noise
+    strength = noise * np.random.default_rng(number).uniform(*STRENGTH, TRIES)
     search = OrbitSearch(field, STEP, *outcome.distances, os.process_cpu_count() or 1)
     moment = float(dynamical_time(middle))
     for k in range(TRIES):

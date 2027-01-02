@@ -58,8 +58,10 @@ PIXEL = 1.01
 OWN = 5.0
 """Light this close to a body belongs to it, in arcseconds."""
 FLAT = 0.03
-"""Where ZTF has no older image to subtract, all pixels have the same value. Real sky never has one
-value in such a share of its pixels, also if the image was compressed."""
+"""Where ZTF has no older image to subtract, all pixels have the same value, far below the sky. Real
+sky never has one value in such a share of its pixels, also if the image was compressed."""
+SPREAD = 1.0
+"""Compressing an image changes such a value by less than this, in counts. The sky varies by more."""
 LOWEST = -30.0
 """Pixels that are this many σ below the sky are marks for bad ones."""
 STAMP = 7
@@ -260,13 +262,15 @@ def _map(data: bytes, shot: Shot, field: SquareField) -> tuple[Table, Table]:
         raise ArchiveError(f"{shot.name} of ZTF cannot be read: {problem}") from problem
     light = point_light(real(image), shot.seeing / PIXEL) * 10 ** (-0.4 * (zero - AB_ZERO))
     known = np.isfinite(light)
+    # Close to a bright star, the two images can differ everywhere. That is no light of a body.
+    light = light - np.median(light[known]) if known.any() else light
     side = 2 * round(field.size / 2 / STEP) + 1
     column, row = coordinates.all_world2pix(*field.raster(STEP, side), 0)
     here = map_coordinates(np.where(known, light, 0), [row, column], order=1)
     good = map_coordinates(known.astype(float), [row, column], order=1) > 1 - 1e-6
     if not good.any():
         return np.zeros((2, side, side))[0], np.zeros((side, side))
-    noise = 1.4826 * np.median(np.abs(light[known] - np.median(light[known])))
+    noise = 1.4826 * np.median(np.abs(light[known]))
     return np.where(good, here, 0), good / noise**2
 
 
@@ -275,6 +279,9 @@ def real(image: Table) -> Table:
     values, which, count = np.unique(np.round(image, 2), return_inverse=True, return_counts=True)
     flat = (count > FLAT * image.size) | ~np.isfinite(values)
     image = np.where(flat[which].reshape(image.shape), np.nan, image)
+    lowest = image < np.nanmin(image, initial=np.inf) + SPREAD
+    if np.count_nonzero(lowest) > FLAT * image.size:
+        image = np.where(lowest, np.nan, image)
     if np.isnan(image).all():
         return image
     middle = np.nanmedian(image)

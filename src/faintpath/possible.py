@@ -21,9 +21,9 @@ from faintpath.tracks import ARCSECONDS, Visit
 
 type Table = NDArray[np.float64]
 
-LOOSE = 9.0
-"""An orbit fits if it loses at most this much of signal², in σ². This holds the true orbit in 97 of
-100 cases, if five numbers are free."""
+LOOSE = 20.0
+"""An orbit fits if it loses at most this much of signal², in σ². Five numbers are free, so the true
+orbit loses more in 1 of 800 cases. With 9 it was 1 of 9, and half a year later the body was lost."""
 COUNT = 40_000
 """Orbits that are tried in each round."""
 ROUNDS = 5

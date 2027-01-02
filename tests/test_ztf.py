@@ -32,8 +32,11 @@ def line(mjd: float, band: str = "zr", infobits: int = 0) -> str:
     return f"618,11,2,{band},{day},{mjd + 2400000.5:.6f},30,2.0,{infobits}"
 
 
-def image(mjd: float, light: float, seed: int, *, empty: int = 0) -> bytes:
-    """Return a difference image with a body of so many µJy on the path, and noise of 1.5 µJy."""
+def image(mjd: float, light: float, seed: int, *, empty: int = 0, level: int = 0) -> bytes:
+    """Return a difference image with a body of so many µJy on the path, and noise of 1.5 µJy.
+
+    The sky is at a level that is not zero close to bright stars.
+    """
     wcs = fits.Header()
     wcs.update(
         CTYPE1="RA---TAN", CTYPE2="DEC--TAN", CRVAL1=RA, CRVAL2=DEC, CRPIX1=110.5, CRPIX2=110.5
@@ -43,11 +46,13 @@ def image(mjd: float, light: float, seed: int, *, empty: int = 0) -> bytes:
     north = (place(mjd)[1] - DEC) * 3600 / 1.01 + 109.5
     shape = np.exp(-4 * np.log(2) * ((rows - north) ** 2 + (columns - 109.5) ** 2) / 1.98**2)
     counts = 10 ** (0.4 * (26.0 - 23.9))
-    sky = np.random.default_rng(seed).normal(
+    random = np.random.default_rng(seed)
+    sky = random.normal(
         scale=1.5 * counts * np.sqrt(np.sum(shape**2)) / shape.sum(), size=shape.shape
     )
-    values = sky + light * counts * shape / shape.sum()
-    values[:, :empty] = -14334.65
+    values = sky + level + light * counts * shape / shape.sum()
+    # The compression of the real images changes the mark for "no data" by up to 0.3.
+    values[:, :empty] = -14334.65 + random.uniform(-0.3, 0.3, (PIXELS, empty))
     file = io.BytesIO()
     fits.HDUList([fits.PrimaryHDU(), fits.CompImageHDU(values.astype("f4"), wcs)]).writeto(file)
     return file.getvalue()
@@ -127,9 +132,9 @@ def test_a_list_that_fails_is_no_empty_list(server: Server):
         shots(place, FIRST, FIRST + 10)
 
 
-@pytest.mark.parametrize("unit", [1.0, 800.0])
-def test_a_body_is_measured_along_its_path(server: Server, unit: float):
-    found = area(filled(server, 3.0), place, unit)
+@pytest.mark.parametrize(("unit", "level"), [(1.0, 0), (800.0, 0), (1.0, -5), (1.0, 5)])
+def test_a_body_is_measured_along_its_path(server: Server, unit: float, level: int):
+    found = area(filled(server, 3.0, level=level), place, unit)
     assert found is not None
     maps, shown = found
 
@@ -215,7 +220,7 @@ def test_a_damaged_image_is_named(server: Server):
 
 def test_places_without_an_older_image_count_nothing(server: Server):
     found = area(filled(server, 20.0, empty=120), place, 1.0)
-    # The path is in the empty part, and the other half of the area is not.
+    # The path is in the empty part, which is more than half of the area.
     assert found is not None
     maps, _ = found
     side = maps.weight.shape[1]
@@ -231,6 +236,8 @@ def test_bad_pixels_are_removed():
     found = real(marked)
     assert np.isnan(found).sum() == 49
     assert np.isfinite(real(sky)).all()
+    marked[:, :150] = -15005.5 + np.random.default_rng(2).uniform(-0.3, 0.3, (200, 150))
+    assert np.isnan(real(marked)).sum() == 200 * 150
     assert np.isnan(real(np.full((20, 20), -5.0))).all()
 
 
