@@ -18,7 +18,7 @@ from scipy.ndimage import gaussian_filter
 from test_search import SEARCH
 from test_subtraction import SKY, path
 
-from faintpath import elsewhere, evidence_command, inquiry, results
+from faintpath import again, elsewhere, evidence_command, inquiry, results
 from faintpath import search as module
 from faintpath.again import Area
 from faintpath.archive import ArchiveError
@@ -115,6 +115,9 @@ def world(
     known(monkeypatch)
     monkeypatch.setattr(inquiry, "maps", lambda *_: remains)
     monkeypatch.setattr(inquiry, "PAUSES", ())
+    # Fewer orbits are faster. The tests of `again` use as many as the command.
+    monkeypatch.setattr(again, "ORBITS", 8_000)
+    monkeypatch.setattr(again, "KEPT", 50)
     unit = Inquiry(searched, 1).possible.light
 
     def decide(
@@ -294,6 +297,15 @@ def test_what_is_not_there_again_is_no_body(world, searched: Result):
     assert found.answer is Answer.NOTHING
     assert len(found.looks) == 1
     assert not any("visit" in line for line in asked)  # the answer was clear before
+
+
+def test_the_page_knows_that_a_body_is_very_bright(
+    world, searched: Result, monkeypatch: pytest.MonkeyPatch
+):
+    world(nights=0.0)
+    assert ask(searched).dimmed == 1
+    monkeypatch.setattr(inquiry, "dimming", lambda *_: 2.0)
+    assert ask(searched).dimmed == 2
 
 
 def test_other_visits_are_asked_until_the_answer_is_clear(world, searched: Result):
