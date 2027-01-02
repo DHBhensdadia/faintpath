@@ -70,6 +70,7 @@ def test_the_true_orbit_is_among_the_possible_ones():
 
     assert len(POSSIBLE) > 1000
     assert off.min() < 0.5
+    assert np.quantile(off, 0.9) < 2.3  # a third of a pixel, in arcseconds
     assert POSSIBLE.signal.min() ** 2 > POSSIBLE.signal.max() ** 2 - LOOSE
     assert POSSIBLE.share.sum() == pytest.approx(1)
     low, high = np.quantile(POSSIBLE.bodies[:, 4], [0, 1])

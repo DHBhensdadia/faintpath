@@ -527,16 +527,42 @@ What the limits do not tell: the own heat of a planet is left out, and a planet 
 
 ## Is a candidate real?
 
-A search picks the strongest of millions of orbits, so the images that have found a candidate cannot prove it. `faintpath evidence` looks for it in images that were not used: in those that another telescope, [ZTF](https://www.ztf.caltech.edu), took in the same nights, and in the other visits of SPHEREx, months earlier or later. This is Sedna, 84 AU away. The first line of the search has found it, and its name is not told here:
+A search picks the strongest of millions of orbits, so the images that have found a candidate cannot prove it. `faintpath evidence` looks for it in images that were not used: in those that another telescope, [ZTF](https://www.ztf.caltech.edu), took in the same nights, and in the other visits of SPHEREx, months earlier or later. This is Sedna, 84 AU away:
 
 ```console
-$ faintpath evidence dbe5f2565d7c 1 --all
+$ faintpath search 61.7639 8.8241 --size 8 --visit 1
 …
+$ faintpath evidence dbe5f2565d7c 1 --all --picture sedna.svg
+Signal 1 of result dbe5f2565d7c, 2025-08-18 to 2025-09-15
+04:07:06.7 +08:50:13   8.0 σ   54 to 88 AU   35 µJy   chance: below 1 in 1,000 searches
+ZTF, another telescope, in the same nights                 found   a body shows   chance shows
+  ZTF: 14 images (green 8, red 6)                         12.3 σ         13.3 σ          1.9 σ
+  A body shows this over 10,000 times more often than chance.
+SPHEREx, in other visits                                   found   a body shows   chance shows
+  SPHEREx, 2026-08-15 to 2026-09-01                        4.9 σ          7.3 σ          4.0 σ
+  SPHEREx, 2026-01-25 to 2026-02-21                        7.9 σ          7.9 σ          4.0 σ
+  A body shows this over 10,000 times more often than chance.
+The images that have found it                              found  a steady body
+  detector 1                                               4.5 σ          4.1 σ
+  detector 2                                               4.8 σ          4.1 σ
+  detector 3                                               3.7 σ          4.7 σ
+  first half of the visit                                  6.2 σ          5.3 σ
+  second half of the visit                                 4.4 σ          5.3 σ
+  without its strongest moment                             7.1 σ          7.4 σ
+  They were chosen because they show a signal, so they cannot prove a body.
+…
+ANSWER: known. This is 90377 Sedna (2003 VB12).
 ```
+
+![Nine rows. Each begins with a small picture of the light along the path, and shows how much light there is compared with a body and with chance](docs/evidence.svg)
+
+*The drawing of `--picture`. At the yellow line, the images show as much light as a body has. The grey bars are what chance shows. Each small picture is the sum of all images of its row along the path.*
+
+The answer is stored beside the result, and is shown again at once. A known body ends the questions early, unless `--all` is given. A candidate that nobody knows takes one to fifteen minutes.
 
 How it works:
 
-- **Every orbit that fits is followed.** A visit of some weeks does not fix an orbit. So up to 40,000 orbits that show the same light are calculated to the nights of the other images. In the same nights they agree within some arcseconds. Half a year later they spread over a strip of several arcminutes, and much more for near bodies. The strip is covered with fields, the most probable one first, and everything that does not move is removed there as in a search.
+- **Every orbit that fits is followed.** A visit of some weeks does not fix an orbit. So up to 16,000 orbits that show the same light are followed to the nights of the other images. In the same nights they agree within some arcseconds. Half a year later they spread over a strip of several arcminutes, and much more for near bodies. The strip is covered with fields, the most probable one first, and everything that does not move is removed there as in a search.
 - **Chance gets the same freedom.** The best of all these orbits always shows some light. So the same orbits are laid over 24 other places of the same images, where the candidate cannot be. What they find there is what chance shows.
 - **One number for each set of images** says how many times more often a body shows this light than chance does. A body may be fainter or brighter than in the first visit: known worlds differ by 7 to 17 % between two visits, and we allow 20 %. The ratio of their light in visible colours and in those of SPHEREx differs more, and a planet with an atmosphere can be 20 times brighter for ZTF. No set counts more than 10,000 times.
 - **Before anybody looks, a body is improbable.** We assume 20 unknown bodies this bright in the whole sky. This is an estimate, and it could be 3 or 100. Together with the measured chance of the search this says how many bodies there are for each false signal.
@@ -642,7 +668,7 @@ In all averages, inside means within two uncertainties of the average. A planet 
 
 ## Data and credits
 
-SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Science Archive](https://irsa.ipac.caltech.edu/Missions/spherex.html). This repository contains none of these images, only one small picture made from them. Work that uses these data should include:
+SPHEREx images are public and are read directly from the [NASA/IPAC Infrared Science Archive](https://irsa.ipac.caltech.edu/Missions/spherex.html). This repository contains none of these images, only small pictures made from them. Work that uses these data should include:
 
 > This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.
 

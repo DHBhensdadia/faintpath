@@ -231,6 +231,12 @@ def test_the_drawing_shows_every_row():
     assert max(places) < height
 
 
+def test_a_reason_has_to_be_larger_than_its_error():
+    assert Reason("one single moment", 0.4, 0.15).counts
+    assert not Reason("one single moment", 0.4, 0.25).counts
+    assert not Reason("one single moment", 0.2, 0.01).counts
+
+
 def test_long_notes_stay_inside_the_drawing():
     found = evidence(
         reasons=tuple(Reason(f"an ordinary reason, number {k}", 0, 0.1) for k in range(9))

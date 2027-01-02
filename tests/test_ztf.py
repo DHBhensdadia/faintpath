@@ -103,7 +103,7 @@ def test_the_images_of_the_same_nights_are_found(server: Server):
 
     assert len(found) == 20
     assert [shot.mjd for shot in found] == sorted(shot.mjd for shot in found)
-    assert found[0].mjd == pytest.approx(FIRST + 0.25 + 15 / 86400)
+    assert found[0].mjd == pytest.approx(FIRST + 0.25 + 15 / 86400, rel=0, abs=3e-6)
     assert found[0].seeing == 2.0
     assert found[0].address == (
         f"{ztf.IMAGES}/2026/0325/250000/ztf_20260325250000_000618_zr_c11_o_q2_"
@@ -143,7 +143,7 @@ def test_a_body_is_measured_along_its_path(server: Server, unit: float):
 
 
 def test_colours_are_taken_into_account(server: Server):
-    """A body in the green images is half as bright, and counts the same."""
+    """A body in the green images is fainter. It counts the same, but with more noise."""
     server.list = [line(FIRST + day + 0.25, band="zg") for day in range(10)]
     found = area(filled(server, 5.0), place, 1.0)
     assert found is not None
@@ -151,6 +151,8 @@ def test_colours_are_taken_into_account(server: Server):
     path = np.array([[*maps.field.offsets(*map(np.array, place(shot.mjd)))] for shot in shown])
     _, light, weight, _ = maps.ground().along(path[None])
     assert light.sum() / weight.sum() == pytest.approx(5, abs=1.9)
+    noise = 1.5 / COLOURS["zg"] / np.sqrt(len(shown))
+    assert 1 / np.sqrt(weight.sum()) == pytest.approx(noise, rel=0.25)
 
 
 def test_images_are_loaded_once(server: Server):

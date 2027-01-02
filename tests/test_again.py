@@ -7,8 +7,8 @@ import pytest
 from test_orbit_search import BODY, IMAGES, WIDTH, noise
 from test_possible import GROUND, LATER, POSSIBLE
 
-from faintpath.again import CHANGES, SURE, Again, Area, look, steady
-from faintpath.possible import followed
+from faintpath.again import BESIDE, CHANGES, LOST, SURE, Again, Area, _beside, look, steady
+from faintpath.possible import Table, followed, measured
 from faintpath.square import SquareField
 
 STEP = 3.0
@@ -31,13 +31,13 @@ def centre() -> SquareField:
 FIELD = centre()
 
 
-def later(strength: float, seed: int = 5, side: int = SIDE) -> Area:
-    """Return the images of another visit, with the body if it has any strength."""
+def later(strength: float, seed: int = 5, side: int = SIDE, body: Table = BODY) -> Area:
+    """Return the images of another visit, with a body if it has any strength."""
     random = np.random.default_rng(seed)
     images = np.concatenate([noise(seed * 100 + k)[:, :side, :] for k in range(3)], axis=1)
     images = np.concatenate([images, images[:, ::-1]], axis=2)[:, :side, :side]
     steps = STEP * (np.arange(side) - side // 2)
-    north, west = np.moveaxis(followed(GROUND.visit, BODY[None], LEAVING, FIELD, LATER)[0], -1, 0)
+    north, west = np.moveaxis(followed(GROUND.visit, body[None], LEAVING, FIELD, LATER)[0], -1, 0)
     away = (north[:, None, None] - steps[:, None]) ** 2 + (west[:, None, None] - steps) ** 2
     images = images + strength * np.exp(-away / (4 * WIDTH**2))
     weight = random.uniform(0.5, 2, IMAGES)[:, None, None] * np.ones((side, side))
@@ -73,6 +73,26 @@ def test_chance_is_not_there_again(nothing: Again):
     assert nothing.found < 5.5
     assert nothing.found < nothing.elsewhere.max() + 1
     assert nothing.times < 0.1
+
+
+def test_a_bright_thing_beside_the_strip_is_no_body():
+    """An orbit that loses its light in the visit of the candidate explains nothing."""
+    spread = POSSIBLE.bodies.std(axis=0)
+    other = BODY + 2 * spread * np.array([0, 0, 1, 1, 0])
+    best = float(POSSIBLE.signal.max())
+    assert measured(GROUND, other[None])[0] ** 2 < best**2 - 1.5 * LOST
+
+    found = look(GROUND, POSSIBLE, DISTANCES, [later(4, body=other)], steady(9))
+
+    assert found is not None
+    assert measured(GROUND, found.body[None])[0] ** 2 > best**2 - LOST
+
+
+def test_chance_is_measured_at_other_places():
+    random = np.random.default_rng(1)
+    steps = np.abs([_beside(random, 10.0) for _ in range(300)]).max(axis=1)
+    assert steps.min() > 10 * BESIDE[0]
+    assert steps.max() < 10 * BESIDE[1]
 
 
 def test_places_that_no_image_shows_say_nothing():

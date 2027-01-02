@@ -42,6 +42,7 @@ type Say = Callable[[str], None]
 
 FIELDS = 4
 """Fields of other visits that are loaded at most. Each one takes two to three minutes."""
+SILENT = "ZTF could not be asked"
 NAMES, NIGHTS = "names", "nights"
 """The list of known bodies, and the images of ZTF. Tests can hide each of them."""
 WIDE, CLOSE = 30.0, 12.0
@@ -342,11 +343,11 @@ def inquire(
     if NIGHTS in hidden:
         nights: Look | str = "ZTF"
     else:
-        say("Looking at images of ZTF from the same nights")
+        say("Looking at images of ZTF from the same nights. Its archive can need some minutes")
         try:
             nights = inquiry.same_nights()
         except ArchiveError as problem:
-            nights = f"ZTF could not be asked: {problem}"
+            nights = f"{SILENT}: {problem}"
     if isinstance(nights, Look):
         looks.append(nights)
     else:

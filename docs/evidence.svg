@@ -1,0 +1,71 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 916' font-family='system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif'>
+<title>Signal 1 of result dbe5f2565d7c, 2025-08-18 to 2025-09-15</title>
+<rect width='960' height='916' fill='#ffffff'/>
+<text x='30.0' y='30.0' font-size='12' fill='#5b6272' >Signal 1 of result dbe5f2565d7c, 2025-08-18 to 2025-09-15</text>
+<text x='30.0' y='47.0' font-size='12' fill='#5b6272' >04:07:06.7 +08:50:13 · 8.0 σ · 54 to 88 AU · 35 µJy · chance: below 1 in 1,000 searches</text>
+<text x='30.0' y='76.0' font-size='18' fill='#1f2430' font-weight='600'>Known. This is 90377 Sedna (2003 VB12).</text>
+<text x='520.0' y='126.0' font-size='12' fill='#5b6272' text-anchor='middle'>nothing there</text>
+<text x='680.0' y='126.0' font-size='12' fill='#1f2430' text-anchor='middle' font-weight='600'>a body</text>
+<text x='930.0' y='126.0' font-size='12' fill='#5b6272' text-anchor='end'>found / a body</text>
+<path d='M520.0 136V754' stroke='#5b6272'/>
+<path d='M680.0 136V754' stroke='#ffb000' stroke-width='3'/>
+<text x='620.0' y='772.0' font-size='11' fill='#5b6272' text-anchor='middle'>light along the path, as a share of what a body shows. Grey: what chance shows</text>
+<text x='30.0' y='126.0' font-size='13' fill='#1f2430' font-weight='600'>Images that were not used to find it. They decide</text>
+<image x='30' y='140' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB8AAAAfCAAAAAA6xUnlAAADLUlEQVR42hXSu47kRBiG4Up2GKHZmXa33T6Uy3ZVucqug8vt8rHb3T3Hnl0JaQEJadmAlHRJgWQjEoSIuQwCyMlINuQauA2aC/ilT//7AKtKwaXdoKvLy08W+fTFu9fH47bhJEoKHrhAGU6JbHR4+TLGRA6vvnw8PN13NIspL5ALaKdpbmfLXY/ZjTHToTFDpwnBQlYlBPrQc1zvx54h1vSdLjGMKaJC0LysqxRsH/cqo7adJMkL1VYMBnHm5bahfm47DDaDQcuXUPaK5VTUdcVjUsnu0DO/sBsGGIf+zVWkdJYWpquVkimf+nFuScAUowDTGMIQ6xRmuhmLFMu02O63ncZIlDAEuVSVwAmBETbtUBKimbC7Sedpyli4Atp2U8tgUmKEBYdR1kpeDMcyWEGUnv9TmnbfC15viziRJIS0poQ3DVrcuEvfuQRIdqORqq7TiPaMSDucV8l8vULEdRcXIGA8RoznGBJzN56+/uarg8x4nmWlQsHiBQg58xKWeFGE9cPbD7/98v5zi4lujN40LHLO9xvT14mzdtf8+fs//v7zxzejVvPTLEXL3Uug7Hw8dJoLgorTTx///fjDaRrH3e3OlCpzrsDD7Ty2tTkXMvrVh7/++f3bw/7xvuu3rSBJuAanQ1tXlWmfT4/HN+9//vW7U7t7eqjkMLdSFAkYTalFnuXTw/Pd87u3n011M+13nG+fbwddpKA3utYyT7gahuH+2LKy7btJisPrrYrj//v2TSEkM5up4aprskQa0zXnlhI6SwjKrquzojHjsO84FhUJUl3pKkUJjVw/A7hqqpic3c2zLSI3jt3IsKXrRx5KEJWAClMgplU92EqHF07oIUsuXoSCEUZLA7Is95wwzSKaSwOdrIiSRsQ+tU0plaCA43R57Wfo2gnLTZpIERDbNiXRra5rRUGjKQySHDs366JCkOKAlKZmkdo2G8MSsO3Pprjk3tLDxFusV8slLAoY2TtbUhQDW1OqzpA9ZxGnwc3i2nWJKSBp5xqFuAT+Oj6zV8hdO8uVH3rXK1haTSAusBtVOwDXiBMjwpsAZkxXFGaca8O9EPqfetX8H1uXnxC2f4nMAAAAAElFTkSuQmCC'><title>24 arcseconds wide, north is up</title></image>
+<path d='M23 167.0h5M86 167.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='164.0' font-size='13' fill='#1f2430' >ZTF</text>
+<text x='108.0' y='181.0' font-size='11' fill='#5b6272' >14 images (green 8, red 6)</text>
+<rect x='520.0' y='158.0' width='23.3' height='18' fill='#e3e6ec'><title>What chance shows: 1.9 σ</title></rect>
+<path d='M655.1 167.0H679.1' stroke='#1f5fae' stroke-width='2'/><circle cx='667.1' cy='167.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='171.0' font-size='13' fill='#1f2430' text-anchor='end'>12.3 / 13.3 σ</text>
+<image x='30' y='204' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAABuUlEQVR42gXB2WvTcBwA8C9CUXFq263bbLMs99X+cjVtcyfN0SPdeiQj25grgkUEnWw4EB/64JMP4puI4NP+GP8vPx9w3DZ+WKm1avVjdx462SpGz2sgYbvNzuHOi8eN7ip3tagcm6IO9D47Lny1jRHWIrKCpCxXUw+El9qbMvZNoi6HqhBls+LtbQ4JYWZ9c3qq18WRpzmjwC/eLSG3ZY7sL5YDVh/HvuuZYj8xoRjJBJqM21KWqCzNszSl2iwYuqDlH69077LfOjo4IFh8v1kB7NkjMr/7kITFzDaQKKr4kwoAX90hk9frdLp92J6Fju2hZvUpaBRj+6oeXP3993C7LueTkS2SIB81nZgRhuWX33+295upMy2HKkgUpiQ9Y5idb+5u7m+GGBkGXUA9xCjmZBG5aXH99fuaqRISAsvtEg1nfWHzKDp9/+PnucLLFsyzLsmkF6mC7zH+9bdfnyOln0I+Uzgrjg16r/pKWW4+bUxGNCEYqIIRGCyN7dZxO/R8RezI0O1oSLcoXJVb2DEvUoLEiAx4PY6mOEII0mjA8TKLNIFqQBbStXqTtE/mJ55iOpIWO4j6Dyy/YfDa54YeAAAAAElFTkSuQmCC'><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 231.0h5M86 231.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='235.0' font-size='13' fill='#1f2430' >SPHEREx, 2026-08-15 to 2026-09-01</text>
+<rect x='520.0' y='222.0' width='86.6' height='18' fill='#e3e6ec'><title>What chance shows: 4.0 σ</title></rect>
+<path d='M606.3 231.0H650.1' stroke='#1f5fae' stroke-width='2'/><circle cx='628.2' cy='231.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='235.0' font-size='13' fill='#1f2430' text-anchor='end'>4.9 / 7.3 σ</text>
+<image x='30' y='268' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAABuElEQVR42g3BW3LSUBgA4J8Z2xnKWCBAU4EEKJyQcALhEhII5EDCOSVACZcATRm0dXxwfKn66ApcgHtwC864A59cghvxQb8PUkIuLfZ0yQ6DdhS4YgREewz/nRX7bXt/eloIsZyS57TgAc4gVsa3A8P1wp2O6ubAYpsNZC5xV+pTe+qv3Tpq2hu/b3agcqOifGdseBTnr6uuv3ValglVjPiSoUvtRu4VGh0Ch4WPByiUUUmU2d3MGbp02CeT9dObA5SyfCpZXL+/n/lbk7+ojAdGdwByOXuZLNuM0e1xlI1jUr3KNqBDrFalLOnh1+/f3g3JzuEzCoHOxB6qXLr35fffX5+N7nIkKN4K8prZSgBHnn/8+fkJZxquQY4BCCobXwEU6Nvnjx9oEQ+69LUH/eEy1CMAuZpFphM1x11bXhOIt7lnYiQmFKpYUSvnkGq0JFCpN9vNtR7TSjLGcvyFqDUQCC2dPRzn85VdrzUxUiVUkyXgChqdev7cX7IpVQTLbeujW4jrqwVK3PQYW5z2NZ48Lkd3e3hZW3kJgKQbzCcomianqVR3IHoum6UL4NnKFgEUunHkgv4PBJhcdACWByAAAAAASUVORK5CYII='><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 295.0h5M86 295.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='299.0' font-size='13' fill='#1f2430' >SPHEREx, 2026-01-25 to 2026-02-21</text>
+<rect x='520.0' y='286.0' width='80.6' height='18' fill='#e3e6ec'><title>What chance shows: 4.0 σ</title></rect>
+<path d='M661.0 295.0H701.8' stroke='#1f5fae' stroke-width='2'/><circle cx='681.4' cy='295.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='299.0' font-size='13' fill='#1f2430' text-anchor='end'>7.9 / 7.9 σ</text>
+<text x='30.0' y='362.0' font-size='13' fill='#1f2430' font-weight='600'>The images that have found it. They only explain</text>
+<image x='30' y='376' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAAB2UlEQVR42gHOATH+AGZSQmN4VRoABzFSW1hTa2pdUkVYjQBcPDRPZVUjAAELECk5NzVNbG5BLk8AU0AlOFNLLRUWJBgnREIbEUpzUDcyAEVSOztDRTsxNkk6O2ltLQAiZ1tYVQBSdV02QVI+N0ldW2iHc0EGIWVpcF8AiJBVKDlMLCZRbXN7e0svLSZObW9HAJ2UTic+RzQkPlJkcmo7KD03Q29tTABYb2I/TF1gOTBHZG1YR1ZeREqCmYEAGEVuVk9cVktbiqmkf3J9bUFShpp/ABE2YlxLQzM6b8z//8ium31NRV5bVgA0R3SEbD0eHlDC///MnYuLb05LSFoAaYiqtJZlQzI5d8TNm2VVYm9pYWZoAGqHh42PiXNRLzNZc21eRj9PVFdZSwBaSyw7W2dkSCIdNjtEZlZJRkZPVVEAdmE7NEVFNykVGy48Qk8/PUZRY2htAHeCeG1rVC8fDxkzSFdBKTA2RWBWUwBveX2FdnVdJgUdYHNfRS88NTtLRTYAX36JelloZiMQTJuYVygYMEBCPTwyADtvin1kTDgbMXu0pWEpFi5PWlVPNgAnPWiHjFsoEDiAl5NzUDJPZVJGT0MAHyFDY390SRcoXU5WdnFMSVU/KC9KkV2RY3otTKUAAAAASUVORK5CYII='><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 403.0h5M86 403.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='407.0' font-size='13' fill='#1f2430' >detector 1</text>
+<path d='M656.2 403.0H734.5' stroke='#1f5fae' stroke-width='2'/><circle cx='695.3' cy='403.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='407.0' font-size='13' fill='#1f2430' text-anchor='end'>4.5 / 4.1 σ</text>
+<image x='30' y='440' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAAB2UlEQVR42gHOATH+ACtDaWI2LkVSR0E2AAAXW3NiW3iXmwAdJklPODZbblpHMwYALW6FbFVynK4AGjlecn9hUm5gPycMF0JxiYBlZIOWAEBok62UVig0PzwzAAASS3WFemhmYQBdhp2WZScACCNBTRoAAClYeopoRUoAOXWSjHFCEAYUNGFXHxQ3QU5gR0hjAA9FaneGhUcMFTxhZk1JUzQfMDJYfQAZRmNKWHtrNjxoe3lhT2BIJB0mTX8AMVdlPCpDWVRpnKiPcGByYUAvLFZ8ADAySj0qMUZilNrpuol0bllJQj9ogwAqFygkDihef5/o/8mMa084JzBOaHcAUi8UBQATXnt3rN3KoHVUNxEYPEJBAGVFIREAAkiIlaq+t6icgzIAADI0KgBLQS4nIiFOi6Gpr6uhn30sABpCTUwASTwuQ1tRREtog4+AZGJWHRs1LT1gAGNQQllmTywdOEpSUF54XCEqQSYyaQB9fXeEjGw4GS87O0dhdVI0QExWZWkAh4yVlJWBXkFTWlRCN0QzJjI1Ulg6AIh0W1ZfVUVBVVJBKCVHUDktKSsrLAB5VickLBoJESAZBAIYSllFOkVHP0AASUlBLRcJFyIpKhsaKURDNis4PzMr5JaJN3wO+t8AAAAASUVORK5CYII='><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 467.0h5M86 467.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='471.0' font-size='13' fill='#1f2430' >detector 2</text>
+<path d='M667.4 467.0H745.8' stroke='#1f5fae' stroke-width='2'/><circle cx='706.6' cy='467.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='471.0' font-size='13' fill='#1f2430' text-anchor='end'>4.8 / 4.1 σ</text>
+<image x='30' y='504' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAABz0lEQVR42g3M227ScBwA4N9cJEZDnAtzR+2g1hQoyGFy6Fro2tKWjh7+AVZO24DRLQwk4HBSTOacJJosMdHEGy9NFq+NPoiP5L4H+EApdUcW2l7HnmAreF5mkTOpM4ArZbSrrMAtd6I1PZ9cj3JLsJh4EVT3qOXH91xec/r1+9W0xixARE7F9k+leNCPxVqvHceuMNgDKDRq+WbfkNuteKysyaJcFm47VJXZQpEVT7uaXpHS9NGFTbnAKlEhkSPwZJZD9Yp9cjbrZRiQSqjZ5v1YOBIu1CffrgcHcoAGtjy4nDZRwTq0B92B87G/RSx7gFHaHz69PXdmN7+/DF917BpJ+uYhwo9+/p0dd8d//v2ave/vbhFJDgde7/24mfUb5vjz5WDoKEQyJ25Dp65rau+im0tLVaMxtbg8G02BJoS8kaOrd8VwlE4Yb4YHFvcsDviGe03rjCf7dGgziI7bJ+PiWgZCngXcPCxwGjKZlKWTwln5kQjFmD+mCksugi8aqBkANy/5AtChF31qBGA9LfJ5CeDOy7DnIRjP51Z1CfdrjeTqU+LuPCmQcB+EKE7JOq9WbZ4g4tl0ht6co8BAO2SU8eI7WU7RKhVzj8U3lP/x9Xt5jMBAYAAAAABJRU5ErkJggg=='><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 531.0h5M86 531.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='535.0' font-size='13' fill='#1f2430' >detector 3</text>
+<path d='M614.0 531.0H682.3' stroke='#1f5fae' stroke-width='2'/><circle cx='648.1' cy='531.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='535.0' font-size='13' fill='#1f2430' text-anchor='end'>3.7 / 4.7 σ</text>
+<image x='30' y='568' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAAB00lEQVR42gXBWW/SABwA8P+M8cjIdE63FnDjKC22pC09Vso9rq70sKyUYxPKocEN0mk07IVI5pH4YqIP+m6M7/rgJzDxC5j4MXzyff5+wMnmuEH7t9BE+h7KuJO22ZwuIe6P5UoSiUWQ1ZXLEaV32LScE4iSxN5QS5AUvnYFoUWx4jQOukBp1nimRENklr5N5FkfbjW6fajMJqYird+gTLsgpdOb2FHP0cH2mmIuswp4fTSscxIVLmi6BBU7zWpWFIJV93FrV6CDRKmpwma2JlTbxjY5XCxctWOQlPbQA+B0Nk5RhP7xx9cXzxaumLKnHlwlanzQdx2b/rn4+/3T60E5U7b7gOMlhUH8+NHvi3/fXp5OzFRFfwBt03G1vFouL3/++vKkdb8gqYYCbkdRq8bIGw3mbz+8GbJ3iUxyCzL0epDi6sezR6dPz8579I5Q4VHIJG5uC+QOm6/3+paVjTKqnt2FVrt+0CkGNgIxsdxtyxiX4xN5mC2X5/OTfdQX2jO6DsfLLE1iMHj/+d2x62DhmjeQiTtxLoDcAjCevzo7TGIo358P+EgozkTD4TWQRW0yjl8CpFArCizOpgW5xEAQoatqCl+5RsWwopokeSZB+P8Df8Z1dS2fC3UAAAAASUVORK5CYII='><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 595.0h5M86 595.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='599.0' font-size='13' fill='#1f2430' >first half of the visit</text>
+<path d='M676.9 595.0H737.8' stroke='#1f5fae' stroke-width='2'/><circle cx='707.4' cy='595.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='599.0' font-size='13' fill='#1f2430' text-anchor='end'>6.2 / 5.3 σ</text>
+<image x='30' y='632' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAAByUlEQVR42g3QSVPaYBgA4LfTzc4w01IZVMiAgaQRiCEsUcKWBDDJl7AFk1jCp6ioFWrbGa3LOKXWS8duxx57tbde+0v6f+rzEx7Q2n2sG3n/bHBhxsdXyuhwPLBgUem1agoBd2YS3fGbs4+7xjI8zRRyeoudfwb3Fhpvr398/dBZCUIOoarlihxNzEZq7uhieqQQ96E9OnTd9XLRMqlojmbkwX59DqC1h7sdjS+4rq43lgh28xKnI+AOFRHpKTKREjQTWRY+3pFNaG9h220WqHgoXFTxxbGjVvI61Prn568n4+3Byw1sW/snXoJiKBBEfPnp+ubzt9s/N5PR5tCI0Ak/RNnhl5+n47Orv/9+T088MR5aLjEgmjvTU+x5vatf3w8GmA+kVooieP21clrfdoTSYE81X9VjXC5Xg66aJjnv/UElxmdT2hEuZXnBASVPMvbk3VZ1iQ6SqtfUeiK1CxId5ey+nBKktQyLpOdUH4Ud6CVjQkf2QYBHLc1hAKrrkgZj7tFiR3kAQUFTleLdstSsroITgyealaTq9uo88eIxUCj7MAxq3u/L1AWxuSHGGAnJihSBJBhWJRRn58iGIlQ1xzFQNuBv/QdlYHHkaqbQ+gAAAABJRU5ErkJggg=='><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 659.0h5M86 659.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='663.0' font-size='13' fill='#1f2430' >second half of the visit</text>
+<path d='M622.3 659.0H683.1' stroke='#1f5fae' stroke-width='2'/><circle cx='652.7' cy='659.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='663.0' font-size='13' fill='#1f2430' text-anchor='end'>4.4 / 5.3 σ</text>
+<image x='30' y='696' width='54' height='54' style='image-rendering:pixelated' href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAAAAACMfPpKAAABvElEQVR42hXIy3LSUBgA4F9th9BQascmpGlCmgsNhMkJhABJ4OSccAltCa2a0ikQxhkXOs4448KOCxcufAKfwKUrl+5c+gA+ie+gfssPmu74adDg4EGJ332kxyO6uM7WwMuWa5v78B9jz+9W6xkOoSif1GKfY5l/q46ulnlOWhrIYUiusfD4kCsyFhm0R89CswL+ap1MfO7ACsxTS1cF53ail2GUX3ZDr1RokvHEl4Vj+2bRPgaa2sYAV+DQDGYEuS0nSeMINEy9aNzjxDa+iCd55trDJIP9zvPxIMK983ef7vPbVy8CxY6GUBTJjIbB9O2P398/37/OuhXVNoB9Qrdb4uH8559fXz6saJ03XRu84PLleprE4ftvXz9u5o6ou10b0qTlWHS1DPHmzXa1NMsnpiaCbzKMGNxtKMJ4kC09SW/oFrSrDw960bDfMJAu9Yd1FLsKhaB52r4gculIsQyL2HsScQ58WNDB/GbKAxx5Q3JeBbbe0TTI0nGSYgH20GKKNICCpEkskH4djVyujK5SR+B2dsSasFsApMpWZLJFg3b0aqOJHINnFVD1M6WmloCvK0aXdpEjsczZX518WJSDBwcrAAAAAElFTkSuQmCC'><title>60 arcseconds wide, north is up</title></image>
+<path d='M23 723.0h5M86 723.0h5' stroke='#ffb000' stroke-width='3'/>
+<text x='108.0' y='727.0' font-size='13' fill='#1f2430' >without its strongest moment</text>
+<path d='M652.2 723.0H695.6' stroke='#1f5fae' stroke-width='2'/><circle cx='673.9' cy='723.0' r='5' fill='#1f5fae'/>
+<text x='930.0' y='727.0' font-size='13' fill='#1f2430' text-anchor='end'>7.1 / 7.4 σ</text>
+<text x='30.0' y='816.0' font-size='13' fill='#1f2430' font-weight='600'>How much of its light an ordinary reason explains</text>
+<text x='30.0' y='840.0' font-size='12' fill='#5b6272' >one single detector (detector 2)</text>
+<rect x='440' y='830' width='360' height='12' fill='#e3e6ec'/>
+<rect x='440' y='830' width='25.8' height='12' fill='#5b6272'/>
+<text x='930.0' y='840.0' font-size='12' fill='#5b6272' text-anchor='end'>7 ± 16 %</text>
+<text x='30.0' y='868.0' font-size='12' fill='#5b6272' >Looked at, but no reason for the light: one single moment, electronic copy of a bright star, the</text>
+<text x='30.0' y='886.0' font-size='12' fill='#5b6272' >edge of the image, a particle hit the camera, afterglow of an earlier star, pixels that do not work.</text>
+</svg>
