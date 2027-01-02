@@ -155,10 +155,11 @@ def test_what_does_not_move_is_removed(monkeypatch: pytest.MonkeyPatch):
     assert np.mean(np.abs(signal) > MOST) < 0.02
     assert area.step == STEP
 
+    other = [replace(image, detector=2 + k % 2) for k, image in enumerate(left.exposures)]
     pairs = Remains(
-        [image for image in left.exposures for _ in range(2)],
-        np.repeat(left.light, 2, axis=0) * np.tile([1, 30], len(left.exposures))[:, None, None],
-        np.repeat(left.weight, 2, axis=0),
+        [*other[::-1], *left.exposures, *other],
+        np.concatenate([left.light[::-1], left.light, 30 * left.light]),
+        np.concatenate([left.weight[::-1], left.weight, left.weight]),
     )
     area, detectors = pairs.area("own", FIELD)
     shown, whole, moments, kinds = together(
