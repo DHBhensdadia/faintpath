@@ -276,6 +276,21 @@ def test_what_we_look_for_is_not_noise():
     assert comparing._surroundings(signal)[10, 10] == pytest.approx(calm[10, 10], rel=0.1)
 
 
+def test_two_bright_places_are_a_sign_of_more_noise():
+    """In a crowd, errors come in groups. Only something that moved has places of both signs."""
+    rng = np.random.default_rng(1)
+    rows, columns = np.indices((80, 80))
+    spots = [
+        20 * np.exp(-0.5 * ((rows - 10) ** 2 + (columns - column) ** 2) / 1.5**2)
+        for column in (5, 14)
+    ]
+    signal = rng.normal(size=(80, 80))
+    calm = comparing._surroundings(signal)[10, 10]
+    assert comparing._surroundings(signal + spots[0])[10, 10] == pytest.approx(calm, rel=0.1)
+    assert comparing._surroundings(signal + spots[0] + spots[1])[10, 10] > 1.3 * calm
+    assert comparing._surroundings(signal + spots[0] - 0.2 * spots[1])[10, 10] > 1.1 * calm
+
+
 def test_a_difference_without_stars():
     empty = Sky.empty()
     nothing = compared(painter(empty.images(), empty))

@@ -37,6 +37,8 @@ NEAREST = 30
 """The scatter of this many stars around a star shows how well light can be measured there."""
 AROUND = 20
 """Steps of the raster, about 1 arcminute, over which the scatter of a difference is measured."""
+PARTNER = 0.5
+"""The place that a moving thing has left has at least this share of its signal."""
 USUAL_ERROR = 0.01
 """The share if there are fewer, from 370 stars in three fields."""
 LEAST_ERROR, MOST_ERROR = 0.005, 0.05
@@ -116,29 +118,38 @@ def _surroundings(signal: NDArray[np.float64]) -> NDArray[np.float64]:
     The halo of a bright star and its spikes disturb many places. A thing that moved a little is
     bright in two places, and these must not count as noise.
     """
-    size = np.abs(signal)
-    edges = np.linspace(0, len(size), max(len(size) // AROUND, 1) + 1).astype(int)
+    edges = np.linspace(0, len(signal), max(len(signal) // AROUND, 1) + 1).astype(int)
     pieces = [slice(a, b) for a, b in pairwise(edges)]
     blocks = np.array(
         [
-            [_scatter(_without_strongest(size[rows, columns])) for columns in pieces]
+            [_scatter(_without_strongest(signal[rows, columns])) for columns in pieces]
             for rows in pieces
         ]
     )
     middles = (edges[1:] + edges[:-1] - 1) / 2
-    at = np.interp(np.arange(len(size)), middles, np.arange(len(middles)))
+    at = np.interp(np.arange(len(signal)), middles, np.arange(len(middles)))
     rows, columns = np.meshgrid(at, at, indexing="ij")
     return map_coordinates(blocks, [rows, columns], order=1)
 
 
-def _without_strongest(size: NDArray[np.float64]) -> NDArray[np.float64]:
-    """Return the values of a block without its two strongest places and what is around them."""
-    size = np.where(np.isfinite(size), size, -1)
+def _without_strongest(signal: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Return the values of a block without its strongest place and what is around it.
+
+    If something moved, its old place has the other sign. This place is left out as well.
+    """
+    left = np.isfinite(signal)
+    signal = np.where(left, signal, 0)
+    first = 0.0
     for _ in range(2):
-        row, column = np.unravel_index(np.argmax(size), size.shape)
-        around = (slice(max(k - APART, 0), k + APART + 1) for k in (int(row), int(column)))
-        size[tuple(around)] = -1
-    return size[size >= 0]
+        row, column = np.unravel_index(np.argmax(np.abs(signal) * left), signal.shape)
+        here = float(signal[row, column])
+        if first and here / first > -PARTNER:
+            break
+        first = here
+        left[tuple(slice(max(int(k) - APART, 0), int(k) + APART + 1) for k in (row, column))] = (
+            False
+        )
+    return signal[left]
 
 
 def _scatter(signal: NDArray[np.float64]) -> float:
